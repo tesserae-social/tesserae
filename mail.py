@@ -1,10 +1,12 @@
 """Email: the few short, plain messages the hearth sends a person, through Resend.
 
 Every email is plain text, short, and carries no letter text: what each one says
-is fixed here, and filled only with a link, a name or a date. The invitation alone
-has an HTML part beside its plain one (the founder's request of 15 November 2026),
-saying the same words: no image, nothing fetched from anywhere, no pixel, and no
-link but the invitation's own, unwrapped. Each is sent from
+is fixed here, and filled only with a link, a name or a date. The invitation has an
+HTML part beside its plain one (the founder's request of 15 November 2026), saying
+the same words: no image, nothing fetched from anywhere, no pixel, and no link but
+the invitation's own, unwrapped. The digest of what is waiting has one too, as
+plain (the branch email-digest, 22 November 2026; send_digest), with a board
+topic's subject the only words in it not fixed here. Each is sent from
 hello@tesserae.social and ends with the one line that says replies are not read,
 added here, so no email can go without it. The links in them are built on the
 hearth's own address, HEARTH_URL, and never on the address a request came in on,
@@ -436,3 +438,156 @@ def send_invitation(to, name, note, token, until, now=None, tiles=()):
                                        link=to_it, until=until),
                 now, ceiling=WAITING_A_DAY,
                 html_part=invitation_html(opening, name, note, to_it, until, tiles))
+
+
+# ---------------------------------------------------------------- the digest
+
+# What is waiting, in one email (the branch email-digest, the founder's request of 22
+# November 2026): daily, or weekly on a weekday the member chooses, or never, and never when
+# nothing waits. It says what waits and who it is from, by the names the commons gives them,
+# each thing with a link: letters, errands, knocks and the answers to one's own, notes, and
+# mentions on the board. Never the words of a letter, a note, a knock or a reply: each line
+# is one of the fixed sentences below, filled with a name, and for a mention the topic's
+# subject, and nothing else. A plain part and an HTML part, saying the same. The HTML part
+# begins with a row of the front page's latest tiles, each a coloured table cell (as the
+# invitation's): no image, nothing fetched from anywhere, no pixel, no link wrapped or
+# counted. Its colours are the site's, with a dark set for a reader in dark mode. At the
+# foot, one link, to change how often or to stop.
+DIGEST = "digest"
+DIGEST_SUBJECT = WAITING_SUBJECT
+DIGEST_HEAD = "Waiting for you at Tesserae"
+
+# Each kind of thing: its group, its sentence, and the words of its link.
+DIGEST_KINDS = {
+    "letter": ("letters", "{who} wrote you a letter.", "Open the room"),
+    "errand": ("letters", "{who} asked something of you.", "Open the room"),
+    "knock": ("knocks", "{who} knocked at your door.", "Answer it"),
+    "answer-yes": ("knocks", "{who} said yes to your knock.", "See it"),
+    "answer-not-yet": ("knocks", "{who} said not yet to your knock.", "See it"),
+    "note": ("notes", "{who} wrote you a note.", "Open your notes"),
+    "site-note": ("notes", "There is a note for you from the site.", "Read it"),
+    "mention": ("the board", "{who} mentioned you on the board, in {subject}.", "Open the topic"),
+}
+DIGEST_GROUPS = ("letters", "knocks", "notes", "the board")
+DIGEST_EVERY = {"daily": "You get this email on any day something is waiting.",
+                "weekly": "You get this email on {day}s, when something is waiting."}
+DIGEST_CHANGE = "Change how often, or stop these emails"
+PATH = re.compile(r"/[A-Za-z0-9/_.~-]*")
+SUBJECT_MOST = 80  # a board topic's subject, cut down to this in an email
+
+# The site's colours by night, for a reader whose mail is dark: the same ink and mark,
+# made light on a warm dark ground.
+DARK_PAPER, DARK_INK, DARK_INK_SOFT, DARK_MARK, DARK_RULE = (
+    "#1f1d1a", "#ece6dc", "#b5ada2", "#ec7a52", "#3a3632")
+RULE = "#e6e0d6"
+
+
+def digest_lines(items):
+    """The digest's lines, in their groups: [(group, [(sentence, link words, url)])], from
+    things each {"kind", "who", "path", and for a mention "subject"}. A thing of no known kind,
+    or with no plain path, is left out, so that nothing else can reach the email from here."""
+    grouped = {group: [] for group in DIGEST_GROUPS}
+    for item in items or ():
+        if not isinstance(item, dict) or item.get("kind") not in DIGEST_KINDS:
+            continue
+        path = item.get("path")
+        if not isinstance(path, str) or not PATH.fullmatch(path):
+            continue
+        group, sentence, words = DIGEST_KINDS[item["kind"]]
+        who = item.get("who") if isinstance(item.get("who"), str) else ""
+        who = " ".join(who.split())
+        if "{who}" in sentence and not who:
+            continue
+        subject = " ".join(str(item.get("subject") or "").split())
+        if len(subject) > SUBJECT_MOST:
+            subject = subject[:SUBJECT_MOST - 1].rstrip() + "…"
+        said = sentence.format(who=who, subject="“%s”" % subject if subject else "a topic")
+        grouped[group].append((said[:1].upper() + said[1:], words, link(path)))
+    return [(group, grouped[group]) for group in DIGEST_GROUPS if grouped[group]]
+
+
+def digest_every(every, day):
+    """The line at the foot saying how often the email comes."""
+    said = DIGEST_EVERY.get(every, DIGEST_EVERY["daily"])
+    return said.format(day=(day or "monday").capitalize())
+
+
+def digest_text(lines, every, day, change):
+    """The plain part: the same as the HTML part, line for line."""
+    parts = [DIGEST_HEAD]
+    for group, said in lines:
+        parts.append(group[:1].upper() + group[1:] + "\n"
+                     + "\n".join("- %s\n  %s" % (sentence, url) for sentence, _, url in said))
+    parts.append(digest_every(every, day) + "\n" + DIGEST_CHANGE + ":\n" + change)
+    return "\n\n".join(parts)
+
+
+DIGEST_STYLE = """<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (prefers-color-scheme: dark) {
+  .t-paper { background: %(paper)s !important; }
+  .t-ink { color: %(ink)s !important; }
+  .t-soft { color: %(soft)s !important; }
+  .t-mark { color: %(mark)s !important; }
+  .t-rule { border-color: %(rule)s !important; }
+}
+[data-ogsc] .t-ink { color: %(ink)s !important; }
+[data-ogsc] .t-soft { color: %(soft)s !important; }
+[data-ogsc] .t-mark { color: %(mark)s !important; }
+[data-ogsb] .t-paper { background: %(paper)s !important; }
+</style>
+""" % {"paper": DARK_PAPER, "ink": DARK_INK, "soft": DARK_INK_SOFT, "mark": DARK_MARK,
+       "rule": DARK_RULE}
+
+
+def digest_html(lines, every, day, change, tiles=()):
+    """The HTML part: the row of tiles, what waits in its groups, and the one link at the foot."""
+    said = html.escape
+    row = '<tr><td class="%s" style="padding:0 0 %s;%s">%s</td></tr>\n'
+    body = []
+    for group, things in lines:
+        body.append(row % ("t-soft", "6px", "color:%s;font-size:14px;letter-spacing:0.02em;"
+                           % INK_SOFT, said(group)))
+        for sentence, words, url in things:
+            body.append(row % ("t-ink", "12px", "color:%s;" % INK,
+                               '%s<br>\n<a class="t-mark" href="%s" style="color:%s;'
+                               'text-decoration:underline;">%s</a>'
+                               % (said(sentence), said(url), MARK, said(words))))
+        body.append(row % ("", "12px", "", ""))
+    foot = ('<tr><td class="t-soft t-rule" style="padding:16px 0 0;border-top:1px solid %s;'
+            'color:%s;font-size:14px;">%s<br>\n<a class="t-mark" href="%s" style="color:%s;'
+            'text-decoration:underline;">%s</a></td></tr>\n'
+            % (RULE, INK_SOFT, said(digest_every(every, day)), said(change), MARK,
+               said(DIGEST_CHANGE)))
+    return (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta name="color-scheme" content="light dark">\n'
+        '<meta name="supported-color-schemes" content="light dark">\n'
+        "<title>%s</title>\n" % said(DIGEST_SUBJECT) + DIGEST_STYLE + "</head>\n"
+        + '<body class="t-paper" style="margin:0;padding:0;background:%s;">\n' % PAPER
+        + ('<table role="presentation" class="t-paper" width="100%%" cellpadding="0" '
+           'cellspacing="0" border="0" bgcolor="%s" style="background:%s;"><tr><td '
+           'align="center" style="padding:24px 16px;">\n' % (PAPER, PAPER))
+        + ('<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" '
+           'style="max-width:560px;font-family:%s;font-size:16px;line-height:1.6;color:%s;">\n'
+           % (FONT, INK))
+        + tile_strip(tiles)
+        + row % ("t-ink", "20px", "color:%s;font-size:18px;font-weight:600;" % INK,
+                 said(DIGEST_HEAD))
+        + "".join(body)
+        + foot
+        + row % ("t-soft", "0", "padding-top:8px;color:%s;font-size:14px;" % INK_SOFT,
+                 said(FOOTER))
+        + "</table>\n</td></tr></table>\n</body>\n</html>\n")
+
+
+def send_digest(to, items, every, day, change, now=None, tiles=()):
+    """Send one digest of what waits: items as digest_lines takes them, every and day how
+    often it comes, change the link at its foot, tiles the front page's latest as colours.
+    Nothing goes where nothing waits. Gives back what came of it."""
+    lines = digest_lines(items)
+    if not lines:
+        return NOT_SENT % "nothing waits"
+    return send(DIGEST, to, DIGEST_SUBJECT, digest_text(lines, every, day, change), now,
+                ceiling=WAITING_A_DAY, html_part=digest_html(lines, every, day, change, tiles))

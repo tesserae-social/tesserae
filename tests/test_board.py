@@ -358,7 +358,11 @@ def test_a_mention_joins_the_daily_email_and_no_other(world, birch, alder, monke
     assert world.email_due("alder", at) is None
 
 
-def test_a_mention_sends_the_daily_email_at_once(world, birch, alder, outbox):
+def test_a_mention_sends_the_daily_email_at_once(world, birch, alder, outbox, monkeypatch):
+    # as before the branch email-digest; with its digest a mention waits for it
+    # (tests/test_email_digest.py)
+    from conftest import digest_not_yet
+    digest_not_yet(world, monkeypatch)
     world.members.set_email("alder", "alder@example.org", confirmed_at="2026-11-01T00:00:00Z")
     world.members.set_emails("alder", "daily")
     start(birch, "A word for @alder.", "Lanterns")

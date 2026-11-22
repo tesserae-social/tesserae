@@ -18,7 +18,7 @@ import pytest
 from nacl.pwhash import argon2id
 
 import vault
-from conftest import FOUNDER_NAME, page, post, write
+from conftest import FOUNDER_NAME, digest_not_yet, page, post, write
 
 ADDRESS = "rowan@example.org"
 LETTER = "A FAKE LETTER FROM THE FIRST ONE, FOR THE TESTS. It names 3 things."
@@ -30,6 +30,13 @@ STOP = re.compile(r"https://hearth\.tesserae\.social(/email/stop/[a-z0-9-]+/[0-9
 def cheap_limits(monkeypatch):
     monkeypatch.setattr(vault, "OPSLIMIT", argon2id.OPSLIMIT_MIN)
     monkeypatch.setattr(vault, "MEMLIMIT", argon2id.MEMLIMIT_MIN)
+
+
+@pytest.fixture(autouse=True)
+def as_before_the_digest(hearth, monkeypatch):
+    """These are the emails as they were before the branch email-digest; its digest is
+    tests/test_email_digest.py."""
+    digest_not_yet(hearth, monkeypatch)
 
 
 @pytest.fixture

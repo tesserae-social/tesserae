@@ -4397,10 +4397,24 @@ def waiting_items(name, since):
     return items, things
 
 
-def digest_due(name, now):
+def weekday_missed(day, today, last, last_round):
+    """Whether a weekly digest's own weekday went by with no round on it, the site being down
+    that day, and no email to them since (digest-missed, the founder's request of 23 November
+    2026): then it goes at the next round, on any day of the six after. last_round is the
+    Eastern day the round last went before this one, or None where that is not known."""
+    if last_round is None:
+        return False
+    back = next((today - timedelta(days=n) for n in range(1, 7)
+                 if members.WEEKDAYS[(today - timedelta(days=n)).weekday()] == day), None)
+    if back is None:
+        return False
+    return last_round < back and (last is None or one_a_day(last) < back)
+
+
+def digest_due(name, now, last_round=None):
     """What a digest to a person would hold now, (address, items, things, every, day), or None
     for none: not chosen, no confirmed address, resting, already emailed this Eastern day, not
-    their weekday, or nothing new waiting."""
+    their weekday (unless it was missed, weekday_missed), or nothing new waiting."""
     every = members.emails_of(name)
     if every not in DIGEST_SINCE:
         return None
@@ -4416,7 +4430,8 @@ def digest_due(name, now):
     if last is not None and one_a_day(last) == today:
         return None
     day = members.email_day_of(name)
-    if every == "weekly" and members.WEEKDAYS[today.weekday()] != day:
+    if (every == "weekly" and members.WEEKDAYS[today.weekday()] != day
+            and not weekday_missed(day, today, last, last_round)):
         return None
     since = last if last is not None else now - DIGEST_SINCE[every]
     items, things = waiting_items(name, since)
@@ -4476,14 +4491,15 @@ def chooser_of(token):
     return None
 
 
-def send_digests(now=None):
-    """One round: a digest to each person something new waits for. How many went."""
+def send_digests(now=None, last_round=None):
+    """One round: a digest to each person something new waits for. How many went. last_round
+    is the Eastern day the round went before this one (weekday_missed)."""
     now = now or datetime.now(timezone.utc)
     went, tiles = 0, None
     with TELLING:
         for name in members.list_members():
             try:
-                due = digest_due(name, now)
+                due = digest_due(name, now, last_round)
                 if due is None:
                     continue
                 address, items, things, every, day = due
@@ -4508,8 +4524,13 @@ def digest_soon(now=None):
         now = now or datetime.now(timezone.utc)
         if not digest_round_due(now):
             return None
+        try:  # the day the round went before, so a weekly one missed then goes now
+            last_round = datetime.strptime((load(DIGEST_ROUND) or {}).get("day") or "",
+                                           "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            last_round = None
         write_json(DIGEST_ROUND, {"day": one_a_day(now).isoformat()})
-        return send_digests(now)
+        return send_digests(now, last_round)
 
 
 def digesting():

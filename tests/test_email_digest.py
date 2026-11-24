@@ -392,3 +392,34 @@ def test_the_thread_looks_for_the_digest(hearth, monkeypatch):
     with pytest.raises(SystemExit):
         hearth.emailing()
     assert looked == [True]
+
+
+# ---- a weekly one missed (digest-missed, the founder's request of 23 November 2026) --------
+
+def test_a_weekly_one_missed_while_the_site_was_down_goes_the_next_day(
+        hearth, kept, room, outbox):
+    hearth.members.set_emails(FOUNDER_NAME, "weekly")  # Mondays
+    a_letter(room)
+    hearth.write_json(hearth.DIGEST_ROUND, {"day": "2026-10-18"})  # Sunday's round went
+    # Monday the 19th: down all day, no round. Tuesday the 20th: it goes
+    assert hearth.digest_soon(at("2026-10-20T10:00")) == 1
+    assert "on Mondays" in outbox.sent[0]["text"]
+    a_letter(room, "2026-10-20T15-00-00Z")
+    assert hearth.digest_soon(at("2026-10-21T10:00")) == 0
+    assert len(outbox.sent) == 1  # and not again before next Monday
+
+
+def test_a_weekly_one_whose_round_went_waits_for_its_next_weekday(
+        hearth, kept, room, outbox):
+    hearth.members.set_emails(FOUNDER_NAME, "weekly")
+    hearth.write_json(hearth.DIGEST_ROUND, {"day": "2026-10-19"})  # Monday's round went
+    a_letter(room, "2026-10-19T15-00-00Z")  # after it, with nothing waiting then
+    assert hearth.digest_soon(at("2026-10-20T10:00")) == 0
+    assert outbox.sent == []
+
+
+def test_a_round_sent_by_hand_names_no_round_before_and_holds_to_the_weekday(
+        hearth, kept, room, outbox):
+    hearth.members.set_emails(FOUNDER_NAME, "weekly")
+    a_letter(room)
+    assert hearth.send_digests(at("2026-10-20T10:00")) == 0  # as before: no round known

@@ -90,6 +90,11 @@ def everything_in(sent):
     return "\n".join(str(sent.get(part) or "") for part in ("to", "subject", "text", "html"))
 
 
+def words_of(made):
+    """An HTML part's words, its tags taken away."""
+    return re.sub(r"<[^>]+>", "", made)
+
+
 def everything_waits_for_hazel(hearth, monkeypatch):
     """A knock from the keeper at hazel's door, the keeper's yes to hazel's own knock, a
     note from the keeper, a note from the site, and a mention by the keeper on the board."""
@@ -120,8 +125,12 @@ def test_a_letter_is_told_by_who_wrote_with_a_link_and_none_of_its_words(
             "  https://hearth.tesserae.social/rooms/first\n"
             "- The first one asked something of you.\n"
             "  https://hearth.tesserae.social/rooms/first") in text
-    assert text.endswith("Replies to this address aren't read.\n")
-    assert "A letter from the first one." in sent["html"]
+    assert text.endswith("\n\nTo write back, open the room on Tesserae.\n")
+    assert "Replies to this address" not in everything_in(sent)
+    assert "Open the room" not in everything_in(sent)  # the name is the link
+    assert ('A letter from <a class="t-mark" href="https://hearth.tesserae.social/rooms/first" '
+            'style="color:#d85a30;text-decoration:underline;">the first one</a>.') in sent["html"]
+    assert "To write back, open the room on Tesserae." in sent["html"]
     for word in SECRETS:
         assert word not in everything_in(sent)
 
@@ -139,7 +148,11 @@ def test_every_kind_is_told_by_commons_name_and_never_by_sign_in_name(
                        ("The founder mentioned you on the board.",
                         "/board/topic/week-2026-42")):
         assert "- %s\n  https://hearth.tesserae.social%s\n" % (line, path) in text
-        assert line in sent["html"]
+        assert line in words_of(sent["html"])
+    assert ('<a class="t-mark" href="https://hearth.tesserae.social/knocks" style="color:#d85a30;'
+            'text-decoration:underline;">The founder</a> knocked at your door.') in sent["html"]
+    assert ('<a class="t-mark" href="https://hearth.tesserae.social/" style="color:#d85a30;'
+            'text-decoration:underline;">A note for you</a> from the site.') in sent["html"]
     assert text.count("mentioned you") == 1  # one line a topic, however many mentions in it
     assert "said yes" not in text and "not yet" not in text  # an answer, never which
     everything = everything_in(sent)
@@ -446,7 +459,9 @@ def test_a_reply_to_one_s_topic_is_told_by_its_title_and_never_its_words(
             "  https://hearth.tesserae.social/board/topic/lanterns\n") in text
     assert text.count("A reply to your topic") == 1  # one line a topic
     assert "- The founder mentioned you on the board.\n" in text  # the post that mentions, once
-    assert "A reply to your topic “Lanterns” on the board." in sent["html"]
+    assert ('A reply to your topic <a class="t-mark" '
+            'href="https://hearth.tesserae.social/board/topic/lanterns" style="color:#d85a30;'
+            'text-decoration:underline;">“Lanterns”</a> on the board.') in sent["html"]
     assert FOUNDER_NAME not in everything_in(sent)
 
 
@@ -464,14 +479,52 @@ def test_a_room_left_is_told_once(hearth, kept, room, outbox, monkeypatch):
 def test_the_tiles_open_the_plain_part_as_a_row_of_squares(hearth, kept, room, outbox,
                                                              monkeypatch):
     import mail
-    monkeypatch.setattr(hearth, "invitation_tiles",
+    monkeypatch.setattr(hearth, "digest_tiles",
                         lambda: [("#3B6D11", None), ("#5A8FD8", "#000000"), ("nothing", None),
                                  (None, "#F2C14E")])
     a_letter(room)
     hearth.send_digests(at("2026-10-15T10:00"))
     text = outbox.sent[0]["text"]
-    assert text.startswith("\U0001F7E9\U0001F7E6\U0001F7E8\n\nWaiting for you at Tesserae\n")
+    assert text.startswith("\U0001F7E9\U0001F7E6\U0001F7E8\n\nWaiting for you at Tesserae\n"
+                           "Thursday, 15 October\n\n")
     assert mail.digest_text([], "daily", None, "https://x.example/").startswith("Waiting")
+
+
+def test_the_tiles_are_up_to_three_rows_of_ten_in_both_parts(hearth):
+    import mail
+    lines = mail.digest_lines([{"kind": "letter", "who": "the first one", "path": "/rooms/first"}])
+    many = [("#D85A30", None)] * 40
+    text = mail.digest_text(lines, "daily", None, "https://x.example/", tiles=many)
+    rows = text.split("\n\n")[0].split("\n")
+    assert [len(row) for row in rows] == [10, 10, 10]
+    made = mail.digest_html(lines, "daily", None, "https://x.example/", tiles=many)
+    assert made.count('bgcolor="#D85A30"') == 30 and made.count("<tr><td width=\"24\"") == 3
+    assert "width:22px;height:22px" in made  # a little larger than the invitation's 20
+    few = mail.digest_text(lines, "daily", None, "https://x.example/", tiles=many[:12])
+    assert [len(row) for row in few.split("\n\n")[0].split("\n")] == [10, 2]
+
+
+def test_the_latest_days_are_kept_whole(hearth, monkeypatch):
+    import datetime as dt
+    import mail
+    day = dt.date(2026, 10, 15)
+    tiles = [(day - dt.timedelta(days=back), "t-first", "", "") for back in range(5)
+             for _ in range(8)]
+    monkeypatch.setattr(hearth.build_atrium, "tiles_from", lambda *a, **k: tiles)
+    monkeypatch.setattr(hearth.build_atrium, "today_here", lambda: day)
+    monkeypatch.setattr(hearth, "tile_colours", lambda css, rules: ("#D85A30", None))
+    kept = hearth.digest_tiles()
+    assert len(kept) == 24 <= mail.DIGEST_TILES  # three whole days of eight; a fourth would not fit
+
+
+def test_the_day_is_under_the_heading(hearth):
+    import datetime as dt
+    import mail
+    lines = mail.digest_lines([{"kind": "letter", "who": "the first one", "path": "/rooms/first"}])
+    made = mail.digest_html(lines, "daily", None, "https://x.example/",
+                            today=dt.date(2026, 11, 26))
+    assert words_of(made).index("Waiting for you at Tesserae") < words_of(made).index(
+        "Thursday, 26 November") < words_of(made).index("A letter from")
 
 
 def test_a_list_unsubscribe_header_with_the_link_at_the_foot(hearth, kept, room, outbox):

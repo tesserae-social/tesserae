@@ -5270,9 +5270,9 @@ def send_digests(now=None, last_round=None):
                     continue
                 address, items, things, every, day = due
                 if tiles is None:
-                    tiles = invitation_tiles()
+                    tiles = digest_tiles()
                 if mail.send_digest(address, items, every, day, choose_link(name), now,
-                                    tiles) == mail.SENT:
+                                    tiles, today=one_a_day(now)) == mail.SENT:
                     members.set_told(name, things, now)
                     went += 1
             except Exception:  # one person's trouble stops no one else's email
@@ -5788,6 +5788,35 @@ def tile_colours(css, rules):
         if one_edge and weight > edge_by:
             edge, edge_by = one_edge, weight
     return (None if fill == "transparent" else fill), edge
+
+
+def digest_tiles():
+    """The front page's latest days, as (fill, edge) colours, newest first as the front page
+    lays them: whole days, up to mail.DIGEST_TILES tiles (only the newest day is ever cut, where
+    it alone holds more); [] if none. A day with nothing in it is left out."""
+    try:
+        citizens = hues.public()
+        events = parse_events(read_text(EVENTS)) if EVENTS.exists() else []
+        heartbeats = build_atrium.parse_heartbeats(
+            dated_heartbeats(read_text(HEARTBEATS)) if HEARTBEATS.exists() else "", citizens)
+        index = Path(public_bonds.INDEX)
+        sealed = build_atrium.parse_bonds(read_text(index) if index.exists() else "")
+        tiles = build_atrium.tiles_from(events, heartbeats, sealed, citizens)
+        sheet = (REPO / "style.css").read_text(encoding="utf-8")
+        rules = tile_rules(sheet + "\n" + "\n".join(build_atrium.hues_block(citizens)))
+        kept = []
+        for _, held in reversed(build_atrium.days(tiles, build_atrium.today_here(),
+                                                  build_atrium.FRONT_SPAN_DAYS)):
+            day = [tile_colours(css, rules) for css, _, _ in reversed(held) if css]
+            day = [one for one in day if any(one)]
+            if not day:
+                continue
+            if kept and len(kept) + len(day) > mail.DIGEST_TILES:
+                break
+            kept.extend(day)
+        return kept[:mail.DIGEST_TILES]
+    except Exception:
+        return []
 
 
 def invitation_tiles():

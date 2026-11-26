@@ -161,9 +161,9 @@ def note(kind, outcome, now):
 # ---------------------------------------------------------------- sending
 
 
-def with_footer(text):
-    """The words of an email, with the line every email ends with."""
-    return text.rstrip() + "\n\n" + FOOTER + "\n"
+def with_footer(text, footer=FOOTER):
+    """The words of an email, with the line it ends with: FOOTER, unless another is given."""
+    return text.rstrip() + "\n\n" + footer + "\n"
 
 
 HEADER = re.compile(r"List-Unsubscribe")  # the only header an email here may add
@@ -183,13 +183,14 @@ def plain_headers(headers):
     return dict(headers)
 
 
-def send(kind, to, subject, text, now=None, ceiling=None, html_part=None, headers=None):
+def send(kind, to, subject, text, now=None, ceiling=None, html_part=None, headers=None,
+         footer=FOOTER):
     """Send one plain email. Gives back what came of it, and never raises.
 
     Nothing goes once the day's count has reached the ceiling: MAIL_A_DAY, or a lower
     one asked for, never a higher. An HTML part, where one is given, goes beside the
     plain one and says the same; it carries its own last line. headers, where given, may
-    be List-Unsubscribe alone (plain_headers)."""
+    be List-Unsubscribe alone (plain_headers). footer is the plain part's last line."""
     now = now or datetime.now(timezone.utc)
     if not isinstance(kind, str) or not KIND.fullmatch(kind):
         kind = "unnamed"
@@ -197,11 +198,12 @@ def send(kind, to, subject, text, now=None, ceiling=None, html_part=None, header
             or not isinstance(subject, str) or LINE_BREAK.search(subject)
             or not isinstance(text, str)
             or not (html_part is None or isinstance(html_part, str))
+            or not isinstance(footer, str)
             or plain_headers(headers) is None):
         outcome = NOT_SENT % "not a message"
         note(kind, outcome, now)
         return outcome
-    message = {"to": to, "subject": subject, "text": with_footer(text)}
+    message = {"to": to, "subject": subject, "text": with_footer(text, footer)}
     if html_part:
         message["html"] = html_part
     if headers:
@@ -483,21 +485,24 @@ DIGEST = "digest"
 DIGEST_SUBJECT = WAITING_SUBJECT
 DIGEST_HEAD = "Waiting for you at Tesserae"
 
-# Each kind of thing: its group, its sentence, and the words of its link. Each waiting thing
-# has its own line, in the site's words: door, knock, answer, room, letters (the branch
-# email-now, the founder's request of 26 November 2026). An answer says only that it came,
-# never yes or not yet, nor any word of it.
+# Each kind of thing: its group and its sentence. Each waiting thing has its own line, in the
+# site's words: door, knock, answer, room, letters (the branch email-now, the founder's
+# requests of 26 November 2026). The part in [[ ]] is the link itself, a name or a title,
+# with no separate line to open it. An answer says only that it came, never yes or not yet,
+# nor any word of it.
 DIGEST_KINDS = {
-    "letter": ("letters", "A letter from {who}.", "Open the room"),
-    "errand": ("letters", "{who} asked something of you.", "Open the room"),
-    "left": ("letters", "{who} left your room. Your letters are kept.", "Open the room"),
-    "knock": ("knocks", "{who} knocked at your door.", "Answer the knock"),
-    "answer": ("knocks", "{who} answered your knock.", "See the answer"),
-    "note": ("notes", "A note from {who}.", "Open your notes"),  # before rooms between people
-    "site-note": ("from the site", "A note for you from the site.", "Read it"),
-    "reply": ("the board", "A reply to your topic {subject} on the board.", "Open the topic"),
-    "mention": ("the board", "{who} mentioned you on the board.", "Open the topic"),
+    "letter": ("letters", "A letter from [[{who}]]."),
+    "errand": ("letters", "[[{who}]] asked something of you."),
+    "left": ("letters", "[[{who}]] left your room. Your letters are kept."),
+    "knock": ("knocks", "[[{who}]] knocked at your door."),
+    "answer": ("knocks", "[[{who}]] answered your knock."),
+    "note": ("notes", "A note from [[{who}]]."),  # before rooms between people
+    "site-note": ("from the site", "[[A note for you]] from the site."),
+    "reply": ("the board", "A reply to your topic [[{subject}]] on the board."),
+    "mention": ("the board", "[[{who}]] mentioned you on the board."),
 }
+DIGEST_NO_SUBJECT = "A reply to [[your topic]] on the board."
+DIGEST_FOOTER = "To write back, open the room on Tesserae."
 DIGEST_GROUPS = ("letters", "knocks", "notes", "the board", "from the site")
 DIGEST_EVERY = {"daily": "You get this email on any day something is waiting.",
                 "weekly": "You get this email on {day}s, when something is waiting."}
@@ -513,7 +518,8 @@ RULE = "#e6e0d6"
 
 
 def digest_lines(items):
-    """The digest's lines, in their groups: [(group, [(sentence, link words, url)])], from
+    """The digest's lines, in their groups: [(group, [(before, linked, after, url)])], the
+    linked part a name or a title and the three together the sentence, from
     things each {"kind", "who", "path", and for a mention "subject"}. A thing of no known kind,
     or with no plain path, is left out, so that nothing else can reach the email from here."""
     grouped = {group: [] for group in DIGEST_GROUPS}
@@ -523,7 +529,7 @@ def digest_lines(items):
         path = item.get("path")
         if not isinstance(path, str) or not PATH.fullmatch(path):
             continue
-        group, sentence, words = DIGEST_KINDS[item["kind"]]
+        group, sentence = DIGEST_KINDS[item["kind"]]
         who = item.get("who") if isinstance(item.get("who"), str) else ""
         who = " ".join(who.split())
         if "{who}" in sentence and not who:
@@ -531,10 +537,17 @@ def digest_lines(items):
         subject = " ".join(str(item.get("subject") or "").split())
         if len(subject) > SUBJECT_MOST:
             subject = subject[:SUBJECT_MOST - 1].rstrip() + "…"
-        if not subject:
-            sentence = sentence.replace(" {subject}", "")
-        said = sentence.format(who=who, subject="“%s”" % subject)
-        grouped[group].append((said[:1].upper() + said[1:], words, link(path)))
+        if "{subject}" in sentence and not subject:
+            sentence = DIGEST_NO_SUBJECT
+        before, rest = sentence.split("[[", 1)
+        linked, after = rest.split("]]", 1)
+        before, after = before.format(who=who), after.format(who=who)
+        linked = linked.format(who=who, subject="“%s”" % subject)
+        if before:
+            before = before[:1].upper() + before[1:]
+        else:
+            linked = linked[:1].upper() + linked[1:]
+        grouped[group].append((before, linked, after, link(path)))
     return [(group, grouped[group]) for group in DIGEST_GROUPS if grouped[group]]
 
 
@@ -564,11 +577,11 @@ def tile_char(one):
     return BROWN if square in (RED, ORANGE, YELLOW) and lightness < 0.4 else square
 
 
-def tile_row(tiles):
+def tile_row(tiles, most=INVITATION_TILES):
     """The first tiles given, as a row of coloured squares; "" where there are none. A tile
     with no plain colour is left out, as tile_strip leaves it."""
     row = []
-    for tile in list(tiles or ())[:INVITATION_TILES]:
+    for tile in list(tiles or ())[:most]:
         try:
             background, border = tile
         except (TypeError, ValueError):
@@ -579,13 +592,79 @@ def tile_row(tiles):
     return "".join(row)
 
 
-def digest_text(lines, every, day, change, tiles=()):
-    """The plain part: the same as the HTML part, line for line, the tiles a row of squares."""
-    row = tile_row(tiles)
-    parts = ([row] if row else []) + [DIGEST_HEAD]
+# The digest's tiles: the latest days of the front page's mosaic, in up to three rows of ten,
+# a little larger than the invitation's strip and still narrow enough for a phone.
+DIGEST_TILE_ROWS = 3
+DIGEST_TILE_ACROSS = 10
+DIGEST_TILES = DIGEST_TILE_ROWS * DIGEST_TILE_ACROSS
+DIGEST_TILE_PX = 24
+
+
+def plain_tiles(tiles):
+    """[(fill, edge)] for each tile with a plain colour, the first DIGEST_TILES of them; either
+    may be None, not both."""
+    kept = []
+    for tile in list(tiles or ()):
+        try:
+            background, border = tile
+        except (TypeError, ValueError):
+            continue
+        fill, edge = colour(background), colour(border)
+        if fill or edge:
+            kept.append((fill, edge))
+        if len(kept) == DIGEST_TILES:
+            break
+    return kept
+
+
+def digest_tile_rows(tiles):
+    """The digest's tiles, in rows of DIGEST_TILE_ACROSS."""
+    kept = plain_tiles(tiles)
+    return [kept[at:at + DIGEST_TILE_ACROSS] for at in range(0, len(kept), DIGEST_TILE_ACROSS)]
+
+
+def tile_grid(tiles):
+    """The digest's tiles as rows of coloured cells, each row a table of its own; nothing at
+    all where there are none. Only colours reach the email from here."""
+    rows = digest_tile_rows(tiles)
+    if not rows:
+        return ""
+    size, gap = DIGEST_TILE_PX, TILE_GAP
+    made = []
+    for n, tiles_in_row in enumerate(rows):
+        cells = []
+        for fill, edge in tiles_in_row:
+            fill = fill or PAPER
+            edge = edge or fill
+            if cells:
+                cells.append('<td width="%d" style="width:%dpx;font-size:0;line-height:0;">'
+                             '&nbsp;</td>' % (gap, gap))
+            cells.append('<td width="%d" height="%d" bgcolor="%s" style="width:%dpx;height:%dpx;'
+                         'background:%s;border:1px solid %s;border-radius:2px;font-size:0;'
+                         'line-height:0;">&nbsp;</td>'
+                         % (size, size, fill, size - 2, size - 2, fill, edge))
+        below = gap if n < len(rows) - 1 else 0
+        made.append('<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
+                    'style="margin:0 0 %dpx;"><tr>%s</tr></table>' % (below, "".join(cells)))
+    return '<tr><td style="padding:0 0 24px;">' + "\n".join(made) + "</td></tr>\n"
+
+
+def digest_day(today):
+    """The day under the heading, as "Thursday, 26 November"; "" where none is given."""
+    if not today:
+        return ""
+    return "%s, %d %s" % (today.strftime("%A"), today.day, today.strftime("%B"))
+
+
+def digest_text(lines, every, day, change, tiles=(), today=None):
+    """The plain part: the same as the HTML part, line for line, the tiles rows of squares."""
+    rows = [tile_row(one, DIGEST_TILE_ACROSS) for one in digest_tile_rows(tiles)]
+    parts = (["\n".join(rows)] if rows else []) + [
+        DIGEST_HEAD + ("\n" + digest_day(today) if today else "")]
     for group, said in lines:
         parts.append(group[:1].upper() + group[1:] + "\n"
-                     + "\n".join("- %s\n  %s" % (sentence, url) for sentence, _, url in said))
+                     + "\n".join("- %s%s%s\n  %s" % (before, linked, after, url)
+                                 for before, linked, after, url in said))
     parts.append(digest_every(every, day) + "\n" + DIGEST_CHANGE + ":\n" + change)
     return "\n\n".join(parts)
 
@@ -608,7 +687,7 @@ DIGEST_STYLE = """<style>
        "rule": DARK_RULE}
 
 
-def digest_html(lines, every, day, change, tiles=()):
+def digest_html(lines, every, day, change, tiles=(), today=None):
     """The HTML part: the row of tiles, what waits in its groups, and the one link at the foot."""
     said = html.escape
     row = '<tr><td class="%s" style="padding:0 0 %s;%s">%s</td></tr>\n'
@@ -616,11 +695,11 @@ def digest_html(lines, every, day, change, tiles=()):
     for group, things in lines:
         body.append(row % ("t-soft", "6px", "color:%s;font-size:14px;letter-spacing:0.02em;"
                            % INK_SOFT, said(group)))
-        for sentence, words, url in things:
+        for before, linked, after, url in things:
             body.append(row % ("t-ink", "12px", "color:%s;" % INK,
-                               '%s<br>\n<a class="t-mark" href="%s" style="color:%s;'
-                               'text-decoration:underline;">%s</a>'
-                               % (said(sentence), said(url), MARK, said(words))))
+                               '%s<a class="t-mark" href="%s" style="color:%s;'
+                               'text-decoration:underline;">%s</a>%s'
+                               % (said(before), said(url), MARK, said(linked), said(after))))
         body.append(row % ("", "12px", "", ""))
     foot = ('<tr><td class="t-soft t-rule" style="padding:16px 0 0;border-top:1px solid %s;'
             'color:%s;font-size:14px;">%s<br>\n<a class="t-mark" href="%s" style="color:%s;'
@@ -640,26 +719,30 @@ def digest_html(lines, every, day, change, tiles=()):
         + ('<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" '
            'style="max-width:560px;font-family:%s;font-size:16px;line-height:1.6;color:%s;">\n'
            % (FONT, INK))
-        + tile_strip(tiles)
-        + row % ("t-ink", "20px", "color:%s;font-size:18px;font-weight:600;" % INK,
-                 said(DIGEST_HEAD))
+        + tile_grid(tiles)
+        + row % ("t-ink", "4px" if today else "20px",
+                 "color:%s;font-size:18px;font-weight:600;" % INK, said(DIGEST_HEAD))
+        + (row % ("t-soft", "20px", "color:%s;font-size:14px;" % INK_SOFT,
+                  said(digest_day(today))) if today else "")
         + "".join(body)
         + foot
         + row % ("t-soft", "0", "padding-top:8px;color:%s;font-size:14px;" % INK_SOFT,
-                 said(FOOTER))
+                 said(DIGEST_FOOTER))
         + "</table>\n</td></tr></table>\n</body>\n</html>\n")
 
 
-def send_digest(to, items, every, day, change, now=None, tiles=()):
+def send_digest(to, items, every, day, change, now=None, tiles=(), today=None):
     """Send one digest of what waits: items as digest_lines takes them, every and day how
-    often it comes, change the link at its foot, tiles the front page's latest as colours.
-    Nothing goes where nothing waits. Gives back what came of it."""
+    often it comes, change the link at its foot, tiles the front page's latest days as
+    colours, today the day it says under its heading. Nothing goes where nothing waits.
+    Gives back what came of it."""
     lines = digest_lines(items)
     if not lines:
         return NOT_SENT % "nothing waits"
-    return send(DIGEST, to, DIGEST_SUBJECT, digest_text(lines, every, day, change, tiles), now,
-                ceiling=WAITING_A_DAY, html_part=digest_html(lines, every, day, change, tiles),
-                headers=digest_headers(change))
+    return send(DIGEST, to, DIGEST_SUBJECT, digest_text(lines, every, day, change, tiles, today),
+                now, ceiling=WAITING_A_DAY,
+                html_part=digest_html(lines, every, day, change, tiles, today),
+                headers=digest_headers(change), footer=DIGEST_FOOTER)
 
 
 def digest_headers(change):

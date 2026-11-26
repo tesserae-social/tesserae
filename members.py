@@ -44,7 +44,8 @@ waiting for them, and, once one has gone, what the last such email told of
 (see emails_of):
 
     members/<pseudonym>/emails.json
-        {"every": "daily", "weekly" or "off", "at": UTC stamp}
+        {"every": "daily", "weekly" or "off", "at": UTC stamp,
+         "day": "monday" ... "sunday", for a weekly one (absent: Monday)}
     members/<pseudonym>/told.json
         {"at": UTC stamp, "told": [what was waiting, by room and stamp or id]}
 
@@ -689,6 +690,10 @@ EMAILS = "emails.json"
 TOLD = "told.json"
 EVERY = ("daily", "weekly", "off")
 EVERY_UNCHOSEN = "daily"
+# The weekday a weekly email goes on (the branch email-digest, 22 November 2026), the
+# member's to choose; Monday where they chose weekly before there was a day to choose.
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+WEEKDAY_UNCHOSEN = "monday"
 
 
 def emails_of(pseudonym):
@@ -701,14 +706,35 @@ def emails_of(pseudonym):
     return every if every in EVERY else EVERY_UNCHOSEN
 
 
-def set_emails(pseudonym, every, now=None):
-    """Keep how often a person is emailed. Refuses a name no one has, and any other choice."""
+def email_day_of(pseudonym):
+    """The weekday a person's weekly email goes on: Monday where they have not chosen."""
+    try:
+        held = json.loads((_folder(pseudonym) / EMAILS).read_text(encoding="utf-8"))
+    except (OSError, ValueError, MemberError):
+        return WEEKDAY_UNCHOSEN
+    day = held.get("day") if isinstance(held, dict) else None
+    return day if day in WEEKDAYS else WEEKDAY_UNCHOSEN
+
+
+def set_emails(pseudonym, every, now=None, day=None):
+    """Keep how often a person is emailed, and, where given, the weekday of a weekly one (the
+    day kept before is kept where none is given). Refuses a name no one has, and any other
+    choice."""
     folder = _folder(pseudonym)
     if not (folder / RECORD).is_file():
         raise MemberError("there is no member by that name")
     if every not in EVERY:
         raise MemberError("daily, weekly or off")
+    if day is not None and day not in WEEKDAYS:
+        raise MemberError("a day of the week")
     held = {"every": every, "at": _stamp(now)}
+    try:
+        before = json.loads((folder / EMAILS).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        before = {}
+    kept_day = day or (before.get("day") if isinstance(before, dict) else None)
+    if kept_day in WEEKDAYS:
+        held["day"] = kept_day
     _write_json(folder / EMAILS, held)
     return held
 

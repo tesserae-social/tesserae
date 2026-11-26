@@ -1504,6 +1504,14 @@ def letter_events_not_yet(hearth, monkeypatch):
     monkeypatch.setattr(hearth, "LETTER_EVENTS_IN_ACTS", False)
 
 
+def digest_not_yet(hearth, monkeypatch):
+    """The emails when something waits as they were before the branch email-digest (the
+    founder's request of 22 November 2026): who wrote, a link and a stop link
+    (mail.send_waiting), daily as soon as something new waits and in the round at eighteen
+    o'clock UTC, weekly at most (hearth.DIGEST False)."""
+    monkeypatch.setattr(hearth, "DIGEST", False)
+
+
 PAGES_BEFORE_DESIGN = Path(__file__).resolve().parent / "pages_before_design"
 
 

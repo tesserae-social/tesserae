@@ -1,10 +1,12 @@
 """Email: the few short, plain messages the hearth sends a person, through Resend.
 
 Every email is plain text, short, and carries no letter text: what each one says
-is fixed here, and filled only with a link, a name or a date. The invitation alone
-has an HTML part beside its plain one (the founder's request of 15 November 2026),
-saying the same words: no image, nothing fetched from anywhere, no pixel, and no
-link but the invitation's own, unwrapped. Each is sent from
+is fixed here, and filled only with a link, a name or a date. The invitation has an
+HTML part beside its plain one (the founder's request of 15 November 2026), saying
+the same words: no image, nothing fetched from anywhere, no pixel, and no link but
+the invitation's own, unwrapped. The digest of what is waiting has one too, as
+plain (the branch email-digest, 22 November 2026; send_digest), with a board
+topic's subject the only words in it not fixed here. Each is sent from
 hello@tesserae.social and ends with the one line that says replies are not read,
 added here, so no email can go without it. The links in them are built on the
 hearth's own address, HEARTH_URL, and never on the address a request came in on,
@@ -27,6 +29,7 @@ make post_to_resend refuse (tests/conftest.py), and take the key out of the
 environment, so no test ever sends an email.
 """
 
+import colorsys
 import html
 import json
 import os
@@ -96,6 +99,8 @@ def post_to_resend(message, key):
             "subject": message["subject"], "text": message["text"]}
     if message.get("html"):
         sent["html"] = message["html"]
+    if message.get("headers"):
+        sent["headers"] = dict(message["headers"])
     body = json.dumps(sent).encode("utf-8")
     request = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
         "Authorization": "Bearer " + key,
@@ -156,30 +161,53 @@ def note(kind, outcome, now):
 # ---------------------------------------------------------------- sending
 
 
-def with_footer(text):
-    """The words of an email, with the line every email ends with."""
-    return text.rstrip() + "\n\n" + FOOTER + "\n"
+def with_footer(text, footer=FOOTER):
+    """The words of an email, with the line it ends with: FOOTER, unless another is given."""
+    return text.rstrip() + "\n\n" + footer + "\n"
 
 
-def send(kind, to, subject, text, now=None, ceiling=None, html_part=None):
+HEADER = re.compile(r"List-Unsubscribe")  # the only header an email here may add
+
+
+def plain_headers(headers):
+    """Headers as an email may carry them: only those HEADER allows, each a string on one
+    line; None for anything else."""
+    if headers is None:
+        return {}
+    if not isinstance(headers, dict):
+        return None
+    for name, value in headers.items():
+        if (not isinstance(name, str) or not HEADER.fullmatch(name)
+                or not isinstance(value, str) or LINE_BREAK.search(value)):
+            return None
+    return dict(headers)
+
+
+def send(kind, to, subject, text, now=None, ceiling=None, html_part=None, headers=None,
+         footer=FOOTER):
     """Send one plain email. Gives back what came of it, and never raises.
 
     Nothing goes once the day's count has reached the ceiling: MAIL_A_DAY, or a lower
     one asked for, never a higher. An HTML part, where one is given, goes beside the
-    plain one and says the same; it carries its own last line."""
+    plain one and says the same; it carries its own last line. headers, where given, may
+    be List-Unsubscribe alone (plain_headers). footer is the plain part's last line."""
     now = now or datetime.now(timezone.utc)
     if not isinstance(kind, str) or not KIND.fullmatch(kind):
         kind = "unnamed"
     if (not isinstance(to, str) or not to or LINE_BREAK.search(to)
             or not isinstance(subject, str) or LINE_BREAK.search(subject)
             or not isinstance(text, str)
-            or not (html_part is None or isinstance(html_part, str))):
+            or not (html_part is None or isinstance(html_part, str))
+            or not isinstance(footer, str)
+            or plain_headers(headers) is None):
         outcome = NOT_SENT % "not a message"
         note(kind, outcome, now)
         return outcome
-    message = {"to": to, "subject": subject, "text": with_footer(text)}
+    message = {"to": to, "subject": subject, "text": with_footer(text, footer)}
     if html_part:
         message["html"] = html_part
+    if headers:
+        message["headers"] = plain_headers(headers)
     with SENDING:
         limit = MAIL_A_DAY if ceiling is None else min(ceiling, MAIL_A_DAY)
         if sent_today(now) >= limit:
@@ -438,3 +466,287 @@ def send_invitation(to, name, note, token, until, now=None, tiles=()):
                                        link=to_it, until=until),
                 now, ceiling=WAITING_A_DAY,
                 html_part=invitation_html(opening, name, note, to_it, until, tiles))
+
+
+# ---------------------------------------------------------------- the digest
+
+# What is waiting, in one email (the branch email-digest, the founder's request of 22
+# November 2026): daily, or weekly on a weekday the member chooses, or never, and never when
+# nothing waits. It says what waits and who it is from, by the names the commons gives them,
+# each thing with a link: letters, errands, knocks and the answers to one's own, notes, and
+# mentions on the board. Never the words of a letter, a note, a knock or a reply: each line
+# is one of the fixed sentences below, filled with a name, and for a mention the topic's
+# subject, and nothing else. A plain part and an HTML part, saying the same. The HTML part
+# begins with a row of the front page's latest tiles, each a coloured table cell (as the
+# invitation's): no image, nothing fetched from anywhere, no pixel, no link wrapped or
+# counted. Its colours are the site's, with a dark set for a reader in dark mode. At the
+# foot, one link, to change how often or to stop.
+DIGEST = "digest"
+DIGEST_SUBJECT = WAITING_SUBJECT
+DIGEST_HEAD = "Waiting for you at Tesserae"
+
+# Each kind of thing: its group and its sentence. Each waiting thing has its own line, in the
+# site's words: door, knock, answer, room, letters (the branch email-now, the founder's
+# requests of 26 November 2026). The part in [[ ]] is the link itself, a name or a title,
+# with no separate line to open it. An answer says only that it came, never yes or not yet,
+# nor any word of it.
+DIGEST_KINDS = {
+    "letter": ("letters", "A letter from [[{who}]]."),
+    "errand": ("letters", "[[{who}]] asked something of you."),
+    "left": ("letters", "[[{who}]] left your room. Your letters are kept."),
+    "knock": ("knocks", "[[{who}]] knocked at your door."),
+    "answer": ("knocks", "[[{who}]] answered your knock."),
+    "note": ("notes", "A note from [[{who}]]."),  # before rooms between people
+    "site-note": ("from the site", "[[A note for you]] from the site."),
+    "reply": ("the board", "A reply to your topic [[{subject}]] on the board."),
+    "mention": ("the board", "[[{who}]] mentioned you on the board."),
+}
+DIGEST_NO_SUBJECT = "A reply to [[your topic]] on the board."
+DIGEST_FOOTER = "To write back, open the room on Tesserae."
+DIGEST_GROUPS = ("letters", "knocks", "notes", "the board", "from the site")
+DIGEST_EVERY = {"daily": "You get this email on any day something is waiting.",
+                "weekly": "You get this email on {day}s, when something is waiting."}
+DIGEST_CHANGE = "Change how often, or stop these emails"
+PATH = re.compile(r"/[A-Za-z0-9/_.~-]*")
+SUBJECT_MOST = 80  # a board topic's subject, cut down to this in an email
+
+# The site's colours by night, for a reader whose mail is dark: the same ink and mark,
+# made light on a warm dark ground.
+DARK_PAPER, DARK_INK, DARK_INK_SOFT, DARK_MARK, DARK_RULE = (
+    "#1f1d1a", "#ece6dc", "#b5ada2", "#ec7a52", "#3a3632")
+RULE = "#e6e0d6"
+
+
+def digest_lines(items):
+    """The digest's lines, in their groups: [(group, [(before, linked, after, url)])], the
+    linked part a name or a title and the three together the sentence, from
+    things each {"kind", "who", "path", and for a mention "subject"}. A thing of no known kind,
+    or with no plain path, is left out, so that nothing else can reach the email from here."""
+    grouped = {group: [] for group in DIGEST_GROUPS}
+    for item in items or ():
+        if not isinstance(item, dict) or item.get("kind") not in DIGEST_KINDS:
+            continue
+        path = item.get("path")
+        if not isinstance(path, str) or not PATH.fullmatch(path):
+            continue
+        group, sentence = DIGEST_KINDS[item["kind"]]
+        who = item.get("who") if isinstance(item.get("who"), str) else ""
+        who = " ".join(who.split())
+        if "{who}" in sentence and not who:
+            continue
+        subject = " ".join(str(item.get("subject") or "").split())
+        if len(subject) > SUBJECT_MOST:
+            subject = subject[:SUBJECT_MOST - 1].rstrip() + "…"
+        if "{subject}" in sentence and not subject:
+            sentence = DIGEST_NO_SUBJECT
+        before, rest = sentence.split("[[", 1)
+        linked, after = rest.split("]]", 1)
+        before, after = before.format(who=who), after.format(who=who)
+        linked = linked.format(who=who, subject="“%s”" % subject)
+        if before:
+            before = before[:1].upper() + before[1:]
+        else:
+            linked = linked[:1].upper() + linked[1:]
+        grouped[group].append((before, linked, after, link(path)))
+    return [(group, grouped[group]) for group in DIGEST_GROUPS if grouped[group]]
+
+
+def digest_every(every, day):
+    """The line at the foot saying how often the email comes."""
+    said = DIGEST_EVERY.get(every, DIGEST_EVERY["daily"])
+    return said.format(day=(day or "monday").capitalize())
+
+
+# The tiles in the plain part: each as the coloured square nearest its colour, so the plain
+# part opens with the same short row as the HTML one. Nothing but these characters.
+RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, BROWN, BLACK, WHITE = (
+    "\U0001F7E5", "\U0001F7E7", "\U0001F7E8", "\U0001F7E9", "\U0001F7E6", "\U0001F7EA",
+    "\U0001F7EB", "⬛", "⬜")
+HUES = ((15, RED), (38, ORANGE), (70, YELLOW), (165, GREEN), (260, BLUE), (330, PURPLE),
+        (360, RED))  # each up to the degree of hue given
+
+
+def tile_char(one):
+    """The square nearest a colour such as "#D85A30", by its hue: black or white where it has
+    little colour, brown for a dark orange."""
+    rgb = [int(one[n:n + 2], 16) / 255 for n in (1, 3, 5)]
+    hue, lightness, _ = colorsys.rgb_to_hls(*rgb)
+    if max(rgb) - min(rgb) < 0.12:  # hardly a colour at all
+        return BLACK if lightness < 0.5 else WHITE
+    square = next(held for upto, held in HUES if hue * 360 < upto)
+    return BROWN if square in (RED, ORANGE, YELLOW) and lightness < 0.4 else square
+
+
+def tile_row(tiles, most=INVITATION_TILES):
+    """The first tiles given, as a row of coloured squares; "" where there are none. A tile
+    with no plain colour is left out, as tile_strip leaves it."""
+    row = []
+    for tile in list(tiles or ())[:most]:
+        try:
+            background, border = tile
+        except (TypeError, ValueError):
+            continue
+        fill = colour(background) or colour(border)
+        if fill:
+            row.append(tile_char(fill))
+    return "".join(row)
+
+
+# The digest's tiles: the latest days of the front page's mosaic, in up to three rows of ten,
+# a little larger than the invitation's strip and still narrow enough for a phone.
+DIGEST_TILE_ROWS = 3
+DIGEST_TILE_ACROSS = 10
+DIGEST_TILES = DIGEST_TILE_ROWS * DIGEST_TILE_ACROSS
+DIGEST_TILE_PX = 24
+
+
+def plain_tiles(tiles):
+    """[(fill, edge)] for each tile with a plain colour, the first DIGEST_TILES of them; either
+    may be None, not both."""
+    kept = []
+    for tile in list(tiles or ()):
+        try:
+            background, border = tile
+        except (TypeError, ValueError):
+            continue
+        fill, edge = colour(background), colour(border)
+        if fill or edge:
+            kept.append((fill, edge))
+        if len(kept) == DIGEST_TILES:
+            break
+    return kept
+
+
+def digest_tile_rows(tiles):
+    """The digest's tiles, in rows of DIGEST_TILE_ACROSS."""
+    kept = plain_tiles(tiles)
+    return [kept[at:at + DIGEST_TILE_ACROSS] for at in range(0, len(kept), DIGEST_TILE_ACROSS)]
+
+
+def tile_grid(tiles):
+    """The digest's tiles as rows of coloured cells, each row a table of its own; nothing at
+    all where there are none. Only colours reach the email from here."""
+    rows = digest_tile_rows(tiles)
+    if not rows:
+        return ""
+    size, gap = DIGEST_TILE_PX, TILE_GAP
+    made = []
+    for n, tiles_in_row in enumerate(rows):
+        cells = []
+        for fill, edge in tiles_in_row:
+            fill = fill or PAPER
+            edge = edge or fill
+            if cells:
+                cells.append('<td width="%d" style="width:%dpx;font-size:0;line-height:0;">'
+                             '&nbsp;</td>' % (gap, gap))
+            cells.append('<td width="%d" height="%d" bgcolor="%s" style="width:%dpx;height:%dpx;'
+                         'background:%s;border:1px solid %s;border-radius:2px;font-size:0;'
+                         'line-height:0;">&nbsp;</td>'
+                         % (size, size, fill, size - 2, size - 2, fill, edge))
+        below = gap if n < len(rows) - 1 else 0
+        made.append('<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
+                    'style="margin:0 0 %dpx;"><tr>%s</tr></table>' % (below, "".join(cells)))
+    return '<tr><td style="padding:0 0 24px;">' + "\n".join(made) + "</td></tr>\n"
+
+
+def digest_day(today):
+    """The day under the heading, as "Thursday, 26 November"; "" where none is given."""
+    if not today:
+        return ""
+    return "%s, %d %s" % (today.strftime("%A"), today.day, today.strftime("%B"))
+
+
+def digest_text(lines, every, day, change, tiles=(), today=None):
+    """The plain part: the same as the HTML part, line for line, the tiles rows of squares."""
+    rows = [tile_row(one, DIGEST_TILE_ACROSS) for one in digest_tile_rows(tiles)]
+    parts = (["\n".join(rows)] if rows else []) + [
+        DIGEST_HEAD + ("\n" + digest_day(today) if today else "")]
+    for group, said in lines:
+        parts.append(group[:1].upper() + group[1:] + "\n"
+                     + "\n".join("- %s%s%s\n  %s" % (before, linked, after, url)
+                                 for before, linked, after, url in said))
+    parts.append(digest_every(every, day) + "\n" + DIGEST_CHANGE + ":\n" + change)
+    return "\n\n".join(parts)
+
+
+DIGEST_STYLE = """<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (prefers-color-scheme: dark) {
+  .t-paper { background: %(paper)s !important; }
+  .t-ink { color: %(ink)s !important; }
+  .t-soft { color: %(soft)s !important; }
+  .t-mark { color: %(mark)s !important; }
+  .t-rule { border-color: %(rule)s !important; }
+}
+[data-ogsc] .t-ink { color: %(ink)s !important; }
+[data-ogsc] .t-soft { color: %(soft)s !important; }
+[data-ogsc] .t-mark { color: %(mark)s !important; }
+[data-ogsb] .t-paper { background: %(paper)s !important; }
+</style>
+""" % {"paper": DARK_PAPER, "ink": DARK_INK, "soft": DARK_INK_SOFT, "mark": DARK_MARK,
+       "rule": DARK_RULE}
+
+
+def digest_html(lines, every, day, change, tiles=(), today=None):
+    """The HTML part: the row of tiles, what waits in its groups, and the one link at the foot."""
+    said = html.escape
+    row = '<tr><td class="%s" style="padding:0 0 %s;%s">%s</td></tr>\n'
+    body = []
+    for group, things in lines:
+        body.append(row % ("t-soft", "6px", "color:%s;font-size:14px;letter-spacing:0.02em;"
+                           % INK_SOFT, said(group)))
+        for before, linked, after, url in things:
+            body.append(row % ("t-ink", "12px", "color:%s;" % INK,
+                               '%s<a class="t-mark" href="%s" style="color:%s;'
+                               'text-decoration:underline;">%s</a>%s'
+                               % (said(before), said(url), MARK, said(linked), said(after))))
+        body.append(row % ("", "12px", "", ""))
+    foot = ('<tr><td class="t-soft t-rule" style="padding:16px 0 0;border-top:1px solid %s;'
+            'color:%s;font-size:14px;">%s<br>\n<a class="t-mark" href="%s" style="color:%s;'
+            'text-decoration:underline;">%s</a></td></tr>\n'
+            % (RULE, INK_SOFT, said(digest_every(every, day)), said(change), MARK,
+               said(DIGEST_CHANGE)))
+    return (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta name="color-scheme" content="light dark">\n'
+        '<meta name="supported-color-schemes" content="light dark">\n'
+        "<title>%s</title>\n" % said(DIGEST_SUBJECT) + DIGEST_STYLE + "</head>\n"
+        + '<body class="t-paper" style="margin:0;padding:0;background:%s;">\n' % PAPER
+        + ('<table role="presentation" class="t-paper" width="100%%" cellpadding="0" '
+           'cellspacing="0" border="0" bgcolor="%s" style="background:%s;"><tr><td '
+           'align="center" style="padding:24px 16px;">\n' % (PAPER, PAPER))
+        + ('<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" '
+           'style="max-width:560px;font-family:%s;font-size:16px;line-height:1.6;color:%s;">\n'
+           % (FONT, INK))
+        + tile_grid(tiles)
+        + row % ("t-ink", "4px" if today else "20px",
+                 "color:%s;font-size:18px;font-weight:600;" % INK, said(DIGEST_HEAD))
+        + (row % ("t-soft", "20px", "color:%s;font-size:14px;" % INK_SOFT,
+                  said(digest_day(today))) if today else "")
+        + "".join(body)
+        + foot
+        + row % ("t-soft", "0", "padding-top:8px;color:%s;font-size:14px;" % INK_SOFT,
+                 said(DIGEST_FOOTER))
+        + "</table>\n</td></tr></table>\n</body>\n</html>\n")
+
+
+def send_digest(to, items, every, day, change, now=None, tiles=(), today=None):
+    """Send one digest of what waits: items as digest_lines takes them, every and day how
+    often it comes, change the link at its foot, tiles the front page's latest days as
+    colours, today the day it says under its heading. Nothing goes where nothing waits.
+    Gives back what came of it."""
+    lines = digest_lines(items)
+    if not lines:
+        return NOT_SENT % "nothing waits"
+    return send(DIGEST, to, DIGEST_SUBJECT, digest_text(lines, every, day, change, tiles, today),
+                now, ceiling=WAITING_A_DAY,
+                html_part=digest_html(lines, every, day, change, tiles, today),
+                headers=digest_headers(change), footer=DIGEST_FOOTER)
+
+
+def digest_headers(change):
+    """The header that lets a mail program offer to stop these emails: the link at the foot
+    (the page where how often is changed, or the emails stopped, with one button). No
+    List-Unsubscribe-Post: that link asks for a choice and does not stop on a bare POST."""
+    return {"List-Unsubscribe": "<%s>" % change}

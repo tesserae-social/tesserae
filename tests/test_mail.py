@@ -145,6 +145,25 @@ def test_the_real_transport_builds_resend_s_request(outbox, monkeypatch):
         "subject": "A subject", "text": "Some words.\n\n" + FOOTER + "\n"}
 
 
+def test_a_list_unsubscribe_header_reaches_resend(outbox, log, monkeypatch):
+    """email-now (26 November 2026): the digest's header goes in the request's headers."""
+    asked = []
+
+    def opener(request, timeout):
+        asked.append(request)
+        return Answer(200)
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_not_a_real_key")
+    monkeypatch.setattr(mail, "post_to_resend", outbox.real_post)
+    monkeypatch.setattr(mail, "urlopen", opener)
+    monkeypatch.setattr(mail, "TRANSPORT", outbox.real_transport)
+    link = "<https://hearth.tesserae.social/email/choose/" + "0" * 32 + ">"
+    assert mail.send("digest", TO, "A subject", "Some words.",
+                     headers={"List-Unsubscribe": link}) == mail.SENT
+    [request] = asked
+    assert json.loads(request.data)["headers"] == {"List-Unsubscribe": link}
+
+
 @pytest.mark.parametrize("trouble, said", [
     (urllib.error.HTTPError("u", 403, "no", {}, io.BytesIO(b"")), "not sent: refused (403)"),
     (urllib.error.URLError("no route"), "not sent: unreachable"),

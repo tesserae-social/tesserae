@@ -1,0 +1,11 @@
+{# how often one is emailed when something waits: the account page and the link in a digest #}
+{% for every, said in emails.choices.items() %}
+    <label><input type="radio" name="every" value="{{ every }}"
+      {%- if emails.every == every %} checked{% endif %}> {{ said }}
+      {%- if every == "weekly" and emails.days %}
+      <select name="day" aria-label="the day of the week">
+        {%- for day in emails.days %}
+        <option value="{{ day }}"{% if emails.day == day %} selected{% endif %}>{{ day | capitalize }}</option>
+        {%- endfor %}
+      </select>{% endif %}</label>
+{% endfor %}

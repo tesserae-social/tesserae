@@ -145,7 +145,7 @@ def test_the_real_transport_builds_resend_s_request(outbox, monkeypatch):
         "subject": "A subject", "text": "Some words.\n\n" + FOOTER + "\n"}
 
 
-def test_a_list_unsubscribe_header_reaches_resend(outbox, monkeypatch):
+def test_a_list_unsubscribe_header_reaches_resend(outbox, log, monkeypatch):
     """email-now (26 November 2026): the digest's header goes in the request's headers."""
     asked = []
 

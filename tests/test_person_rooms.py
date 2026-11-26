@@ -334,6 +334,26 @@ def test_the_email_tells_of_a_letter_between_people(on):
     assert names == [ALDER] and any(thing.startswith("letter:" + room_id) for thing in things)
 
 
+def test_the_digest_names_the_other_by_the_name_drawn_from_their_id(on):
+    """email-now (26 November 2026): a letter in a room between people, and a knock, each its
+    own line, by the other's commons name now and never their sign-in name or id."""
+    on.hearth.members.set_name(ALDER, "rowan-vale")
+    alder = knock_and_yes(on)
+    room_id = the_room(on)
+    post(alder, "/rooms/" + room_id, data={"letter": "A letter from alder, for the digest."})
+    since = datetime(2026, 10, 1, tzinfo=timezone.utc)
+    items, things = on.hearth.waiting_items(HAZEL, since)
+    assert {"kind": "letter", "who": "rowan-vale", "path": "/rooms/" + room_id} in items
+    assert any(thing.startswith("letter:" + room_id) for thing in things)
+    assert all(item.get("kind") != "note" for item in items)  # rooms, not notes
+    import mail
+    said = mail.digest_text(mail.digest_lines(items), "daily", None, "https://x.example/")
+    assert "- A letter from rowan-vale.\n" in said
+    sentences = [line for line in said.splitlines() if line.startswith("- ")]
+    assert sentences and not any("alder" in line for line in sentences)  # the room's link alone
+    assert "for the digest" not in said
+
+
 def test_a_copy_of_the_room_holds_both_sides(on):
     import io
     import zipfile

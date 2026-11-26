@@ -4955,7 +4955,14 @@ def in_the_background(work):
 
 def emails_soon(only=None):
     """The daily emails, right away: after a waking, to anyone something new waits for; after
-    a post on the board, to those it mentions (only). Never raises, and no page waits."""
+    a post on the board, to those it mentions (only). Never raises, and no page waits.
+
+    With DIGEST (email-digest), a board post sends nothing (what it mentions waits for the
+    digest), and after a waking the digest goes if its time has come (digest_soon)."""
+    if DIGEST:
+        if only is None:
+            in_the_background(digest_soon)
+        return
     if not EMAILS_SOON or (only is not None and not only):
         return
 
@@ -4987,7 +4994,10 @@ def email_round(now):
 
 
 def emailing():
-    """Send the day's emails at eighteen o'clock UTC. Forever, and quietly."""
+    """Send the day's emails at eighteen o'clock UTC (with DIGEST, the digest once its time has
+    come each day: digesting). Forever, and quietly."""
+    if DIGEST:
+        return digesting()
     try:
         now = datetime.now(timezone.utc)
         if round_due(now):  # the machine may have been down at the hour
@@ -5010,6 +5020,347 @@ def emailing():
 
 
 EMAILS_RUNNING = False
+
+
+# ---- the digest of what is waiting -------------------------------------------
+
+# The branch email-digest (the founder's request of 22 November 2026), in place of the
+# emails above while DIGEST holds. Each member chooses on their account page: daily, weekly
+# on a weekday of their choosing (Monday until they choose), or never; what they had chosen
+# before stands. One email says what waits for them and who it is from, by the names the
+# commons gives (knock.name_of: "the founder" for the keeper, never a sign-in name), each with
+# a link: a letter unopened, an errand, a knock at their door, an answer to their own knock
+# they have not yet seen, a room left, a note from the site not yet shown, a reply to a topic
+# they began and a mention on the board since their last email (and, while rooms between
+# people are off, a note from a person). Never the words of any of them (mail.send_digest).
+# Nothing goes when nothing new waits, nor twice in an Eastern day. Brought up to date on the
+# branch email-now (the founder's request of 26 November 2026): rooms between people, names
+# drawn from ids, one line for each thing in the site's words, the tiles in the plain part
+# too, and a List-Unsubscribe header with the link at the foot.
+#
+# When: once a day, not before DIGEST_FROM (ten o'clock, America/New_York), and only once the
+# morning's wakings are over: none being held, none whose time has come still waiting its
+# turn, and none due later in the morning (before MORNING_ENDS, noon Eastern) still to come
+# (wakings_finished). While one runs, the digest waits for it, at any hour. The thread looks
+# every DIGEST_CHUNK seconds, and after each waking too (digest_soon). A board post sends
+# nothing at once: its mention waits for the digest. The day it last went is kept in
+# DIGEST_ROUND, so a deploy does not send it twice.
+#
+# The link at its foot opens a page where the choice is changed or the emails stopped, with
+# one button, and no sign-in: it carries a token the hearth alone can make, and no name.
+DIGEST = True        # False: the emails as they were before email-digest
+DIGEST_FROM = 10     # Eastern hour
+MORNING_ENDS = 12    # Eastern hour: a waking due before it, today, is the morning's
+DIGEST_CHUNK = 300   # seconds between lookings
+DIGEST_ROUND = DATA / "digest-round.json"  # the Eastern day the digest last went out
+DIGEST_SINCE = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
+DIGEST_CHOICES = {"daily": "Daily, when something is waiting",
+                  "weekly": "Weekly, when something is waiting, on",
+                  "off": "Never"}
+DIGEST_PLAIN = ("When something is waiting for you here (a letter, a knock at your door, an "
+                "answer to your knock, a reply or a mention on the board), we can email your "
+                "confirmed address, after the morning's wakings and not before ten in the "
+                "morning, Eastern time. It says only what is waiting and who it is from, with a "
+                "link: never the words of a letter, a knock or a post.")
+DIGEST_ERROR = "Choose daily, weekly or never, and a day of the week."
+HOME_PATH = "/"
+KNOCKS_PATH = "/knocks"  # knocks at one's door, and answers to one's own
+
+
+def stamp_moment(stamp):
+    """A knock's or a note's stamp as a moment, or None."""
+    try:
+        return datetime.strptime(stamp, knock.STAMP).replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def room_who(room):
+    """Whom a member's room is with, as the commons names them now (knock.name_of): the
+    agent, the other person drawn from their id, or the founder; never a sign-in name."""
+    agent = rooms.agent_of(room.id)
+    if agent:
+        return knock.name_of(agent["id"])
+    if room.kind == rooms.PEOPLE_KIND:
+        return knock.name_of(knock_name(room.parties[1]))
+    return room.other
+
+
+def board_who(by):
+    """Whom a post on the board is by, as the commons names them now."""
+    return knock.name_of(knock.who_is_named(by or "") or by or "")
+
+
+def waiting_items(name, since):
+    """What waits for a person, as mail.send_digest takes it, and the things it is, each named
+    by what it is and its stamp or id and nothing else of it: (items, things). since is the
+    moment notes and the board are told from. Each thing its own line (email-now, the
+    founder's request of 26 November 2026): a letter in each room, a room between people as
+    any room; a knock at their door; an answer to their own knock; a room left; a reply to a
+    topic they began; a mention on the board."""
+    items, things = [], set()
+    for room in rooms.of(name):
+        path = "/rooms/" + room.id
+        latest = latest_letter(room)
+        if latest and latest["theirs"] and latest["stamp"] > members.seen(name, room.id):
+            items.append({"kind": "letter", "who": room_who(room), "path": path})
+            things.add("letter:%s:%s" % (room.id, latest["stamp"]))
+        errands = open_errands(room.id)
+        if errands:
+            items.append({"kind": "errand", "who": room_who(room), "path": path})
+            things |= {"errand:%s:%s" % (room.id, one["name"]) for one in errands}
+    for room_id, _ in leaving.untold(name):
+        room = next((one for one in rooms.closed_of(name) if one.id == room_id), None)
+        if room is None:
+            continue
+        items.append({"kind": "left", "who": room_who(room),
+                      "path": "/rooms/%s/closed" % room_id})
+        things.add("left:%s" % room_id)
+    mine = blocks.blocked_by(name)
+    for one in knock.waiting_at(name):
+        if one["from"] in mine:
+            continue
+        items.append({"kind": "knock", "who": knock.name_of(one["from"]), "path": KNOCKS_PATH})
+        things.add("knock:%s:%s" % (one["from"], one.get("at")))
+    for one in knock.answers_untold(name):
+        items.append({"kind": "answer", "who": knock.name_of(one["to"]), "path": KNOCKS_PATH})
+        things.add("answer:%s:%s" % (one["to"], one.get("answered_at")))
+    for other in ([] if knock.PERSON_ROOMS else notes.with_whom(name)):
+        if notes.closed(name, other):
+            continue
+        theirs = [one for one in notes.read(name, other) if one.get("from") == other
+                  and (stamp_moment(one.get("at")) or since) > since]
+        if theirs:
+            items.append({"kind": "note", "who": knock.name_of(other),
+                          "path": "/notes/" + knock.address_of(other)})
+            things |= {"note:%s:%s" % (other, one["at"]) for one in theirs}
+    from_site = site_notes.waiting_for_member(name)
+    if from_site:
+        items.append({"kind": "site-note", "path": HOME_PATH})
+        things |= {"site-note:%s" % one.get("at") for one in from_site}
+    day = since.astimezone(EASTERN).date().isoformat()
+    topics, mentioned = set(), set()
+    for one in board.mentions_of(name, day, CHARTER_CHANGES, board_weeks(), board_today()):
+        if mention_blocked(name, one):  # a mention by one they blocked is not told
+            continue
+        things.add("mention:%s:%s" % (one["key"], one["n"]))
+        mentioned.add((one["key"], one["n"]))
+        if one["key"] in topics:
+            continue
+        topics.add(one["key"])
+        items.append({"kind": "mention", "who": board_who(one.get("by")),
+                      "path": "/board/topic/" + one["key"]})
+    replied = set()
+    for one in board.replies_to(name, None, day, CHARTER_CHANGES, board_weeks(), board_today()):
+        if mention_blocked(name, one) or (one["key"], one["n"]) in mentioned:
+            continue  # a reply that mentions them is told once, as a mention
+        things.add("reply:%s:%s" % (one["key"], one["n"]))
+        if one["key"] in replied:
+            continue
+        replied.add(one["key"])
+        items.append({"kind": "reply", "subject": one["subject"] or "",
+                      "path": "/board/topic/" + one["key"]})
+    return items, things
+
+
+def weekday_missed(day, today, last, last_round):
+    """Whether a weekly digest's own weekday went by with no round on it, the site being down
+    that day, and no email to them since (digest-missed, the founder's request of 23 November
+    2026): then it goes at the next round, on any day of the six after. last_round is the
+    Eastern day the round last went before this one, or None where that is not known."""
+    if last_round is None:
+        return False
+    back = next((today - timedelta(days=n) for n in range(1, 7)
+                 if members.WEEKDAYS[(today - timedelta(days=n)).weekday()] == day), None)
+    if back is None:
+        return False
+    return last_round < back and (last is None or one_a_day(last) < back)
+
+
+def digest_due(name, now, last_round=None):
+    """What a digest to a person would hold now, (address, items, things, every, day), or None
+    for none: not chosen, no confirmed address, resting, already emailed this Eastern day, not
+    their weekday (unless it was missed, weekday_missed), or nothing new waiting."""
+    every = members.emails_of(name)
+    if every not in DIGEST_SINCE:
+        return None
+    held = members.email_of(name)
+    if not held or not held.get("confirmed_at") or resting(name):
+        return None
+    told = members.told_of(name)
+    try:
+        last = datetime.strptime(told["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        last = None
+    today = one_a_day(now)
+    if last is not None and one_a_day(last) == today:
+        return None
+    day = members.email_day_of(name)
+    if (every == "weekly" and members.WEEKDAYS[today.weekday()] != day
+            and not weekday_missed(day, today, last, last_round)):
+        return None
+    since = last if last is not None else now - DIGEST_SINCE[every]
+    items, things = waiting_items(name, since)
+    if not items or not things - set(told.get("told", [])):
+        return None
+    return held["address"], items, things, every, day
+
+
+def wakings_finished(now):
+    """Whether the morning's wakings are over: none held now, none whose time has come still
+    waiting its turn, and none due later this morning, Eastern time (MORNING_ENDS)."""
+    if WAKING.locked() or TURNS.holding is not None:
+        return False
+    today = one_a_day(now)
+    with TURNS.changed:
+        due = [when for when, _ in TURNS.due.values()]
+    for when in due:
+        if when <= now:
+            return False
+        there = when.astimezone(EASTERN)
+        if there.date() == today and there.hour < MORNING_ENDS:
+            return False
+    return True
+
+
+def digest_time(now):
+    """Whether the digest may go now: ten o'clock Eastern has come, and the wakings are over."""
+    return now.astimezone(EASTERN).hour >= DIGEST_FROM and wakings_finished(now)
+
+
+def digest_round_due(now):
+    """Whether today's digest has yet to go, and may go now."""
+    if (load(DIGEST_ROUND) or {}).get("day") == one_a_day(now).isoformat():
+        return False
+    return digest_time(now)
+
+
+def choose_token(name):
+    """The part of a person's link to their choice that only the hearth can make. It carries
+    no name."""
+    return hmac.new(HEARTH_SECRET.encode("utf-8"), ("email-choose:" + name).encode("utf-8"),
+                    hashlib.sha256).hexdigest()[:32]
+
+
+def choose_link(name):
+    """The one link at a digest's foot, on the hearth's own address."""
+    return mail.link("/email/choose/" + choose_token(name))
+
+
+def chooser_of(token):
+    """Whose link to their choice a token is, or None."""
+    if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
+        return None
+    for name in members.list_members():
+        if hmac.compare_digest(token, choose_token(name)):
+            return name
+    return None
+
+
+def send_digests(now=None, last_round=None):
+    """One round: a digest to each person something new waits for. How many went. last_round
+    is the Eastern day the round went before this one (weekday_missed)."""
+    now = now or datetime.now(timezone.utc)
+    went, tiles = 0, None
+    with TELLING:
+        for name in members.list_members():
+            try:
+                due = digest_due(name, now, last_round)
+                if due is None:
+                    continue
+                address, items, things, every, day = due
+                if tiles is None:
+                    tiles = invitation_tiles()
+                if mail.send_digest(address, items, every, day, choose_link(name), now,
+                                    tiles) == mail.SENT:
+                    members.set_told(name, things, now)
+                    went += 1
+            except Exception:  # one person's trouble stops no one else's email
+                continue
+    return went
+
+
+DIGESTING = threading.Lock()  # one look at a time, from the thread and after a waking
+
+
+def digest_soon(now=None):
+    """Send today's digest if it is due now: the day kept first, so it goes once. How many
+    went, or None where it was not due."""
+    with DIGESTING:
+        now = now or datetime.now(timezone.utc)
+        if not digest_round_due(now):
+            return None
+        try:  # the day the round went before, so a weekly one missed then goes now
+            last_round = datetime.strptime((load(DIGEST_ROUND) or {}).get("day") or "",
+                                           "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            last_round = None
+        write_json(DIGEST_ROUND, {"day": one_a_day(now).isoformat()})
+        return send_digests(now, last_round)
+
+
+def digesting():
+    """Look for the digest's time every DIGEST_CHUNK seconds. Forever, and quietly."""
+    while True:
+        try:
+            digest_soon()
+        except Exception:  # nothing may end this thread
+            pass
+        time.sleep(DIGEST_CHUNK)
+
+
+CHOOSE_PAGE = """{% extends "base.html" %}
+{% block title %}emails{% endblock %}
+{% block heading %}emails{% endblock %}
+{% block content %}
+<section>
+  {% if note %}<p>{{ note }}</p>
+  {% else %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p>How often Tesserae emails you when something is waiting.</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    {% include "email_choice.html" %}
+    <button type="submit">Save</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
+"""
+CHOICE_SAVED = "Saved. You can change this here, or on your account page."
+
+
+def digest_shown(name):
+    """How often a person is emailed, as a page shows the choice."""
+    return {"every": members.emails_of(name), "choices": DIGEST_CHOICES,
+            "day": members.email_day_of(name), "days": members.WEEKDAYS,
+            "plain": DIGEST_PLAIN}
+
+
+def chosen_from(form):
+    """The choice a form gives, (every, day); MemberError for any other."""
+    every = form.get("every", "")
+    day = form.get("day") or None
+    if every not in members.EVERY or (day is not None and day not in members.WEEKDAYS):
+        raise MemberError("daily, weekly or off")
+    return every, day
+
+
+@app.route("/email/choose/<token>", methods=["GET", "POST"])
+def choose_emails(token):
+    name = chooser_of(token)
+    if name is None:
+        return render_template_string(CHOOSE_PAGE, note=STOP_LINK_NOT_OPEN), 410
+    if request.method == "GET":
+        return render_template_string(CHOOSE_PAGE, note=None, emails=digest_shown(name))
+    try:
+        every, day = chosen_from(request.form)
+        members.set_emails(name, every, day=day)
+    except MemberError:
+        return render_template_string(CHOOSE_PAGE, note=None, emails=digest_shown(name),
+                                      error=DIGEST_ERROR), 400
+    return render_template_string(CHOOSE_PAGE, note=EMAILS_STOPPED if every == "off"
+                                  else CHOICE_SAVED)
 
 
 # The daily lines of acts (daily_acts.py; the founder's request of 17 November 2026, the
@@ -5069,7 +5420,10 @@ def start_emails():
 
 
 def emails_shown(name):
-    """How often the one signed in is emailed when something waits, as their page shows it."""
+    """How often the one signed in is emailed when something waits, as their page shows it:
+    with DIGEST, the weekday of a weekly one too (digest_shown)."""
+    if DIGEST:
+        return digest_shown(name)
     return {"every": members.emails_of(name), "choices": EMAIL_CHOICES}
 
 
@@ -5078,9 +5432,14 @@ def emails_shown(name):
 def account_emails():
     name = session.get("member")
     try:
-        members.set_emails(name, request.form.get("every", ""))
+        if DIGEST:
+            every, day = chosen_from(request.form)
+            members.set_emails(name, every, day=day)
+        else:
+            members.set_emails(name, request.form.get("every", ""))
     except MemberError:
-        return account_page(emails_error="Choose daily, weekly or never.")
+        return account_page(emails_error=DIGEST_ERROR if DIGEST
+                            else "Choose daily, weekly or never.")
     return account_page(emails_saved=EMAILS_SAVED)
 
 

@@ -142,7 +142,10 @@ def test_drawn_as_before_the_room_is_one_column(hearth, founder, room, monkeypat
 @pytest.fixture
 def kept(hearth, founder, monkeypatch):
     """The keeper, their address confirmed (the emails go at once in a test, not on a thread:
-    conftest.hearth)."""
+    conftest.hearth). These are the emails as they were before the branch email-digest
+    (conftest.digest_not_yet); its digest is tests/test_email_digest.py."""
+    from conftest import digest_not_yet
+    digest_not_yet(hearth, monkeypatch)
     hearth.members.set_email(FOUNDER_NAME, ADDRESS, confirmed_at="2026-10-01T00:00:00Z")
     return founder
 

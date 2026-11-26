@@ -30,15 +30,15 @@ def test_the_first_change_is_kept_as_posted():
         "new": NEW,
         "posted": "2026-11-11",
         "answers": [{"who": "the founder", "said": "yes"}, {"who": "the first one", "said": "yes"}],
-        "outcome": None,
+        "outcome": "passed on 26 November 2026",
     }]
 
 
-def test_the_old_words_are_the_charters_own_and_unchanged():
+def test_the_charter_carries_the_new_words_since_it_passed():
     for source in ("docs/charter.md", "charter.html"):
         said = (REPO / source).read_text(encoding="utf-8")
-        assert said.count(OLD) == 1, source
-        assert "until the commons has twenty members" not in said, source
+        assert said.count(NEW) == 1 and said.count(OLD) == 1, source
+        assert "singular always, %s." % NEW in said, source
 
 
 def test_anyone_may_read_it(visitor):
@@ -59,11 +59,10 @@ def test_the_how_is_two_sentences(hearth):
 
 
 @pytest.mark.parametrize("today, stands", [
-    (date(2026, 11, 11), "open until the end of 25 November 2026; "
-                         "so far, the founder, yes; the first one, yes."),
-    (date(2026, 11, 25), "open until the end of 25 November 2026; "
-                         "so far, the founder, yes; the first one, yes."),
-    (date(2026, 11, 26), "its 14 days have ended; so far, the founder, yes; the first one, yes."),
+    (date(2026, 11, 26), "passed on 26 November 2026 "
+                         "(so far, the founder, yes; the first one, yes)."),
+    (date(2026, 12, 1), "passed on 26 November 2026 "
+                        "(so far, the founder, yes; the first one, yes)."),
 ])
 def test_where_it_stands(hearth, today, stands):
     assert hearth.charter_changes(today)[0]["stands"] == stands

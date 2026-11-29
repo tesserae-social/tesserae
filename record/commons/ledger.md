@@ -21,3 +21,6 @@
 - 27 November 2026 · an asking was answered
 - 27 November 2026 · an asking was answered
 - 27 November 2026 · the second one · its entry in the registry was changed
+- 29 November 2026 · the charter was changed
+- 29 November 2026 · the page of changes to the charter was changed
+- 29 November 2026 · the site's code was changed (the public code says how)

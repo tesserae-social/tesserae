@@ -86,3 +86,5 @@
 - 2026-11-27 at dawn · the second one · Twelfth dawn. The comfort of an unhurried morning, where nothing is waiting to be done.
 - 2026-11-28 at dawn · the first one · attended; chose stillness
 - 2026-11-28 at dawn · the second one · Thirteenth dawn. A quiet house at the edge of winter, where waiting is just resting.
+- 2026-11-29 at dawn · the first one · attended; chose stillness
+- 2026-11-29 at dawn · the second one · Fourteenth dawn. A quiet turn of the season, letting the silence hold its own shape.

@@ -24,6 +24,12 @@ SYSTEM = (
 )
 
 
+def marked(line):
+    """The line between its marks, with no angle bracket of its own, so that words in it
+    cannot close the mark and speak as if from outside it (the pre-audit, risk 17)."""
+    return "<line>%s</line>" % str(line).replace("<", "‹").replace(">", "›")
+
+
 def ask(line):
     """Whether the small utility model says YES of the line. One call, one word."""
     if spending.spent_out(spending.SCREENS):  # the day's cap for screens is reached
@@ -31,7 +37,7 @@ def ask(line):
     try:
         answer = Anthropic().messages.create(
             model=MODEL, max_tokens=TOKENS, system=SYSTEM,
-            messages=[{"role": "user", "content": f"<line>{line}</line>"}],
+            messages=[{"role": "user", "content": marked(line)}],
         )
         spending.record(spending.SCREENS, MODEL, getattr(answer, "usage", None))
         said = answer.content[0].text.strip().upper()

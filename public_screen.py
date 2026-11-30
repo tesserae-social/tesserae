@@ -83,12 +83,18 @@ def allowed():
     return names
 
 
+def marked(text):
+    """The text with no angle bracket of its own, so that words in it cannot close its mark
+    and add a name to those allowed (the pre-audit, risk 17)."""
+    return str(text).replace("<", "‹").replace(">", "›")
+
+
 def ask(text, names):
     """The model's answer, exactly as it gave it."""
     answer = Anthropic().messages.create(
         model=MODEL, max_tokens=TOKENS, system=SYSTEM,
         messages=[{"role": "user", "content": "<allowed>%s</allowed>\n<text>%s</text>"
-                   % ("; ".join(names), text)}],
+                   % ("; ".join(names), marked(text))}],
     )
     spending.record(spending.SCREENS, MODEL, getattr(answer, "usage", None))
     return answer.content[0].text

@@ -133,6 +133,7 @@ from vault import VaultError
 
 # The few emails the hearth sends a person, and the links in them that work once.
 import mail
+import safe_write
 import tokens
 
 # How a person who is not here yet is asked in: by a member's invitation.
@@ -260,6 +261,7 @@ PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jfif": "image/jpeg
                ".png": "image/png", ".webp": "image/webp"}
 PHOTO_FORMATS = photos.PHOTO_FORMATS
 PHOTO_LIMIT = 25 * 1024 * 1024  # bytes: whole, a photograph as a phone takes it
+PHOTO_TOO_MANY = "That photograph has too many pixels. Please send a smaller one."
 PHOTO_EDGE = photos.PHOTO_EDGE  # pixels: the longest side the hearth keeps
 PHOTO_QUALITY = photos.PHOTO_QUALITY  # for the JPEGs the hearth writes
 
@@ -279,6 +281,13 @@ HEARTH_SECRET = os.environ.get("HEARTH_SECRET")
 if not HEARTH_SECRET:
     print("The hearth cannot start. It needs one line in .env:")
     print("  HEARTH_SECRET=...            (any long random string)")
+    sys.exit(1)
+
+# Run by hand (the foot of this file), the hearth has Flask's debugger and cookies that go
+# over plain http: never on a machine anyone can reach. On Fly, which sets FLY_APP_NAME on
+# every machine, it stops here, before any thread is started (the pre-audit, risk 18).
+if __name__ == "__main__" and os.environ.get("FLY_APP_NAME"):
+    print("The hearth is not run by hand here: gunicorn runs it.")
     sys.exit(1)
 
 app = Flask(__name__)
@@ -405,6 +414,9 @@ def member_still_here():
     if not held or not now or not hmac.compare_digest(str(held), now) or record.get("left_at"):
         session.clear()  # and a member who has left the commons is signed out (leaving-build)
         return None
+    if signed_out(session.get("csrf_token")):
+        session.clear()  # this very sign-in was signed out of: a copy of its cookie is no use
+        return None
     # the day they were here, and only the day, for "here this week" (here_this_week.py):
     # the Eastern day, the day who is here and the daily acts read it by (who-fix, 17
     # November 2026; before, the day in UTC, a day ahead every Eastern evening)
@@ -413,6 +425,73 @@ def member_still_here():
     except OSError:
         pass  # a day not kept is never a page refused
     return None
+
+
+# A sign-in that was signed out of stays signed out (the pre-audit, risk 4). The session is a
+# signed cookie, and clearing it clears the browser's copy alone: a copy of it taken before
+# would go on opening the account for the rest of its fourteen days. So signing out keeps the
+# hash of that sign-in's own form token, which is in the cookie and cut afresh at every
+# sign-in, until no cookie holding it could still be good. No name, no address, no token; a
+# sign-in on another device is another token, and stays. A file that cannot be read or
+# written never holds up a page: it is then as it was before, the browser's copy cleared.
+SIGNED_OUT = DATA / "signed-out.json"
+SIGNED_OUT_LOCK = threading.Lock()
+
+
+def token_hash(token):
+    return hashlib.sha256(str(token).encode("utf-8")).hexdigest()
+
+
+def signed_out_kept():
+    """{hash: the moment it may be forgotten, in seconds}, as the file says."""
+    try:
+        kept = json.loads(SIGNED_OUT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {key: until for key, until in kept.items()
+            if isinstance(until, (int, float))} if isinstance(kept, dict) else {}
+
+
+def signed_out(token):
+    """Whether the sign-in holding this form token was signed out of."""
+    return bool(token) and token_hash(token) in signed_out_kept()
+
+
+def sign_out_for_good(token):
+    """Keep that this sign-in was signed out of, and let go of those whose days are over."""
+    if not token:
+        return
+    now = time.time()
+    with SIGNED_OUT_LOCK:
+        kept = {key: until for key, until in signed_out_kept().items() if until > now}
+        kept[token_hash(token)] = now + SESSION_DAYS * 86400
+        try:
+            safe_write.write_text(SIGNED_OUT, json.dumps(kept))
+        except OSError:
+            pass
+
+
+# What every answer says to the browser (the pre-audit, risk 6): no other site may show a page
+# of the hearth inside its own, where a person could be led to press a button they cannot see;
+# no plugin, and no other base for a page's links; a file is what its type says; a link to
+# another site carries no address of a page here; and https alone, from a first visit on. A
+# page that says its own word for any of these keeps it. The day of HSTS is short on purpose.
+FRAME_POLICY = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+HTTPS_ONLY = "max-age=86400"
+EVERY_ANSWER = {
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": FRAME_POLICY,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Strict-Transport-Security": HTTPS_ONLY,
+}
+
+
+@app.after_request
+def headers_on_every_answer(answer):
+    for name, said in EVERY_ANSWER.items():
+        answer.headers.setdefault(name, said)
+    return answer
 
 
 @app.before_request
@@ -4543,7 +4622,8 @@ EMAIL_UNCONFIRMED = "We've sent a link to your email address. Open it to confirm
 # link on them hands on to another site, and out of every index. The policy is
 # same-origin and not no-referrer: under no-referrer a browser names the Origin
 # of the page's own button as "null", and the hearth refuses a post from nowhere.
-TOKEN_PAGES = frozenset({"confirm_email", "reset_password", "stop_emails"})
+TOKEN_PAGES = frozenset({"confirm_email", "reset_password", "stop_emails", "choose_emails",
+                         "invitation", "invitation_join"})
 
 
 @app.after_request
@@ -4708,6 +4788,26 @@ def account_sign_in():
         said="your email address" if "@" in said else said))
 
 
+# One member may ask for this many links to confirm an address in a day (the pre-audit, risk
+# 15), so that none can spend the day's email for everyone. Counted in memory, by the member
+# and the UTC day; past it, the page says what it says of any email that could not go.
+CONFIRMS_A_DAY = 3
+CONFIRMS_ASKED = {}
+CONFIRMS_LOCK = threading.Lock()
+
+
+def email_change_allowed(name, now):
+    """Whether this member may ask for one more link today; counts it if so."""
+    day = now.strftime("%Y-%m-%d")
+    with CONFIRMS_LOCK:
+        for held in [held for held in CONFIRMS_ASKED if held[1] != day]:
+            del CONFIRMS_ASKED[held]
+        if CONFIRMS_ASKED.get((name, day), 0) >= CONFIRMS_A_DAY:
+            return False
+        CONFIRMS_ASKED[(name, day)] = CONFIRMS_ASKED.get((name, day), 0) + 1
+        return True
+
+
 @app.route("/account/email", methods=["POST"])
 @member_required
 def account_email():
@@ -4725,6 +4825,8 @@ def account_email():
         return account_page(email_error=NOT_THE_PASSWORD)
     forget_misses(counted[0])
 
+    if not email_change_allowed(name, now):
+        return account_page(email_error=EMAIL_NOT_SENT)
     holder = members.member_by_email(address)
     if holder is not None and holder != name:
         outcome = mail.send_in_use(address)
@@ -6171,7 +6273,7 @@ def confirmed_address(name):
 
 def send_for_forgotten(name, now):
     """Whatever is to be emailed for a forgotten password, to this person, if anything."""
-    record = member_record(name)
+    record = member_record(name) if name else None
     address = confirmed_address(name) if record else None
     if address is None or record.get("role") not in members.ROLES:
         return
@@ -6194,8 +6296,9 @@ def forgot():
         asking = ("address", visitor_key(now.strftime("%Y-%m-%d")))
         if forgot_allowed(asking, FORGOT_FROM_AN_ADDRESS, now):
             name = whose_asked(request.form.get("given", ""))
-            if name is not None:
-                send_for_forgotten(name, now)
+            # on a thread of its own, started for a name no one has too: the page answers as
+            # soon whether or not an email is sent (the pre-audit, risk 3)
+            in_the_background(lambda: send_for_forgotten(name, now))
         return render_template_string(FORGOT_PAGE, said=FORGOT_SAID)
     return render_template_string(FORGOT_PAGE, said=None)
 
@@ -7510,6 +7613,8 @@ def knock_set_up():
 @app.route("/logout", methods=["GET", "POST"])
 def logout():
     if request.method == "POST":
+        if session.get("member"):
+            sign_out_for_good(session.get("csrf_token"))
         session.clear()
         return redirect(url_for("hearth"))
     if not session.get("member"):
@@ -7712,6 +7817,8 @@ def leave_people_letter(room):
     if suffix == ".jfif":
         suffix = ".jpg"
     if photo:
+        if photos.too_many_pixels(photo):
+            return room_page(room, error=PHOTO_TOO_MANY, draft=text, things=things)
         photo = picture_only(photo, suffix)
         if photo is None:
             return room_page(room, error=not_a_photo, draft=text, things=things)
@@ -7966,6 +8073,8 @@ def leave_letter(room):
     if suffix == ".jfif":
         suffix = ".jpg"  # a JPEG under another name; it is kept under the usual one
     if photo:
+        if photos.too_many_pixels(photo):
+            return room_page(room, error=PHOTO_TOO_MANY, draft=text, things=things)
         photo = picture_only(photo, suffix)
         if photo is None:
             return room_page(room, error="That file is not a photograph. "
@@ -11344,7 +11453,7 @@ def in_good_spirit(line):
     try:
         answer = Anthropic().messages.create(
             model=SPIRIT_MODEL, max_tokens=SPIRIT_TOKENS, system=SPIRIT_SYSTEM,
-            messages=[{"role": "user", "content": f"<line>{line}</line>"}],
+            messages=[{"role": "user", "content": good_spirit.marked(line)}],
         )
         spending.record(spending.SCREENS, SPIRIT_MODEL, getattr(answer, "usage", None))
         said = answer.content[0].text.strip().upper()

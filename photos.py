@@ -20,12 +20,19 @@ photo_metadata_report.py asks of every photograph on the host.
 """
 
 import io
+import threading
 
 from PIL import Image, ImageOps
 
 PHOTO_FORMATS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}
 PHOTO_EDGE = 2048  # pixels: the longest side kept
 PHOTO_QUALITY = 90  # for the JPEGs written here
+
+# A small file may open into a very large picture (the pre-audit, risk 7). The hearth has 1 GB
+# of memory and four threads, so a picture of more pixels than this is not opened (a phone's
+# 50-million-pixel photograph is), and only one is opened at a time.
+MOST_PIXELS = 52_000_000
+OPENING = threading.Lock()
 
 GPS_IFD = 0x8825  # the EXIF tag under which a photograph says where it was taken
 
@@ -34,6 +41,18 @@ GPS_IFD = 0x8825  # the EXIF tag under which a photograph says where it was take
 # are not on this list; frombytes leaves everything behind regardless.
 TELLING = ("exif", "xmp", "XML:com.adobe.xmp", "icc_profile", "comment", "photoshop",
            "iptc", "Description", "Author", "Comment", "Software", "Title")
+
+
+def too_many_pixels(data):
+    """Whether a picture says it has more pixels than are opened here. Only its first bytes
+    are read; what is no picture at all is not for this to say."""
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            return opened.width * opened.height > MOST_PIXELS
+    except Image.DecompressionBombError:
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def fitted(image, edge=PHOTO_EDGE):
@@ -50,10 +69,10 @@ def picture_only(data, suffix, edge=PHOTO_EDGE):
     here is made no longer than made_here.UPLOAD_EDGE (18 November 2026).
     """
     fmt = PHOTO_FORMATS.get(suffix.lower())
-    if fmt is None:
+    if fmt is None or too_many_pixels(data):
         return None
     try:
-        with Image.open(io.BytesIO(data)) as opened:
+        with OPENING, Image.open(io.BytesIO(data)) as opened:
             # the orientation tag is about to be lost, so turn the picture upright first
             upright = fitted(ImageOps.exif_transpose(opened), edge)
             transparent = (upright.mode in ("RGBA", "LA", "PA")

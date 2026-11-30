@@ -497,7 +497,7 @@ DIGEST_KINDS = {
     "knock": ("knocks", "[[{who}]] knocked at your door."),
     "answer": ("knocks", "[[{who}]] answered your knock."),
     "note": ("notes", "A note from [[{who}]]."),  # before rooms between people
-    "site-note": ("from the site", "[[A note for you]] from the site."),
+    "site-note": ("from the site", "[[A note for you]]."),
     "reply": ("the board", "A reply to your topic [[{subject}]] on the board."),
     "mention": ("the board", "[[{who}]] mentioned you on the board."),
 }

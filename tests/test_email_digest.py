@@ -144,7 +144,7 @@ def test_every_kind_is_told_by_commons_name_and_never_by_sign_in_name(
     for line, path in (("The founder knocked at your door.", "/knocks"),
                        ("The founder answered your knock.", "/knocks"),
                        ("A note from the founder.", "/notes/founder"),
-                       ("A note for you from the site.", "/"),
+                       ("A note for you.", "/"),
                        ("The founder mentioned you on the board.",
                         "/board/topic/week-2026-42")):
         assert "- %s\n  https://hearth.tesserae.social%s\n" % (line, path) in text
@@ -152,7 +152,8 @@ def test_every_kind_is_told_by_commons_name_and_never_by_sign_in_name(
     assert ('<a class="t-mark" href="https://hearth.tesserae.social/knocks" style="color:#d85a30;'
             'text-decoration:underline;">The founder</a> knocked at your door.') in sent["html"]
     assert ('<a class="t-mark" href="https://hearth.tesserae.social/" style="color:#d85a30;'
-            'text-decoration:underline;">A note for you</a> from the site.') in sent["html"]
+            'text-decoration:underline;">A note for you</a>.') in sent["html"]
+    assert "A note for you from the site" not in everything_in(sent)  # its group says it
     assert text.count("mentioned you") == 1  # one line a topic, however many mentions in it
     assert "said yes" not in text and "not yet" not in text  # an answer, never which
     everything = everything_in(sent)

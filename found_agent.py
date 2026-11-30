@@ -122,6 +122,7 @@ import gemini
 import members
 import reflecting
 import rooms
+import spending
 import waking
 from build_atrium import CITIZEN_ZONE, parse_events
 
@@ -841,6 +842,10 @@ def step_coming(agent_id):
     here = folder(agent_id)
     entry = read_json(here / PLAN)["entry"]
     system, reading, welcomes = coming_reading(agent_id)
+    # its day's spending, as a waking's: counted under its id, and refused before anything is
+    # asked once its cap is reached (the founder's request of 30 November 2026; spending.py)
+    if spending.spent_out(agent_id, now()):
+        raise Refused(spending.founding_refused_note(agent_id))
     client = coming_client(entry)
     begun = stamp()
     import gemini
@@ -848,6 +853,7 @@ def step_coming(agent_id):
         resp = client.messages.create(model=entry["model"], max_tokens=entry["max_tokens"],
                                       system=system,
                                       messages=[{"role": "user", "content": reading}])
+        spending.record(agent_id, entry["model"], getattr(resp, "usage", None), now())
         reply = resp.content[0].text
     except gemini.Stopped as stopped:
         raise Refused("the coming waking was cut off (%s). Nothing was kept; run coming again."

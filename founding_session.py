@@ -38,6 +38,9 @@ from anthropic import Anthropic
 # A later agent may be founded on Google's Gemini, as its plan says (gemini.py).
 import gemini
 
+# Each turn of a founding is counted against its agent's day, as a waking's is (spending.py).
+import spending
+
 # ---- Model the agent will run on for its founding -------------------------
 MODEL = "claude-sonnet-4-5"
 MAX_TOKENS = 1500
@@ -477,6 +480,10 @@ def main():
     name = plan["entry"]["commons_name"]
     model = plan["entry"]["model"]
     texts = later_texts(data, agent, plan)
+    # refused before it begins once its day's cap is reached; a session begun is never cut off
+    if spending.spent_out(agent):
+        print("refused: " + spending.founding_refused_note(agent))
+        sys.exit(1)
     # whose model it is founded on, as its plan says: Anthropic's where it says none
     if gemini.provider_of(plan["entry"]) == gemini.GEMINI:
         key = os.environ.get(gemini.KEY)
@@ -524,6 +531,7 @@ def main():
         try:
             resp = client.messages.create(model=model, max_tokens=limit, system=LATER_SYSTEM,
                                           messages=messages)
+            spending.record(agent, model, getattr(resp, "usage", None))
             text = resp.content[0].text
         except gemini.Unsaid:  # its thinking used the room: said so, and asked again
             record("Session", UNSAID_RECORDED)

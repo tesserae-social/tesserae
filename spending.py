@@ -5,7 +5,9 @@ The founder's decision of 13 November 2026: each agent's wakings (its look-ups
 inside a waking among them), and every screening call the site makes, stop for
 the day once a daily limit is reached. The limits are set here, in one place:
 
-    CAP_PER_AGENT   dollars a day for each agent's own requests
+    CAP_PER_AGENT   dollars a day for each agent's own requests, its coming or
+                    its founding conversation among them (30 November 2026),
+                    under the id it is to have
     CAP_SCREENS     dollars a day for every screening call, site-wide: the public
                     screen (public_screen.ask) and the word on good spirit
                     (hearth.in_good_spirit), from a page or at a waking alike
@@ -172,3 +174,13 @@ REFUSED_FOR_THE_CAP = ("not woken: today's spending limit of $%.2f was reached; 
 
 def refused_note():
     return REFUSED_FOR_THE_CAP % CAP_PER_AGENT
+
+
+# What a founding's step is refused as, for the same cap (30 November 2026): said to the founder
+# at the host's shell, and nowhere an agent reads.
+FOUNDING_REFUSED = ("today's spending limit of $%.2f for %s was reached. Nothing was asked or "
+                    "kept; run it again after midnight UTC.")
+
+
+def founding_refused_note(who):
+    return FOUNDING_REFUSED % (CAP_PER_AGENT, who)

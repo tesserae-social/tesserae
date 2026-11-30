@@ -48,7 +48,7 @@ from datetime import date
 import pytest
 from nacl.signing import SigningKey
 
-from conftest import (pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
+from conftest import (backup_wakings_not_yet, pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
                       pages_before_doors, pages_before_fewer, pages_before_settings,
                       pages_before_pages, pages_before_small,
                       pages_before_saturday, pages_before_week, here_not_yet, post, registry_six_not_yet, registry_switches_not_yet,
@@ -331,7 +331,12 @@ EXPORT = "196d3e7f146b0d112a1ead44c3d9f0964d58a1b1b9ddb5603bfa15c5b6c12401"
 # members/<founder>/here.json, and the backup holds the names of the members' files. With
 # no day kept (conftest.here_not_yet) it is exactly the one held before, in
 # BACKUP_BEFORE_HERE below, as the hearth writes now and with the letter line as before.
-BACKUP = "9a9a16aabf5706400c07ef880ac0a7aeeccc6a31e6466db5a1032216c6ddb3a8"
+# Cut again, on purpose, on 30 November 2026 (backup-wakings), and for nothing else: the backup
+# holds what decides how an agent wakes and was nowhere else, and this world has one such file,
+# spending/. With it left out (conftest.backup_wakings_not_yet) it is exactly the one held
+# before, BACKUP_BEFORE_WAKINGS; every older value stands on that too.
+BACKUP = "5361e9348a960d15815001f2d5b5d291de063334c8fe2cefe09d2b18c8933507"
+BACKUP_BEFORE_WAKINGS = "9a9a16aabf5706400c07ef880ac0a7aeeccc6a31e6466db5a1032216c6ddb3a8"
 BACKUP_BEFORE_HERE = {
     False: "9d415deb5d8e51101412cb694eb2a4f88ef694f35b8268dd5d79a620652891f0",
     True: "2d11a8951cc184f967b95858ef7dfae7e944190e08714d60b82d5db5d283e39a"}
@@ -1052,7 +1057,9 @@ def test_the_export_holds_the_same_things(steady, letter_parts, founder, wake, r
 
 
 def test_the_backup_holds_the_same_things(steady, letter_parts, founder, wake, room, commons,
-                                          hearth):
+                                          hearth, monkeypatch):
+    if letter_parts:  # the value from before the letter's parts is older still
+        backup_wakings_not_yet(hearth, monkeypatch)
     a_lived_world(founder, wake, room, commons)
     held = []
     with tarfile.open(fileobj=io.BytesIO(hearth.backup_archive()), mode="r:gz") as bundle:
@@ -1075,9 +1082,18 @@ def backup_held(hearth):
     return digest(held)
 
 
+def test_with_the_wakings_files_left_out_the_backup_is_the_one_before(
+        steady, founder, wake, room, commons, hearth, monkeypatch):
+    """Before backup-wakings (30 November 2026): no model-changes.json, no spending/."""
+    backup_wakings_not_yet(hearth, monkeypatch)
+    a_lived_world(founder, wake, room, commons)
+    assert backup_held(hearth) == BACKUP_BEFORE_WAKINGS
+
+
 def test_with_no_day_kept_the_backup_is_the_one_before(steady, letter_parts, founder, wake,
                                                        room, commons, hearth, monkeypatch):
     """Before here this week (17 November 2026): no members/<name>/here.json."""
+    backup_wakings_not_yet(hearth, monkeypatch)  # it came after
     here_not_yet(hearth, monkeypatch)
     a_lived_world(founder, wake, room, commons)
     assert backup_held(hearth) == BACKUP_BEFORE_HERE[letter_parts]
@@ -1451,7 +1467,9 @@ def test_in_the_daily_line_drawn_before_day_pages_the_room_is_the_one_before(
 
 
 def test_in_the_daily_line_the_export_and_the_backup_hold_these(steady, letters_in_acts, founder,
-                                                                wake, room, commons, hearth):
+                                                                wake, room, commons, hearth,
+                                                                monkeypatch):
+    backup_wakings_not_yet(hearth, monkeypatch)  # it came after
     a_lived_world(founder, wake, room, commons)
     answer = post(founder, "/export")
     with zipfile.ZipFile(io.BytesIO(answer.get_data())) as bundle:

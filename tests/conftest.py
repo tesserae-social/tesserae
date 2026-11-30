@@ -1469,6 +1469,13 @@ HERE_KEPT = re.compile(r'\{"day": "\d{4}-\d{2}-\d{2}"'
                        r'(?:, "days": \["\d{4}-\d{2}-\d{2}"(?:, "\d{4}-\d{2}-\d{2}"){0,6}\])?\}\n')
 
 
+def backup_wakings_not_yet(hearth, monkeypatch):
+    """The backup as it was before backup-wakings (30 November 2026): without the changes of an
+    agent's model and what has been spent."""
+    monkeypatch.setattr(hearth, "BACKUP_TREES", tuple(
+        tree for tree in hearth.BACKUP_TREES if tree not in ("model-changes.json", "spending")))
+
+
 def days_kept_not_yet(monkeypatch):
     """here.json as it was before the branch art-and-colour, part 5 (18 November 2026): the
     last day alone (here_this_week.DAYS_KEPT False)."""

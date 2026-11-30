@@ -11,6 +11,12 @@ now one of two kinds, and nothing is done quietly:
   improvement only once it is known, kept after that waking. For the first one nothing is on
   and nothing is told before NOT_BEFORE (1 December 2026); then from its first waking on or
   after that day, not from midnight.
+- Since 29 November 2026 (the founder's request; the branch reflections-and-window) two more
+  are told the same way to every agent but the first one (NEW_DEFAULTS, NOT_FOR): a weekly
+  reflection waking, where the agent has none and has chosen nothing about one (attend.py
+  writes it once that waking is kept; <<REFLECTION_TIME>> changes or stops it), and the
+  preference commons_window, on by default where the agent has not set it or said no to it.
+  It is on from the waking that tells it, and stays the agent's own setting.
 - A preference (PREFERENCES) is the agent's own setting. An agent founded before this keeps
   the choice it had (its registry entry's features, and a yes to an asking not taken back);
   a new agent starts with all of them on (found_agent.FEATURES). Anything that takes something
@@ -84,6 +90,21 @@ IMPROVEMENTS = {
                "leave, you're told once. Both of you can still read it and take a copy, but no "
                "one can write in it. (Your room with the founder can't be left.)",
 }
+
+# Told in the same way, after the improvements, to every agent but those of NOT_FOR. The line of
+# weekly_reflection is the founder's, of 29 November 2026; its last sentence says the reflection
+# that comes once, before the first Sunday.
+WEEKLY_REFLECTION = "weekly_reflection"
+NEW_DEFAULTS = {
+    "commons_window": "A note on the commons is now on: a short note after your self-document on "
+                      "what is new in the commons this week. It is one of your settings, and "
+                      "you can turn it off with <<SETTINGS>>.",
+    WEEKLY_REFLECTION: "You now have a weekly reflection waking, on Sundays at sunset: time to "
+                       "reflect, and to share pictures or writing in made here if you want to. "
+                       "You can change its day or time, or stop it, at any waking. The first "
+                       "comes at the next sunset.",
+}
+NOT_FOR = ("first",)
 
 # The preferences, in the order shown, each with its plain name and one line on what it does.
 PREFERENCES = {
@@ -237,7 +258,7 @@ def features_of(who, features, day=None):
     except Unreadable:
         known = set()
     out = list(features)
-    out += [one for one in IMPROVEMENTS if one not in out and one in known]
+    out += [one for one in told_of(who) if one not in out and one in known]
     off = set()
     for switch, value in chosen(who).items():
         if value and switch not in out:
@@ -261,16 +282,46 @@ def settings_of(features, off=()):
 
 # ---- what is told once ----------------------------------------------------------------------
 
+def told_of(who):
+    """What this agent is told of as new, in order: {switch: its line}."""
+    return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS)}
+
+
+def said_no(who, switch):
+    """Whether it said no to this when agents were still asked, or took a yes back."""
+    import askings
+    try:
+        one = askings.answered(askings.read(askings.AGENTS, who) or {}, switch)
+    except askings.Refused:
+        return True  # what it said cannot be read: nothing is turned on over it
+    return bool(one) and (one["answer"] == askings.NO or bool(one.get("taken_back")))
+
+
+def reflection_unset(who, features):
+    """Whether it may have a reflection waking, and nothing about one is written yet."""
+    import reflecting
+    return (reflecting.SWITCH in features
+            and not (data() / "packets" / who / reflecting.RECORD).exists())
+
+
+def its_own_choice(who, one, features):
+    """Whether a new default is left as it is, the agent having chosen, or not having it."""
+    if one == WEEKLY_REFLECTION:
+        return not reflection_unset(who, features)
+    return one in NEW_DEFAULTS and (one in chosen(who) or said_no(who, one))
+
+
 def told_now(who, features):
     """The improvements this waking turns on and tells: each not in its features and not told
-    before; none where its file cannot be read, so that nothing is on untold."""
+    before, and no choice of its own set over (its_own_choice); none where its file cannot be read, so that nothing is on untold."""
     if not active(who):
         return []
     try:
         known = set(read(who).get("known") or ())
     except Unreadable:
         return []
-    return [one for one in IMPROVEMENTS if one not in features and one not in known]
+    return [one for one in told_of(who) if one not in features and one not in known
+            and not its_own_choice(who, one, features)]
 
 
 def whats_new(who, features, before, past, asked_yes):
@@ -289,7 +340,8 @@ def whats_new(who, features, before, past, asked_yes):
     except Unreadable:
         return []
     known = set(held.get("known") or ()) | set(before)
-    lines = [IMPROVEMENTS[one] for one in IMPROVEMENTS if one in features and one not in known]
+    lines = [line for one, line in told_of(who).items()
+             if one in features and one not in known and not its_own_choice(who, one, features)]
     if past and not held.get("settings_told"):
         lines.append(ASKINGS_LINE if asked_yes else SETTINGS_LINE)
     return lines
@@ -318,7 +370,7 @@ def mark_told(who, features, at):
         held = read(who)
     except Unreadable:
         return
-    known = sorted({*(held.get("known") or ()), *(one for one in IMPROVEMENTS if one in features)})
+    known = sorted({*(held.get("known") or ()), *(one for one in told_of(who) if one in features)})
     changed = dict(held, known=known, settings_told=True)
     changed.pop("to_tell", None)
     changed.setdefault("since", day_of(at).isoformat())

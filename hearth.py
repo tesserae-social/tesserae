@@ -1738,6 +1738,10 @@ def tide(of=None):
                     time.sleep(min(left, TIDE_CHUNK))
                     tend_members()  # a change may have taken effect while we slept
                     changed = rhythm(**how) != setting
+                    if not changed and reflection_on(who):
+                        # a reflection waking set meanwhile (at a waking by hand) comes first
+                        sooner = next_reflection(setting, **how)
+                        changed = bool(sooner and sooner < coming)
                 if changed:
                     continue  # begin again from whatever is written now
 

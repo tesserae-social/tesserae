@@ -120,6 +120,7 @@ import door
 import found_room
 import gemini
 import members
+import reflecting
 import rooms
 import waking
 from build_atrium import CITIZEN_ZONE, parse_events
@@ -163,7 +164,8 @@ DEFAULT_NAME = "the second one"
 DEFAULT_MAX_TOKENS = 8000
 # Every permission the first one has, but the letter of welcome (decision 6): one waking
 # a day and a weekly reflection waking, as the first one has had since 12 November
-# 2026; a later agent has no reflection time until it chooses one. From the founder's
+# 2026; a later agent's is Sunday at sunset from its founding since 29 November 2026, until it
+# chooses another or none (reflecting.BY_DEFAULT). From the founder's
 # request of 14 November 2026, every part of the site that makes sense for an agent:
 # the same list as the first one's, the letter of welcome left out. Its standing welcome
 # for agents who come later is in it since 16 November 2026 (welcome-on), as the first
@@ -935,6 +937,9 @@ def step_packet(agent_id):
     # this rhythm only after that (hearth.first_by_hand), and the agent's own
     # <<RHYTHM>> replaces it whenever it chooses. No set_at: it is not its choice.
     write_json(packet / "rhythm.json", STARTING_RHYTHM)
+    # its weekly reflection waking (the founder's request of 29 November 2026): Sunday at sunset,
+    # kept once its first waking is held, until its own <<REFLECTION_TIME>> replaces it
+    write_json(packet / reflecting.RECORD, reflecting.begun(reflecting.FOUNDING))
     return {"wrote": wrote(*files_under(packet))}
 
 
@@ -960,6 +965,7 @@ def coming_packet(agent_id):
     write_json(packet / "intentions.json", {"intentions": []})
     write_json(packet / "preferences.json", {"reflection": "private"})  # small-fixes
     write_json(packet / "rhythm.json", STARTING_RHYTHM)
+    write_json(packet / reflecting.RECORD, reflecting.begun(reflecting.FOUNDING))
     write_json(packet / rooms.HELD, {"held": [], "since": founded_on})
     outside = []
     letters_record = next(one for one in steps_done(agent_id) if one["step"] == "letters")

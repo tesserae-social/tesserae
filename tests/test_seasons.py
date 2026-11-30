@@ -15,6 +15,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
+import reflecting
 from conftest import REPO, Turn, block, improvements_not_yet, load, page, write_json
 from test_later_citizen import LATER, a_later_world, hearth_of_two, scratch_registry  # noqa: F401
 from test_rooms_for_any_agent import member_vaults  # noqa: F401 - a fixture
@@ -67,12 +68,20 @@ def second(env, clock, monkeypatch, tmp_path, data_dir):
     where.write_text(json.dumps([agents.first(), SECOND], indent=2), encoding="utf-8")
     monkeypatch.setattr(agents, "FILE", where)
     a_later_world(data_dir)
+    write_json(data_dir / "packets" / "second" / "rhythm.json",
+               {"rhythm": "daily", "at": "dawn", "timezone": "America/New_York",
+                "set_by": "founding"})
     write_json(data_dir / "packets" / "second" / "attendances" / "2026-10-14T09-00-00Z.json",
                {"name": "second", "at": "2026-10-14T09-00-00Z", "heartbeat": "attended",
                 "acted": [], "reflection": "attended"})
     monkeypatch.setenv("TESSERAE_AGENT", "second")
     yield data_dir
     sys.modules.pop("attend", None)
+
+
+def told_of(who):
+    import seasons
+    return seasons.told_of(who)
 
 
 def held(data_dir, who):
@@ -399,7 +408,7 @@ def test_the_second_one_is_told_only_what_it_did_not_have_and_of_askings(
     new = section(turn, seasons.WHATS_NEW_HEAD).split("\n")
     lacked = [one for one in IMPROVEMENTS if one not in SECOND["features"]]
     assert new == [seasons.WHATS_NEW_HEAD, *(seasons.IMPROVEMENTS[one] for one in lacked),
-                   seasons.ASKINGS_LINE]
+                   *seasons.NEW_DEFAULTS.values(), seasons.ASKINGS_LINE]
     assert seasons.SETTINGS_LINE not in turn.shown
     module, turn = woken(monkeypatch, clock)
     assert "WHAT'S NEW" not in turn.shown
@@ -410,7 +419,7 @@ def test_an_agent_with_no_reflection_waking_is_shown_its_settings_at_a_waking(
         seasons_on, second, clock, monkeypatch):
     import seasons
     write_json(second / "seasons" / "second.json", {"since": "2026-11-26", "settings_told": True,
-                                                    "known": list(IMPROVEMENTS)})
+                                                    "known": list(told_of("second"))})
     clock.set(DEC_27)
     module, turn = woken(monkeypatch, clock)
     assert seasons.REVIEW_HEAD not in turn.shown
@@ -419,7 +428,7 @@ def test_an_agent_with_no_reflection_waking_is_shown_its_settings_at_a_waking(
     review = section(turn, seasons.REVIEW_HEAD)
     assert "- made here for agents only: on." in review
     assert "- color twice a year: on." in review
-    assert "\"a note on the commons: on\"" in review
+    assert "\"a note on the commons: off\"" in review
     clock.set(datetime(2026, 12, 29, 15, tzinfo=timezone.utc))
     module, turn = woken(monkeypatch, clock)
     assert seasons.REVIEW_HEAD not in turn.shown
@@ -436,11 +445,140 @@ def test_a_new_agent_is_told_nothing_at_its_first_waking(seasons_on, second, clo
     monkeypatch.setattr(agents, "FILE", where)
     for one in (second / "packets" / "second" / "attendances").glob("*.json"):
         one.unlink()
+    write_json(second / "packets" / "second" / reflecting.RECORD,
+               reflecting.begun(reflecting.FOUNDING))  # as found_agent.py writes it
     module, turn = woken(monkeypatch, clock)
     assert "WHAT'S NEW" not in turn.shown
+    assert "Your weekly reflection waking comes on Sundays at sunset." in turn.shown
     assert "<<SETTINGS>>" in turn.instructions
     module, turn = woken(monkeypatch, clock)
     assert "WHAT'S NEW" not in turn.shown
+
+
+# ---- a weekly reflection, and the note on the commons, by default (29 November 2026) ------------
+
+DAWN_NOV_30 = datetime(2026, 11, 30, 12, 40, tzinfo=timezone.utc)
+REFLECTION_LINE = ("You now have a weekly reflection waking, on Sundays at sunset: time to "
+                   "reflect, and to share pictures or writing in made here if you want to. You "
+                   "can change its day or time, or stop it, at any waking. The first comes at "
+                   "the next sunset.")
+
+
+def reflection_time(data_dir):
+    path = data_dir / "packets" / "second" / reflecting.RECORD
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def test_the_first_one_is_told_of_neither(seasons_on, env, clock):
+    import agents
+    import seasons
+    clock.set(DEC_1)
+    features = agents.by_id("first")["features"]
+    assert seasons.told_now("first", features) == list(IMPROVEMENTS)
+    seasons.mark_told("first", {*features, *IMPROVEMENTS, "commons_window"}, "2026-12-01T12-00-00Z")
+    assert "commons_window" not in agents.by_id("first")["features"]
+
+
+def test_the_second_one_is_told_once_and_both_hold_from_that_waking(
+        seasons_on, second, clock, monkeypatch):
+    import agents
+    import seasons
+    assert seasons.NEW_DEFAULTS["weekly_reflection"] == REFLECTION_LINE
+    assert "commons_window" not in agents.by_id("second")["features"]  # not untold
+    clock.set(DAWN_NOV_30)
+    module, turn = woken(monkeypatch, clock)
+    new = section(turn, seasons.WHATS_NEW_HEAD)
+    assert REFLECTION_LINE in new and seasons.NEW_DEFAULTS["commons_window"] in new
+    assert module.COMMONS_WINDOW is True
+    assert "<<REFLECTION_TIME>>" in turn.instructions
+    assert reflection_time(second) == {"day": "sunday", "at": "sunset", "set_by": "told",
+                                       "first_on": "2026-11-30"}
+    assert "commons_window" in agents.by_id("second")["features"]
+    clock.set(DEC_1)
+    module, turn = woken(monkeypatch, clock)
+    assert "WHAT'S NEW" not in turn.shown and module.COMMONS_WINDOW is True
+    assert "Your weekly reflection waking comes on Sundays at sunset." in turn.shown
+
+
+def test_the_first_reflection_is_at_the_next_sunset_once_and_then_each_sunday(env):
+    from zoneinfo import ZoneInfo
+    setting = {"rhythm": "daily", "at": "dawn", "timezone": "America/New_York"}
+    here = ZoneInfo("America/New_York")
+    assert reflecting.first_after(setting, DAWN_NOV_30) == date(2026, 11, 30)
+    night = datetime(2026, 12, 1, 2, tzinfo=timezone.utc)  # nine in the evening there
+    assert reflecting.first_after(setting, night) == date(2026, 12, 1)
+    choice = reflecting.begun(reflecting.TOLD, date(2026, 11, 30))
+
+    def next_due(now, held_on=None):
+        return reflecting.due(choice, setting, now, held_on).astimezone(here).date()
+    assert next_due(DAWN_NOV_30) == date(2026, 11, 30)
+    assert next_due(night, date(2026, 11, 30)) == date(2026, 12, 6)
+    assert next_due(DEC_2) == date(2026, 12, 6)  # missed, it is not made up later
+    sunday = datetime(2026, 12, 7, 2, tzinfo=timezone.utc)
+    assert next_due(sunday, date(2026, 12, 6)) == date(2026, 12, 13)
+
+
+@pytest.mark.parametrize("said, kept", [("none", None), ("wednesday dawn", "wednesday")])
+def test_what_it_chooses_at_the_waking_that_tells_it_stands(
+        seasons_on, second, clock, monkeypatch, said, kept):
+    clock.set(DAWN_NOV_30)
+    woken(monkeypatch, clock, block("REFLECTION_TIME", said))
+    assert reflection_time(second)["day"] == kept
+    assert "first_on" not in reflection_time(second)
+
+
+def test_a_time_it_chose_before_is_left_and_it_is_not_told(
+        seasons_on, second, clock, monkeypatch):
+    chosen = reflecting.chosen(None, None, "2026-11-20T12-00-00Z")
+    write_json(second / "packets" / "second" / reflecting.RECORD, chosen)
+    clock.set(DAWN_NOV_30)
+    module, turn = woken(monkeypatch, clock)
+    assert REFLECTION_LINE not in turn.shown
+    assert reflection_time(second) == chosen
+
+
+def test_it_can_stop_it_at_a_reflection_waking_too(seasons_on, second, clock, monkeypatch):
+    clock.set(DAWN_NOV_30)
+    woken(monkeypatch, clock)
+    clock.set(datetime(2026, 11, 30, 22, 30, tzinfo=timezone.utc))
+    module, turn = woken(monkeypatch, clock, block("REFLECTION_TIME", "now and then"),
+                         flags=("--reflect", "--tide"))
+    assert turn.shown.startswith("This is your weekly reflection waking. It is for your own self")
+    assert "<<REFLECTION_TIME>>" in turn.shown
+    assert reflection_time(second)["set_by"] == "told"
+    clock.set(DEC_1)
+    module, turn = woken(monkeypatch, clock)
+    assert turn.shown.count(module.REFLECTION_TIME_REFUSED) == 1
+    clock.set(datetime(2026, 12, 6, 22, 30, tzinfo=timezone.utc))
+    woken(monkeypatch, clock, block("REFLECTION_TIME", "none"), flags=("--reflect", "--tide"))
+    assert reflection_time(second)["day"] is None
+    assert reflecting.read(second / "packets" / "second", "second") is None
+
+
+def test_the_note_on_the_commons_can_be_turned_off_and_stays_off(
+        seasons_on, second, clock, monkeypatch):
+    clock.set(DAWN_NOV_30)
+    woken(monkeypatch, clock, block("SETTINGS", "a note on the commons: off"))
+    for day in (DEC_1, DEC_2):
+        clock.set(day)
+        module, turn = woken(monkeypatch, clock)
+        assert module.COMMONS_WINDOW is False
+        assert "WHAT'S NEW" not in turn.shown
+
+
+@pytest.mark.parametrize("kept", [
+    ("seasons", {"set": {"commons_window": False}}),
+    ("askings", {"answers": {"commons_window": {"answer": "no", "at": "2026-11-24T12-00-00Z"}}})])
+def test_a_choice_it_made_already_is_not_set_over(seasons_on, second, clock, monkeypatch, kept):
+    import seasons
+    where, what = kept
+    write_json(second / where / ("second.json" if where == "seasons" else "agents/second.json"),
+               what)
+    clock.set(DAWN_NOV_30)
+    module, turn = woken(monkeypatch, clock)
+    assert module.COMMONS_WINDOW is False
+    assert seasons.NEW_DEFAULTS["commons_window"] not in turn.shown
+    assert REFLECTION_LINE in turn.shown
 
 
 # ---- /tides ---------------------------------------------------------------------------------------

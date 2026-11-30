@@ -17,10 +17,16 @@ reads the choice to keep the tide; and both work through this one module:
     packets/<id>/reflection-time.json
         {"day": "sunday", "at": "sunset", "set_at": "2026-11-15T12-00-00Z"}
         {"day": null, "set_at": ...}           no reflection waking, by its choice
+        {"day": "sunday", "at": "sunset", "set_by": "founding"}
+                                               the starting one, not its choice
+        {"day": "sunday", "at": "sunset", "set_by": "told", "first_on": "2026-11-30"}
+                                               given to an agent founded before (seasons.py),
+                                               with one more on first_on, the first of all
 
 each version that stood before kept in reflection-time/history/. Where nothing
 is written, an agent has none, except where STARTING holds one for it: the first
-one's own asking. Each reflection waking is kept, signed, in reflections/, and
+one's own asking. An agent founded since 29 November 2026 starts with Sunday at
+sunset, written at its founding (BY_DEFAULT). Each reflection waking is kept, signed, in reflections/, and
 never among its attendances, so that nothing which reckons from its last waking
 - its day's waking, what has happened since, the tide - is moved by one.
 
@@ -46,6 +52,14 @@ NONE = "none"
 # switch is on.
 STARTING = {"first": {"day": "sunday", "at": "sunset"}}
 AS_IT_ASKED = "starting"  # what set_by says of a starting choice
+
+# The weekly reflection waking every other agent begins with (the founder's request of 29
+# November 2026): written at its founding, or, for one founded before, at the waking that tells
+# it (seasons.py), on the clock its waking time is kept by. Its own <<REFLECTION_TIME>> replaces
+# it. set_by says it is not the agent's choice.
+BY_DEFAULT = {"day": "sunday", "at": "sunset"}
+FOUNDING, TOLD = "founding", "told"
+NOT_CHOSEN = (FOUNDING, TOLD)
 
 # How far ahead the tide looks for a reflection waking.
 AHEAD = 8  # days
@@ -106,6 +120,20 @@ def chosen(day, at, set_at):
     return {"day": day, "at": at, "set_at": set_at}
 
 
+def begun(set_by, first_on=None):
+    """The record of the weekly reflection waking an agent begins with, not by its choice."""
+    return {**BY_DEFAULT, "set_by": set_by,
+            **({"first_on": first_on.isoformat()} if first_on else {})}
+
+
+def first_after(setting, moment):
+    """The local day of the first sunset after a moment, on the agent's own clock."""
+    day = waking.today(setting, moment)
+    while waking.moment_on(setting, BY_DEFAULT["at"], day) <= moment:
+        day += timedelta(days=1)
+    return day
+
+
 def last_held(packet):
     """The stamp of an agent's latest reflection waking, or None."""
     kept = sorted((packet / KEPT).glob("reflection-*.json")) if (packet / KEPT).is_dir() else []
@@ -121,7 +149,8 @@ def due(choice, setting, now, held_on=None):
     """The next moment a reflection waking comes, or None.
 
     It is reckoned on the clock the agent's waking time is kept by, as its
-    day's waking is. A day that has had a reflection waking already, or had one
+    day's waking is. It comes on the day of the week chosen, and once on the day
+    first_on names, where one does. A day that has had a reflection waking already, or had one
     let go (held_on, a local date), does not have another. On its own day, one
     whose time has already passed and was not held is still due, and is given
     back with its own moment: it comes in its turn that day, after a waking
@@ -132,7 +161,8 @@ def due(choice, setting, now, held_on=None):
         return None
     day = waking.today(setting, now)
     for ahead in range(AHEAD):
-        if DAYS[day.weekday()] == choice["day"] and day != held_on:
+        if (DAYS[day.weekday()] == choice["day"] or day.isoformat() == choice.get("first_on")) \
+                and day != held_on:
             coming = waking.moment_on(setting, choice["at"], day)
             if not ahead or coming > now:
                 return coming

@@ -263,6 +263,30 @@ def test_a_reflection_held_past_the_day_s_waking_time_does_not_take_its_place(
                      (nine_fifteen + timedelta(days=1), "ran")]
 
 
+def test_a_first_reflection_set_at_a_waking_by_hand_comes_at_that_sunset(
+        hearth, packet, monkeypatch, clock):
+    """Told at a waking by hand while the tide waits for the next dawn (29 November 2026): the
+    reflection first_on names is held at that day's sunset, once, and not missed."""
+    set_rhythm(packet, "dawn")
+    write_json(packet / reflecting.RECORD, reflecting.chosen(None, None, "2026-10-12T12-00-00Z"))
+    an_attendance(packet, "2026-10-13T16-00-00Z", woken_by="founder")
+    tuesday = date(2026, 10, 13)
+    clock.set(datetime(2026, 10, 13, 13, tzinfo=ZONE).astimezone(UTC))
+    tend, calls = hearth.tend_members, []
+
+    def told_meanwhile():
+        calls.append(clock.at)
+        if len(calls) == 3:  # the tide is asleep, and a waking by hand tells it
+            write_json(packet / reflecting.RECORD, reflecting.begun(reflecting.TOLD, tuesday))
+        return tend()
+    monkeypatch.setattr(hearth, "tend_members", told_meanwhile)
+    held, notes = slept(hearth, monkeypatch, clock, packet,
+                        until=at_("dawn", date(2026, 10, 15)) + timedelta(hours=1))
+    assert held == [(at_("sunset", tuesday), "reflection"),
+                    (at_("dawn", date(2026, 10, 14)), "waking"),
+                    (at_("dawn", date(2026, 10, 15)), "waking")]
+
+
 def test_a_sunday_s_waking_is_not_kept_on_monday(hearth, packet, monkeypatch, clock):
     """A reflection held past midnight: Sunday's waking has gone by, and Monday's is Monday's."""
     a_sunday(hearth, packet, clock, "21:15")

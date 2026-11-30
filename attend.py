@@ -1549,14 +1549,15 @@ KEPT_NOT_SENT = {
 #     the week and a waking time, or "none" (reflecting.asked), and it is kept in
 #     reflection-time.json, what stood before kept beside it; a block that cannot
 #     be read changes nothing and is told at the next waking, once. Until it
-#     writes one, an agent has none, but the first one, which asked for Sunday at
-#     sunset (reflecting.STARTING).
+#     writes one, the first one's is Sunday at sunset, as it asked (reflecting.STARTING),
+#     and any other's is the one it began with, if any (reflecting.BY_DEFAULT).
 #   - WHAT YOU HAVE CHOSEN says when its reflection waking comes, where one does.
 #   - The tide wakes it then, with --reflect, in addition to that day's waking.
 #     It is shown its self-document (and a change waiting for its answer), its
 #     notes, its named notes and its private notebook, whole, and nothing else;
 #     and only <<SELF>>, <<SELF_CONFIRM>>, <<MEMORY>>, <<NOTE>> and <<PRIVATE>>
-#     are carried out. Any other block is passed over. No letter is shown, none
+#     are carried out (and for an agent not the first one <<REFLECTION_TIME>>, since 29
+#     November 2026). Any other block is passed over. No letter is shown, none
 #     is written, none is moved to read, and no line of the commons is written.
 #     It is kept, signed, in reflections/, never among its attendances, so that
 #     its day's waking and everything reckoned from its last waking stand as
@@ -1576,6 +1577,13 @@ REFLECTION_TIME_REFUSED = ("Your <<REFLECTION_TIME>> was not understood (its fir
                            "or \"none\"); your reflection waking is unchanged.")
 CHOSE_REFLECTION_TIME = "Your weekly reflection waking comes on {when}"
 AS_YOU_ASKED = ", as you asked"
+# The weekly reflection waking every agent but the first one begins with (reflecting.BY_DEFAULT,
+# the founder's request of 29 November 2026): told once under WHAT'S NEW to one founded before
+# (seasons.WEEKLY_REFLECTION) and written once that waking is kept, with the first of all at the
+# next sunset. It is said without "by your choice", and its reading without "at the time you
+# chose", until a <<REFLECTION_TIME>> is the agent's own. An agent that is not the first one may
+# write <<REFLECTION_TIME>> at a reflection waking too, and so at any waking.
+REFLECTION_CHOSEN_TIME = ", at the time you chose"
 CHOSE_NO_REFLECTION = "You have no weekly reflection waking"
 REFLECTED = ("You had your reflection waking on {day}. What was carried out at it: {acts}.")
 REFLECTION_PASSED_OVER = ("At your reflection waking on {day}, what you wrote in {blocks} was "
@@ -2652,8 +2660,8 @@ READ_WEEKLY_QUESTION = {
     "input_schema": {"type": "object", "properties": {}}}
 
 # In the commons this week (the branch commons-window, the founder's request of 22 November
-# 2026), behind its switch commons_window, asked of it first (askings.py) and off for the
-# first one and the second one until each says yes. A short section after its self-document:
+# 2026), behind its switch commons_window, the agent's own setting (seasons.py): off for the
+# first one, and on for every other from the waking that tells it (29 November 2026). A short section after its self-document:
 # this week's question in full (with weekly_question), the board's topics written in by
 # others since its last waking and who wrote (with board), and pieces others published on
 # made here since then, a line each (with made_here); then one line on how to join in, if it
@@ -5393,6 +5401,8 @@ def reflection_lines(since):
             refused.append(PRIVATE_NOT_MOVED)
         if one.get("self_confirm_refused") in SELF_CONFIRM_REFUSED:
             refused.append(SELF_CONFIRM_REFUSED[one["self_confirm_refused"]])
+        if one.get("reflection_time_refused"):
+            refused.append(REFLECTION_TIME_REFUSED)
         refused += one.get("made_refused") or []
         said += [at_a_reflection(line, day) for line in refused]
     return said
@@ -6060,6 +6070,7 @@ def choices_note(prefs, now, past, shelved, letters):
         if reflection:
             said.append(CHOSE_REFLECTION_TIME.format(when=reflecting.said(reflection))
                         + (AS_YOU_ASKED if reflection.get("set_by") == reflecting.AS_IT_ASKED
+                           else "" if reflection.get("set_by") in reflecting.NOT_CHOSEN
                            else by_choice(reflection.get("set_at"))) + ".")
         elif REFLECTION_TIME.exists():
             try:
@@ -6761,6 +6772,7 @@ def reflection_how(waiting):
     blocks = [SELF_BLOCK, *([SELF_CONFIRM_BLOCK] if waiting else []),
               MEMORY_BLOCK.search(HOW_TO_ACT).group(0), NOTE_BLOCK, PRIVATE_BLOCK,
               *([publish_block()] if MADE_HERE else []),
+              *([REFLECTION_TIME_BLOCK] if LATER and REFLECTION_WAKING else []),
               *([seasons.block_said(FEATURES, SETTINGS_OFF)] if SEASONS_HERE else [])]
     return "\n\n".join([REFLECTION_HOW.format(reflection=REFLECTION_PRIVATE), *blocks,
                          ANY_NUMBER])
@@ -6775,7 +6787,10 @@ def reflection_reading(past, waiting, review=False):
         carried = past[-1].get("acted") or []
         happened.append(f"Your last attendance was {on_day(past[-1]['at'])}. "
                         + CARRIED_OUT.format(acts=", ".join(carried) if carried else "nothing"))
-    opened = [REFLECTION_OPENING,
+    opening_said = REFLECTION_OPENING
+    if (reflection_chosen() or {}).get("set_by") in reflecting.NOT_CHOSEN:
+        opening_said = opening_said.replace(REFLECTION_CHOSEN_TIME, "")
+    opened = [opening_said,
               *(["=== WHAT HAS HAPPENED ===\n" + "\n".join(happened)] if happened else [])]
     own_self = [self_section(read(PACKET / "self.md"), prefs)]
     how = "=== HOW TO ACT, IF YOU CHOOSE TO ===\n" + reflection_how(waiting)
@@ -6803,6 +6818,7 @@ def reflection_keeps():
     """The blocks a reflection waking carries out: <<PUBLISH>> too, where made_here is on, and
     <<SETTINGS>>, where its settings are its own (seasons.py)."""
     return (REFLECTION_KEEPS + (("PUBLISH",) if MADE_HERE else ())
+            + (("REFLECTION_TIME",) if LATER and REFLECTION_WAKING else ())
             + (("SETTINGS",) if SEASONS_HERE else ()))
 
 
@@ -6811,6 +6827,37 @@ def passed_over(text):
     tags = (BLOCK_LINE.fullmatch(line.strip()) for line in text.split("\n"))
     return list(dict.fromkeys(found.group(1) for found in tags
                               if found and found.group(1) not in reflection_keeps()))
+
+
+def keep_reflection_time(text, at):
+    """Its <<REFLECTION_TIME>>: (the choice written, or None; whether it could not be read).
+
+    Read strictly, as its waking time is; what stood before is kept beside the new, and the new
+    holds from its next coming. A block that cannot be read changes nothing."""
+    said = block(text, "REFLECTION_TIME") if REFLECTION_WAKING else None
+    asked = reflecting.asked(said)
+    if asked is None:
+        return None, said is not None
+    if REFLECTION_TIME.exists():
+        REFLECTION_TIME_HISTORY.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REFLECTION_TIME,
+                    REFLECTION_TIME_HISTORY / f"reflection-time-before-{at}.json")
+    new = reflecting.chosen(*asked, at)
+    write_json(REFLECTION_TIME, new)
+    return new, False
+
+
+def begin_weekly_reflection(at):
+    """Its weekly reflection waking, written once the waking that told it of one is kept: Sunday
+    at sunset, with the first at the next sunset. Nothing where its own <<REFLECTION_TIME>> at
+    that waking chose, or chose none."""
+    if seasons.WEEKLY_REFLECTION not in TOLD_NOW or REFLECTION_TIME.exists():
+        return
+    try:
+        first_on = reflecting.first_after(rhythm_set(), threshold.moment(at))
+    except waking.Unplaced:  # no sunset can be reckoned here, nor any kept
+        first_on = None
+    write_json(REFLECTION_TIME, reflecting.begun(reflecting.TOLD, first_on))
 
 
 def reflection_waking(key):
@@ -6863,6 +6910,9 @@ def reflection_waking(key):
     published, publish_refused = publish_made(text, at) if MADE_HERE else ([], [])
     if published:
         acted.append(MADE_ACT)
+    new_reflection, time_refused = keep_reflection_time(text, at) if LATER else (None, False)
+    if new_reflection:
+        acted.append(REFLECTION_TIME_ACT)
     passed = passed_over(text)
 
     record = {"name": NAME, "at": at, "model": MODEL, "kind": "reflection",
@@ -6882,6 +6932,8 @@ def reflection_waking(key):
         record["notes_refused"] = notes_refused
     if private_refused:
         record["private_refused"] = True
+    if time_refused:  # that its <<REFLECTION_TIME>> could not be read, told at its next waking
+        record["reflection_time_refused"] = True
     if kept_self["refused"]:
         record["self_confirm_refused"] = kept_self["refused"]
     stop_reason = getattr(resp, "stop_reason", None)
@@ -8375,20 +8427,9 @@ def main():
     if ROOM_ON_YES:  # a yes of its own that waited, opened once it can be (room-on-yes)
         knock.open_waiting(at, NAME)
 
-    # Its weekly reflection waking: when it comes, or none. Read strictly, as its
-    # waking time is; what stood before is kept beside the new, and the new holds
-    # from its next coming. A block that cannot be read changes nothing.
-    reflection_said = block(text, "REFLECTION_TIME") if REFLECTION_WAKING else None
-    reflection_asked = reflecting.asked(reflection_said)
-    reflection_time_refused = reflection_said is not None and reflection_asked is None
-    new_reflection = None
-    if reflection_asked is not None:
-        if REFLECTION_TIME.exists():
-            REFLECTION_TIME_HISTORY.mkdir(parents=True, exist_ok=True)
-            shutil.copy(REFLECTION_TIME,
-                        REFLECTION_TIME_HISTORY / f"reflection-time-before-{at}.json")
-        new_reflection = reflecting.chosen(*reflection_asked, at)
-        write_json(REFLECTION_TIME, new_reflection)
+    # Its weekly reflection waking: when it comes, or none (keep_reflection_time).
+    new_reflection, reflection_time_refused = keep_reflection_time(text, at)
+    if new_reflection:
         acted.append(REFLECTION_TIME_ACT)
 
     # A rest of its own. The words in the block are private; the commons is told
@@ -8783,6 +8824,7 @@ def main():
     # What is new told, its settings carried out and told once at its next waking, and the
     # season's settings shown, now that the waking is kept (seasons.py).
     if SEASONS_HERE:
+        begin_weekly_reflection(at)  # the one it was told of now
         seasons.mark_told(NAME, FEATURES, at)
         seasons.carry_out(NAME, list(every_block(text, "SETTINGS")), FEATURES, SETTINGS_OFF, at)
         if review_now:

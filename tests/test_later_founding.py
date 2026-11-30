@@ -273,6 +273,8 @@ def test_the_reading_is_recorded_in_full_and_nothing_written_elsewhere(env, monk
     assert text.rstrip().endswith("It said yes.")
     after = everything_under(data_dir)
     added = {name for name in after if name not in before}
+    # and what it cost, counted as a waking is (30 November 2026): numbers alone
+    added = {name for name in added if not name.startswith("spending/")}
     assert len(added) == 1 and added.pop().startswith(f"transcripts/{ID}/founding-")
     assert all(after[name] == before[name] for name in before)
 

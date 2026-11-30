@@ -380,7 +380,8 @@
   }).filter(Boolean);
   // one day after another from the first thing that happened to today, each with
   // its slots: its tiles, or a hole. The run ends today, so a pause at the end of
-  // it shows as holes. With a span, only that many of the most recent days are kept.
+  // it shows as holes; today itself has no square until something happens in it.
+  // With a span, only that many of the most recent days are kept.
   const days = (tiles, today, span) => {
     if (!tiles.length) return [];
     const byDay = new Map();
@@ -393,7 +394,8 @@
     let day = held.reduce((a, b) => Math.min(a, b));
     if (span) day = Math.max(day, last - (span - 1) * DAY_MS);
     const out = [];
-    for (; day <= last; day += DAY_MS) out.push([day, byDay.get(day) || [["", "", ""]]]);
+    for (; day <= last; day += DAY_MS)
+      if (day !== today || byDay.has(day)) out.push([day, byDay.get(day) || [["", "", ""]]]);
     return out;
   };
   // every slot of the run, in the order it happened

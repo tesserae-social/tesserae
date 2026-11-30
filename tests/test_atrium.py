@@ -348,8 +348,30 @@ def test_a_quiet_day_at_the_end_of_the_run_is_a_hole_and_not_nothing(atrium):
     tiles = atrium.tiles_from(
         atrium.parse_events("2026-09-04 · founding · the first one was founded\n"), [])
     cells = atrium.slots(tiles, datetime.date(2026, 9, 8))
-    assert len(cells) == 5                       # the founding, then four quiet days
-    assert cells[1:] == [atrium.EMPTY] * 4
+    assert len(cells) == 4                       # the founding, then three quiet days
+    assert cells[1:] == [atrium.EMPTY] * 3       # and no square for today while it is quiet
+
+
+def test_today_has_no_square_until_something_happens_and_the_founder_s_acts_keep_their_color(atrium):
+    """30 November 2026: the acts of an evening are dated that day and written the next morning.
+    Before any waking, today's empty square stood first beside their words, and looked like
+    the founder's tile drawn white."""
+    evening, today = datetime.date(2026, 11, 29), datetime.date(2026, 11, 30)
+    people = [("the founder", "#337548")]
+    acts = [(evening, "the founder", "wrote letters.")]
+    cells = atrium.slots(atrium.tiles_from([], [], (), None, acts, people), today)
+    founder = '<li class="tile-acts person-the-founder" title="29 November 2026'
+    drawn = "".join(atrium.frame_block(cells))
+    assert drawn.startswith('<ul class="mosaic" aria-label="the mosaic">' + founder)
+    assert "empty" not in drawn
+    assert any(rule.startswith(".mosaic li.person-the-founder { background: #337548;")
+               for rule in atrium.colour_rules(atrium.agents.public(), people))
+    # once something happens today its square is there, and a silent day past is still a hole
+    beats = atrium.parse_heartbeats("- 2026-12-01 at dawn · the first one · attended")
+    tiles = atrium.tiles_from([], beats, (), None, acts, people)
+    held = atrium.days(tiles, datetime.date(2026, 12, 1))
+    assert [day for day, _ in held] == [evening, today, datetime.date(2026, 12, 1)]
+    assert held[1][1] == [atrium.EMPTY] and held[2][1] != [atrium.EMPTY]
 
 
 def test_the_run_begins_at_the_first_thing_and_never_before_it(atrium):
@@ -367,10 +389,10 @@ def test_several_things_on_one_day_share_that_day_and_crowd_out_no_hole(atrium):
         "- 2026-10-10T15-00-00Z · the first one attended at dawn",
         "- 2026-10-10T22-00-00Z · and again by day"))
     cells = atrium.slots(atrium.tiles_from([], beats), datetime.date(2026, 10, 12))
-    assert len(cells) == 4                       # two on the 10th, then the 11th and 12th
+    assert len(cells) == 3                       # two on the 10th, then the 11th; today is quiet
     assert cells[0][0] == "tile-attendance"
     assert cells[1][0] == "tile-attendance"
-    assert cells[2] == cells[3] == atrium.EMPTY
+    assert cells[2] == atrium.EMPTY
 
 
 def test_an_empty_slot_has_no_words_and_cannot_be_landed_on(atrium):
@@ -644,9 +666,9 @@ def test_the_atrium_is_rebuilt_from_the_commons(atrium, data_dir, monkeypatch, c
         assert '<p class="caption">' not in said and '<p class="legend">' not in said
     assert "so far" not in page and "as of" not in page
     said = capsys.readouterr().out
-    assert ("3 tiles in 44 slots at 34px (2 events, 1 attendances), "
+    assert ("3 tiles in 43 slots at 34px (2 events, 1 attendances), "
             "0 here") in said
-    assert "44 slots on the front page" in said
+    assert "43 slots on the front page" in said
 
 
 def test_the_reading_line_on_the_page_is_the_newest_tile(atrium, data_dir, monkeypatch):
@@ -1103,7 +1125,7 @@ def test_a_rebuild_leaves_the_frame_as_it_was(atrium, data_dir, monkeypatch):
     built = atrium.page_path.read_text(encoding="utf-8")
     found = FRAME.search(built)
     assert found
-    assert found.group(2).count("<li") == 44
+    assert found.group(2).count("<li") == 43
     assert built.count('class="frame"') == 1 and built.count('class="column"') == 1
 
 
@@ -1174,17 +1196,17 @@ def test_the_year_counts_its_empty_days_and_every_tile_of_a_day(atrium):
         "2025-10-16 · event · and a second thing on it",
         "2026-10-10 · event · lately"))
     front = atrium.slots(atrium.tiles_from(events, []), TODAY, atrium.FRONT_SPAN_DAYS)
-    assert len(front) == 366                                 # 365 days, one of them twice over
+    assert len(front) == 365                 # 364 days, one of them twice over; today is quiet
     assert [slot for slot in front if slot != atrium.EMPTY] == [
         ("tile-event", "16 October 2025 · the first day of the year shown", ""),
         ("tile-event", "16 October 2025 · and a second thing on it", ""),
         ("tile-event", "10 October 2026 · lately", "")]
     drawn = "".join(atrium.frame_block(front))
-    assert drawn.count('<li class="empty"></li>') == 363
-    assert drawn.count("<li") == 366
-    # newest first: the five quiet days since, then the newest tile
+    assert drawn.count('<li class="empty"></li>') == 362
+    assert drawn.count("<li") == 365
+    # newest first: the four quiet days since, before today, then the newest tile
     assert drawn.startswith('<ul class="mosaic" aria-label="the mosaic">'
-                            + '<li class="empty"></li>' * 5
+                            + '<li class="empty"></li>' * 4
                             + '<li class="tile-event" title="10 October 2026 · lately"')
     assert drawn.endswith('title="16 October 2025 · the first day of the year shown" '
                           'tabindex="0"></li></ul>')
@@ -1263,7 +1285,7 @@ def test_the_whole_mosaic_keeps_its_holes_its_links_and_its_tesserae(atrium):
                             "2026-10-12 · event · another thing\n"), [],
         atrium.parse_bonds("2026-10-11 · founder-first · the founder and the first one · sealed\n"))
     drawn = "".join(atrium.whole_block(atrium.days(tiles, datetime.date(2026, 10, 13))))
-    assert drawn.count('<li class="empty"></li>') == 2          # the 10th and the 13th
+    assert drawn.count('<li class="empty"></li>') == 1          # the 10th; today, the 13th, has none
     assert '<li class="tile-event" title="9 October 2026 · a thing" tabindex="0"></li>' in drawn
     assert '<li class="tile-event" title="12 October 2026 · another thing"' in drawn
     assert ('<img src="https://hearth.tesserae.social/bonds/founder-first/tessera.svg?size=34" '
@@ -1361,7 +1383,7 @@ def test_the_whole_mosaic_s_page_is_built_from_the_commons(atrium, data_dir, mon
     atrium.main()
     whole = atrium.whole_path.read_text(encoding="utf-8")
     tiles = whole.split("<!-- whole:start -->")[1].split("<!-- whole:end -->")[0]
-    assert tiles.count("<li") == 44 + 1                     # every slot, and the year
+    assert tiles.count("<li") == 43 + 1                     # every slot, and the year
     shown = titles_of([tiles])
     assert shown[0] == "2 September 2026 · the word was published"       # oldest first
     assert shown[-1].startswith("10 October 2026 · waking ·")

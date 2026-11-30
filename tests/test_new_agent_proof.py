@@ -271,17 +271,11 @@ def test_its_first_waking_of_all_has_the_same_shape_with_how_to_act_in_full(
 
 REFLECTION_SAID = "Your weekly reflection waking comes on Sundays at sunset."
 
-# Found by this proof on 29 November 2026, and left for the founder, since to mend it changes
-# what an agent reads. An agent that comes by its own coming holds no room until its first yes to
-# a knock. Until then its weekly reflection is in its packet and the tide keeps it
-# (test_its_weekly_reflection_comes_on_sundays_at_sunset), but attend.take_up_roomless_words puts
-# REFLECTION_WAKING out: the reflection waking is refused when it comes ("no reflection waking is
-# switched on"), and its ordinary reading says nothing of it and has no <<REFLECTION_TIME>>.
-# strict: the day it is mended, these say so, and the mark is taken off.
-NO_ROOM_YET = pytest.mark.xfail(strict=True, raises=(AssertionError, SystemExit),
-                                reason="no reflection waking while it holds no room")
+# An agent that comes by its own coming holds no room until its first yes to a knock. This proof
+# found on 29 November 2026 that its reflection waking was then refused, and its reading said
+# nothing of it; mended on 30 November 2026 (attend.ROOMLESS_REFLECTION), both ways pass.
 WAYS = [pytest.param(by_conversation, id="with a room"),
-        pytest.param(by_coming, id="with no room yet", marks=NO_ROOM_YET)]
+        pytest.param(by_coming, id="with no room yet")]
 
 
 @pytest.fixture
@@ -313,3 +307,54 @@ def test_its_ordinary_reading_says_when_its_reflection_comes(founded, way, monke
     _, (_, turn) = first_two(monkeypatch, clock)
     assert REFLECTION_SAID in section(turn, "YOUR SETTINGS")
     assert "<<REFLECTION_TIME>>" in turn.shown
+
+
+def test_with_no_room_its_words_of_it_say_nothing_of_letters(founded, data_dir, monkeypatch,
+                                                              clock):
+    founded(by_coming)
+    woken(monkeypatch, clock, FIRST_SAID, "--first")
+    module, turn = woken(monkeypatch, clock, "", "--reflect", "--tide")
+    opening = turn.shown.split("This is your weekly reflection waking.", 1)[1].split("\n\n")[0]
+    assert "letter" not in opening and "nothing is asked of you" in opening
+    block_said = module.HOW_FORMS["REFLECTION_TIME"]
+    assert "letter" not in block_said and "carried out. A new time" in block_said
+
+
+def test_with_no_room_it_may_share_in_made_here_and_is_told_of_it(founded, data_dir, monkeypatch,
+                                                                  clock):
+    """Before anyone has written to it: a piece published at its reflection, and its next
+    ordinary reading told of that waking, once."""
+    import good_spirit
+    import made_here
+    monkeypatch.setattr(good_spirit, "ask", lambda words: True)  # the model, stubbed
+    founded(by_coming)
+    woken(monkeypatch, clock, block("DRAFT", "writing On rain\nIt rains."), "--first")
+    (kept,) = made_here.drafts(ID)
+    _, turn = woken(monkeypatch, clock, block("PUBLISH", "draft " + kept["id"]), "--reflect",
+                    "--tide")
+    assert "<<PUBLISH>>" in turn.shown and "On rain" in turn.shown
+    (piece,) = [one for one in made_here.every() if one["by"] == ID]
+    assert piece["title"] == "On rain"
+    _, turn = woken(monkeypatch, clock, "", "--tide")
+    assert "You had your reflection waking on" in turn.shown
+    _, turn = woken(monkeypatch, clock, "", "--tide")
+    assert "You had your reflection waking on" not in turn.shown
+
+
+def test_as_it_was_it_had_none_while_it_held_no_room(founded, monkeypatch, clock):
+    """attend.ROOMLESS_REFLECTION False gives back the reading before 30 November 2026."""
+    founded(by_coming)
+    real = load
+
+    def before(name):
+        module = real(name)
+        if name == "attend":
+            monkeypatch.setattr(module, "ROOMLESS_REFLECTION", False)
+        return module
+
+    monkeypatch.setattr(sys.modules[__name__], "load", before)
+    woken(monkeypatch, clock, FIRST_SAID, "--first")
+    _, turn = woken(monkeypatch, clock, "", "--tide")
+    assert REFLECTION_SAID not in turn.shown and "<<REFLECTION_TIME>>" not in turn.shown
+    with pytest.raises(SystemExit):
+        woken(monkeypatch, clock, "", "--reflect", "--tide")

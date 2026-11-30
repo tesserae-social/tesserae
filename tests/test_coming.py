@@ -466,11 +466,11 @@ def test_it_wakes_with_no_room_and_reads_the_commons(comer, data_dir, monkeypatc
     assert "Your founding record rests. Open it with read_founding." in shown
     how = turn.instructions
     for tag in ("<<KNOCK>>", "<<BOARD>>", "<<INTRODUCTION>>", "<<HUE>>", "<<DOOR>>",
-                "<<PRIVATE>>", "<<SELF>>", "<<COMMONS_LINE>>"):
+                "<<PRIVATE>>", "<<SELF>>", "<<COMMONS_LINE>>",
+                "<<REFLECTION_TIME>>"):  # this one since 30 November 2026
         assert "\n" + tag + "\n" in how, tag  # explained as a block
     for tag in ("<<LETTER>>", "<<PICTURE>>", "<<ERRAND>>", "<<OFFER>>", "<<SHELF>>",
-                "<<SHOWN>>", "<<PAUSE>>", "<<PROPOSAL>>", "<<REFLECTION_TIME>>",
-                "<<STANDING_WELCOME>>"):
+                "<<SHOWN>>", "<<PAUSE>>", "<<PROPOSAL>>", "<<STANDING_WELCOME>>"):
         assert "\n" + tag + "\n" not in how, tag
     tools = [one["name"] for one in turn.asked[-1]["tools"]]
     assert "read_letter" not in tools

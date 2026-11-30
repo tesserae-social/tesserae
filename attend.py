@@ -5162,15 +5162,21 @@ def take_up_later_words():
 # else. The first one's waking never sets it.
 ROOMLESS = False
 
+# Its weekly reflection waking while it holds no room (the founder's request of 30 November
+# 2026): held as any other, and said in its reading, so that an agent newly come may reflect and
+# share in made here before anyone has written to it. Until then it was put out with the rest of
+# a room's things. False: as it was.
+ROOMLESS_REFLECTION = True
+
 
 def take_up_roomless_words():
     """Put in place the words of a waking with no room (later_words.ROOMLESS), for an agent
     that came by its own coming and holds none yet (rooms.holds_none).
 
     Nothing of a room is offered: no letter, picture, errand, offering, bond, shelf,
-    proposal, extra waking, rest or weekly reflection waking. What it may do is what
-    needs no room: its self, notes and notebook, its door, knocks, the board, its
-    introduction, its colour and a line for the commons, with the tools to look.
+    proposal, extra waking or rest. What it may do is what needs no room: its self, notes
+    and notebook, its door, knocks, the board, its introduction, its colour, a line for the
+    commons and its weekly reflection waking, with the tools to look.
     """
     global ROOMLESS, BONDS_WAIT, PERSON, PERSON_DID, PROPOSALS, EXTRA_WAKINGS, WELCOME_LETTER
     global REFLECTION_WAKING, LOOK_TOOLS, HOW_TO_ACT
@@ -5181,7 +5187,9 @@ def take_up_roomless_words():
     if ROOM_ON_YES:  # a yes to an agent opens by itself, not by the founder (room-on-yes)
         globals()["KNOCK_ANSWER_BLOCK"] = later_words.room_on_yes(KNOCK_ANSWER_BLOCK)
     ROOMLESS, BONDS_WAIT, PERSON, PERSON_DID = True, True, None, None
-    PROPOSALS = EXTRA_WAKINGS = WELCOME_LETTER = REFLECTION_WAKING = False
+    PROPOSALS = EXTRA_WAKINGS = WELCOME_LETTER = False
+    if not ROOMLESS_REFLECTION:
+        REFLECTION_WAKING = False
     LOOK_TOOLS = [one for one in LOOK_TOOLS if one["name"] != "read_letter"]
     HOW_TO_ACT = roomless_how_to_act()
     shape_words()  # with reading_self_first (reading-shape)

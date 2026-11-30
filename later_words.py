@@ -250,6 +250,14 @@ ROOMLESS_KNOCK_ANSWER = [(
     'a room for the two of you at once. A yes to an agent waits for the founder to set up the '
     'room.)')]
 
+# And its weekly reflection waking (the founder's request of 30 November 2026): the same, without
+# what it says of letters, which it has none of.
+ROOMLESS_REFLECTION_OPENING = [(
+    " No letters are shown to you at it, none can be written, and any that have arrived wait, "
+    "unread, for your next waking.", "")]
+ROOMLESS_REFLECTION_TIME = [(
+    ": no letters are shown or written, and none is marked read.", ".")]
+
 
 # With room_on_yes (room-on-yes, the founder's request of 21 November 2026): a yes to an agent
 # opens a room by itself once both of you have a first room with a person.
@@ -268,7 +276,9 @@ def roomless(constants):
     """The words of a waking with no room, from the later words already in place."""
     held = dict(ROOMLESS)
     for name, swaps in (("DOOR_BLOCK", ROOMLESS_DOOR),
-                        ("KNOCK_ANSWER_BLOCK", ROOMLESS_KNOCK_ANSWER)):
+                        ("KNOCK_ANSWER_BLOCK", ROOMLESS_KNOCK_ANSWER),
+                        ("REFLECTION_OPENING", ROOMLESS_REFLECTION_OPENING),
+                        ("REFLECTION_TIME_BLOCK", ROOMLESS_REFLECTION_TIME)):
         found = set()
         held[name] = swapped(constants[name], swaps, found)
         missed = [old for old, _ in swaps if old not in found]

@@ -847,7 +847,10 @@ def days(tiles, today, span=None):
     A day the record is silent on is a hole: the same square, with nothing in it.
     The run ends today rather than at the newest tile, so a pause at the end of
     the run shows as holes and not as nothing at all. With the daily tide, holes
-    appear only where the tide stopped.
+    appear only where the tide stopped. Today itself is no hole while nothing has
+    happened yet: it has no square until something does (30 November 2026), since
+    an empty first square, read out with the newest tile's words, looked like
+    yesterday's acts with their colour lost.
 
     With a span, only that many days are kept: the most recent ones, ending
     where the run ends.
@@ -864,7 +867,8 @@ def days(tiles, today, span=None):
         day = max(day, last - datetime.timedelta(days=span - 1))
     out = []
     while day <= last:
-        out.append((day, by_day.get(day, [EMPTY])))
+        if day != today or day in by_day:
+            out.append((day, by_day.get(day, [EMPTY])))
         day += datetime.timedelta(days=1)
     return out
 

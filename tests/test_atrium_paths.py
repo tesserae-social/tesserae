@@ -36,6 +36,7 @@ import shutil
 import subprocess
 import sys
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -727,3 +728,20 @@ def test_both_paths_draw_a_person_s_day_as_a_tile_in_their_colour(atrium, data_d
             'to an agent."') in here["mosaic"]
     # a day of "was here." alone is drawn on neither path since room-privacy (18 November 2026)
     assert "birch" not in here["mosaic"] and "birch" not in there["mosaic"]
+
+
+def test_both_paths_draw_no_square_for_today_until_something_happens(atrium, data_dir,
+                                                                      monkeypatch, tmp_path):
+    """The evening's acts, before any waking today: the first square is the founder's own, in
+    their colour, and not an empty one read out with their words (30 November 2026)."""
+    today = datetime.datetime.fromtimestamp(AT / 1000, ZoneInfo("America/New_York")).date()
+    evening = today - datetime.timedelta(days=1)
+    for name in ("events.md", "heartbeats.md", "members.md"):
+        write(data_dir / "commons" / name, "")
+    write(data_dir / "commons" / "acts.md", "%s · the founder · wrote letters.\n" % evening)
+    write(data_dir / "commons" / "people.json",
+          json.dumps([{"name": "the founder", "hue": "#337548"}]))
+    here, there = both_paths(tmp_path, data_dir, build(atrium, monkeypatch))
+    assert here["mosaic"] == there["mosaic"]
+    assert there["mosaic"].count("<li") == 1
+    assert '<li class="tile-acts person-the-founder"' in there["mosaic"]

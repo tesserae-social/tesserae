@@ -60,7 +60,10 @@ FIRST_ONE_S_BACKUP_TREES = ("packets/first", "commons", "bonds", "rooms", "membe
                             "charter-posted.json",
                             # and since the seasons (25 November 2026), each agent's settings
                             # and what it was told of them (seasons.FOLDER), the same way
-                            "seasons")
+                            "seasons",
+                            # and since 30 November 2026 what decides how an agent wakes and was
+                            # nowhere else: its changes of model, and what has been spent
+                            "model-changes.json", "spending")
 
 # What of the world is the second one's, by the names it has on disk.
 SECOND_S = ("packets/second/", "keys/second/", "transcripts/second/", "rooms/second/",

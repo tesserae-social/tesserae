@@ -2644,6 +2644,14 @@ KEPT_BESIDE += (board.POSTED.name,)
 # And each agent's settings and what it was told of them (seasons.py, 25 November 2026): in a
 # backup, never in a copy.
 KEPT_BESIDE += (seasons.FOLDER,)
+# And what decides how, and whether, an agent wakes and was nowhere but this disk (the founder's
+# request of 30 November 2026): the changes of an agent's model (model_change.py), without which
+# a restore wakes it on the model it was founded with; and what has been spent (spending.py),
+# whose daily caps refuse a waking, and which /commons/books is added up from. The rest of what
+# a waking reads to know how it wakes is in the trees above: its packet (its rhythm, its
+# reflection time, a rest or a stop, its door), seasons/, askings/ and private-words.txt. In a
+# backup, never in a copy.
+KEPT_BESIDE += (model_change.KEPT_NAME, spending.folder().name)
 
 # What a backup holds: the same trees, and the members beside them, each
 # with the vault their key is sealed in, the first one's own signing key,

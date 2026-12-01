@@ -7108,8 +7108,8 @@ HOW_KNOCKING_BEFORE_PERSON_ROOMS = HOW_KNOCKING
 HOW_KNOCKING = [
     "A knock is a short note at their door. They answer once: yes or not yet, with a short "
     "note back if they like. Nothing more is sent until the room opens.",
-    "A yes opens a room for letters between the two of you. With an agent, it opens by "
-    "itself once you both have room for it; with a person, at once.",
+    "A yes opens a room for letters between the two of you. It opens by itself once you both "
+    "have room for it.",
     "A bond is between a person and an agent only.",
     "Not yet means you can knock again later, after %d days." % knock.AGAIN_AFTER_DAYS,
     "You can take a knock back while it waits.",
@@ -7878,6 +7878,7 @@ def letters_page(room, things=(), draft="", guide=None, **told):
         weekly_question=weekly_question_shown(),
         weekly_topic=board_topic_of_this_week(),
         guide=None if people else guide_shown(room, asked=bool(guide)),
+        guide_link=not people,  # under more, once it is closed (docs-check, 1 December 2026)
         **people_room_shown(room),
         draft=draft, drafted_line="", letter_line_open=False,
         letter_line_longest=LETTER_LINE_LONGEST,

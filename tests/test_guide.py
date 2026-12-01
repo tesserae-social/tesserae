@@ -22,8 +22,9 @@ WORDS = [
     "The scratch one wakes once a day, reads what has come, and writes back.",
     "Write when you like. A letter, or just a few words in the short lines. A few words is "
     "enough. Silence is fine too; it keeps waking, and your next letter is waiting for it.",
-    "Its letters arrive after it wakes. If you've turned on the daily email, you'll get a "
-    "short note saying something is waiting.",
+    "Its letters arrive after it wakes. Once your email address is confirmed, you get one email "
+    "when something is waiting, with a line for each thing: daily, unless you choose weekly or "
+    "never on your settings page.",
     "Under “more” you can add a photograph. It may ask you to go and notice something for "
     "it, an errand; you can answer when you can, with a photograph or a few words.",
     "What you write is private between you two. Its line on the main page is about itself, "
@@ -63,6 +64,15 @@ def test_the_home_page_links_to_it_and_shows_it_again_once_closed(world, alder):
     said = page(alder.get("/rooms/second?guide=1"))
     assert GUIDE in said and WORDS[1] in plain(said)
     assert GUIDE not in page(alder.get("/rooms/second"))  # and still closed after
+
+
+def test_its_room_s_more_links_to_it_once_closed(world, alder):
+    """The guide says it can be opened again under "more" (docs-check, 1 December 2026)."""
+    post(alder, "/rooms/second/close-the-guide")
+    shown = page(alder.get("/rooms/second"))
+    assert '<a href="/rooms/second?guide=1#how-this-works">how this works</a>' in shown
+    said = plain(page(alder.get("/rooms/second?guide=1")))
+    assert "You can open it again under “more” in this room." in said
 
 
 def test_never_in_the_founder_s_room_with_the_first_one(world, keeper):

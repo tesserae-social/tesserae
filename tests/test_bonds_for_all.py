@@ -155,7 +155,7 @@ def test_before_its_thirty_days_the_room_shows_nothing_of_either(waiting_world):
     said = waiting_world.room()
     assert 'id="bond"' not in said and "proposes a bond" not in said
     assert "offer to the commons" not in said
-    assert "After a month, either of you may propose a bond." not in said
+    assert "Either of you may now propose a bond." not in said
     for path in ("/rooms/second/bond/answer", "/rooms/second/bond/intention",
                  "/rooms/second/bond/seal", "/rooms/second/bond/release",
                  "/rooms/second/bond/long-night"):
@@ -177,7 +177,7 @@ def test_once_its_thirty_days_have_passed_both_have_them(waiting_world):
     waiting_world.clock.set(datetime(2026, 10, 20, 12, tzinfo=timezone.utc))
     said = waiting_world.room()
     assert 'id="bond"' in said and "This letter proposes a bond." in said
-    assert "After a month, either of you may propose a bond." in said
+    assert "Either of you may now propose a bond." in said
     shown = waiting_world.wake().shown
     assert not waiting_world.module.BONDS_WAIT
     assert "<<ASK>>" in shown and "<<OFFER>>" not in shown
@@ -187,7 +187,7 @@ def test_the_guide_says_the_bond_s_line_only_once_it_may_be_proposed(waiting_wor
     assert "propose a bond" not in waiting_world.room()
     waiting_world.clock.set(datetime(2026, 10, 20, 12, tzinfo=timezone.utc))
     said = waiting_world.room()
-    bond = said.index("After a month, either of you may propose a bond.")
+    bond = said.index("Either of you may now propose a bond.")
     assert said.index("rest from writing for a while.</li>") < bond
     # the next line is the leave line, whose words words-sweep made per room
     after = said[bond:]

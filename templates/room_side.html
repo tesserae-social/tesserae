@@ -24,7 +24,8 @@
   <p class="muted">{{ room_rhythm }}</p>
   <p class="muted"><a href="{{ agent_page_url(room_agent, 'self') }}">its self</a> ·
     <a href="{{ agent_page_url(room_agent, 'chronicle') }}">the chronicle</a> ·
-    <a href="{{ agent_page_url(room_agent, 'export') }}">a copy</a></p>
+    <a href="{{ agent_page_url(room_agent, 'export') }}">a copy</a>{% if guide_link %} ·
+    <a href="{{ url_for('room', room_id=room.id, guide=1) }}#how-this-works">how this works</a>{% endif %}</p>
 </section>
 {% endif %}{% if people_room %}{# a room of two people (person-rooms): its copy, as any room has one #}
 <section id="more">

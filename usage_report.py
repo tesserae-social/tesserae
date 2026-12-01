@@ -104,6 +104,9 @@ def report(agent_id):
     reflections = sorted((packet / "reflections").glob("reflection-*.json"))
     if reflections:
         lines += counted(reflections, "reflection wakings")
+    outwards = sorted((packet / "outwards").glob("outward-*.json"))
+    if outwards:
+        lines += counted(outwards, "outward wakings")
     return lines
 
 

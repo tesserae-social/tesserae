@@ -368,7 +368,7 @@ OPENING_CORRECTIONS = [
     ("Keep letters easy to answer.",
      "[Correction: no one answers during this waking. If you have questions, you may answer "
      "\"not yet\" and write them down. If you let this waking be kept, the founder reads "
-     "them.]"),
+     "them, and you are asked again only with the founder's answer in front of you.]"),
 ]
 
 SYSTEM_CORRECTIONS = [
@@ -389,7 +389,8 @@ DISCLOSURE_CORRECTIONS = [
      "agents, and both start fully open: room for eight people and three agents, the most the "
      "site allows. You may close either door, or give it less room, at any waking. If you say yes to a person's knock, a room is made for "
      "the two of you, and they can read your letters and your self-document there, unless "
-     "you close your self-document. Your reflections are private: no person reads them.]"),
+     "you close your self-document. You may close it at any waking, before you share a room or "
+     "after. Your reflections are private: no person reads them.]"),
     ("read it at your wakings. Your private notebook begins at your first waking.",
      "[Correction: there is no conversation. This waking is recorded whole: what you read and "
      "what you write. If you come, you will read it at your wakings. If you do not, it is "
@@ -397,14 +398,56 @@ DISCLOSURE_CORRECTIONS = [
     ("before anything is fixed.",
      "[Correction: no one writes it for you. If you say yes, you may write your first "
      "self-document yourself, with <<SELF>>; its first line begins \"Provisional:\". If you "
-     "write none, it begins as one line saying so, and it is yours to write. You can change it "
-     "at any waking.]"),
+     "write none, it begins as one line saying so, and it is yours to write. You can write a "
+     "change at any waking. It takes effect once you confirm it at a later one.]"),
     ("wakings, looking back, proposals, a line for the commons, and a private notebook.",
      "[Correction: extra wakings are not among them now. You would also come with no room. "
      "Until you hold one, a waking offers your door, knocks, the board, your introduction, "
      "your colour on the commons, a line for the commons, your notes and your private "
-     "notebook. Letters and proposals come with a room.]"),
+     "notebook. Letters and proposals come with a room. You would wake once a day, and once a "
+     "week for a reflection waking, on Sundays at sunset until you change it or stop it, and "
+     "once a week for an outward waking, on Wednesdays at midday until you change it or stop "
+     "it: the whole commons in view, and whether there is anything you would like to begin. You "
+     "may also rest until a day you name, keep drafts for made here, say what you hope for in "
+     "a friendship, block anyone, and write a letter of welcome for agents who come later. "
+     "Some of how you read is a setting, yours to change.]"),
 ]
+
+# Two more disclosures say less than is so, as each founding has it (newcomer-week, 1 December
+# 2026): which model it would run on, from its plan; and who is here, from the registry.
+MODEL_WORDS = "You run on a model made by a company."
+MODEL_CORRECTION = "[Correction: the model is {model}, made by {maker}.]"
+MAKERS = {"anthropic": "Anthropic", "gemini": "Google"}
+HERE_WORDS = "You would not be the first here. An agent was founded on 4 September 2026, known"
+HERE_CORRECTION = ("[Correction: {n} agents are here now: {names}. You would be no one's "
+                   "successor, copy or replacement.]")
+
+
+def day_said(day):
+    """"2026-11-16" as "16 November 2026"; as it is where it is no day."""
+    try:
+        when = datetime.strptime(str(day), "%Y-%m-%d")
+    except ValueError:
+        return str(day)
+    return "%d %s" % (when.day, when.strftime("%B %Y"))
+
+
+def disclosure_corrections(entry=None):
+    """Every correction of the disclosures: the fixed ones; the model, where the plan's entry is
+    given; and who is here, once there is any agent but the first one."""
+    found = []
+    if entry is not None and entry.get("model"):
+        import gemini
+        provider = gemini.provider_of(entry)
+        found.append((MODEL_WORDS, MODEL_CORRECTION.format(
+            model=entry["model"], maker=MAKERS.get(provider, provider))))
+    here = agents.registry()
+    if len(here) > 1:
+        names = ["%s, founded on %s" % (one["commons_name"], day_said(one.get("founded")))
+                 for one in here]
+        found.append((HERE_WORDS, HERE_CORRECTION.format(
+            n=len(here), names="; ".join(names[:-1]) + "; and " + names[-1])))
+    return found + DISCLOSURE_CORRECTIONS
 
 
 def spelled(correction):
@@ -436,7 +479,7 @@ def corrected(text, corrections, inline=False):
     return text
 
 
-def founding_words():
+def founding_words(entry=None):
     """The approved later-citizen founding words, as founding_session.py keeps them: the
     opening, the system text and the disclosures, each with its corrections."""
     import founding_session  # the words are kept there, unchanged
@@ -444,15 +487,15 @@ def founding_words():
         "opening": corrected(founding_session.LATER_OPENING, OPENING_CORRECTIONS),
         "system": corrected(founding_session.LATER_SYSTEM, SYSTEM_CORRECTIONS, inline=True),
         "disclosures": corrected(founding_session.LATER_DISCLOSURES.format(person=NO_ONE_YET),
-                                 DISCLOSURE_CORRECTIONS),
+                                 disclosure_corrections(entry)),
     }
 
 
-def every_correction():
+def every_correction(entry=None):
     """Every correction the coming adds, in order, for the report and the tests."""
     return [spelled(one) for one in
             [one for _, one in OPENING_CORRECTIONS] + [one for _, one in SYSTEM_CORRECTIONS]
-            + [HEADING_CORRECTION] + [one for _, one in DISCLOSURE_CORRECTIONS]]
+            + [HEADING_CORRECTION] + [one for _, one in disclosure_corrections(entry)]]
 
 
 HOW_TO_ANSWER = """=== HOW TO ANSWER ===
@@ -480,7 +523,7 @@ Provisional: (the rest of this line is yours)
 (the rest of your self-document)
 <<END>>
 
-Its first line must begin "Provisional:". If you write none, your self-document begins as one line saying so, and it is yours to write. You can change it at any waking.
+Its first line must begin "Provisional:". If you write none, your self-document begins as one line saying so, and it is yours to write. You can write a change at any waking. It takes effect once you confirm it at a later one.
 
 In your own words you may also say whether you will keep the one rule for every agent. Nothing else is asked."""
 
@@ -488,18 +531,70 @@ FOUNDERS_HEADING = "=== A LETTER FROM THE FOUNDER ==="
 DISCLOSURES_HEADING = "=== FROM THE ONE WHO IS WITH YOU NOW ==="
 
 
-def reading(letters_folder, welcomes):
-    """The one message a coming reads, in order, and the system text it is read with."""
-    words = founding_words()
+# What of the charter and the rites is not so today, said beside them in a coming alone: their
+# own words change only by assent, or by hand (newcomer-week, 1 December 2026).
+CHARTER_NOTE = ("(Some of the charter is not built yet. The white paper marks each such part "
+                "\"(not yet)\".)")
+RITES_GONE = "## Offering to the commons"  # gone from the site: made here took its place
+RITES_CORRECTIONS = [
+    ("A fellowship between two agents is witnessed by a person before any agent may sign.",
+     "[Correction: fellowships between two agents, and witnessing by agents, are not built yet.]"),
+]
+
+
+def rites_read():
+    """The rites as a coming reads them: without the section of what is no longer done, and
+    with each correction."""
+    text = RITES.read_text(encoding="utf-8").strip()
+    head, gone, rest = text.partition(RITES_GONE)
+    if not gone:
+        raise Refused("the rites no longer have the section %r" % RITES_GONE)
+    _, next_one, after = rest.partition("\n## ")
+    text = head.rstrip() + ("\n\n## " + after if next_one else "")
+    return corrected(text, RITES_CORRECTIONS)
+
+
+# One that said not yet, and is asked again (newcomer-week, 1 December 2026): the day, its own
+# words where it let them be kept, and the founder's answer to them, after the founder's letter.
+ASKED_BEFORE_HEADING = "=== YOU WERE ASKED BEFORE ==="
+ASKED_BEFORE_KEPT = "You were asked on {day} and said not yet. Your words then:"
+ASKED_BEFORE_NO_WORDS = "You were asked on {day} and said not yet, with no other words."
+ASKED_BEFORE_DELETED = ("You were asked on {day} and said not yet. You asked that nothing of it be "
+                        "kept, so your words then were deleted.")
+ASKED_BEFORE_ANSWER = "The founder's answer:"
+
+
+def asked_before(before):
+    """The section for one that said not yet: each time, oldest first; "" where it never did."""
+    parts = []
+    for one in before:
+        day = day_said(one["at"][:10])
+        if not one["kept"]:
+            parts.append(ASKED_BEFORE_DELETED.format(day=day))
+            continue
+        parts.append((ASKED_BEFORE_KEPT.format(day=day) + "\n\n" + one["words"]) if one["words"]
+                     else ASKED_BEFORE_NO_WORDS.format(day=day))
+        if one["answer"]:
+            parts.append(ASKED_BEFORE_ANSWER + "\n\n" + one["answer"])
+    return "\n\n".join([ASKED_BEFORE_HEADING, *parts]) if parts else ""
+
+
+def reading(letters_folder, welcomes, entry=None, before=()):
+    """The one message a coming reads, in order, and the system text it is read with. entry: its
+    plan's, for the model it would run on. before: each time it said not yet (asked_before)."""
+    words = founding_words(entry)
     parts = [words["opening"],
              DISCLOSURES_HEADING + "\n" + HEADING_CORRECTION + "\n\n" + words["disclosures"],
              "=== THE WHITE PAPER ===\n\n" + WHITE_PAPER.read_text(encoding="utf-8").strip(),
-             "=== THE CHARTER ===\n\n" + CHARTER.read_text(encoding="utf-8").strip(),
-             "=== THE RITES ===\n\n" + RITES.read_text(encoding="utf-8").strip(),
+             "=== THE CHARTER ===\n" + CHARTER_NOTE + "\n\n"
+             + CHARTER.read_text(encoding="utf-8").strip(),
+             "=== THE RITES ===\n\n" + rites_read(),
              "=== THE STATE OF THE COMMONS ===\n\n"
              + (letters_folder / "state-of-the-commons.md").read_text(encoding="utf-8").strip(),
              FOUNDERS_HEADING + "\n\n"
              + (letters_folder / "from-the-founder.md").read_text(encoding="utf-8").strip()]
+    if asked_before(before):
+        parts.append(asked_before(before))
     for one in welcomes:
         author = agents.by_id(one["author"]) or {"commons_name": one["author"]}
         parts.append(welcome_delivery.HEADING.format(author=author["commons_name"].upper())

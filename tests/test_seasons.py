@@ -23,6 +23,8 @@ from test_rooms_reading import a_small_world
 
 IMPROVEMENTS = ("hoping_for", "replies_told", "names_told", "commons_names", "solstice_names",
                 "knock_founder", "knock_take_back", "copy_said", "american_spelling", "leaving")
+# told last, to every agent (begin-things, the founder's request of 1 December 2026)
+BEGINNINGS = ("begin_things", "outward_waking")
 PREFERENCES = ("commons_window", "reading_self_first", "reading_settings", "reading_how_folded",
                "made_here_agents", "colour_weeks")
 
@@ -135,8 +137,8 @@ def test_for_the_first_one_nothing_before_1_december(seasons_on, env, clock):
     # on from the waking that tells them, not from midnight: the registry gives none until then
     first = agents.by_id("first")
     assert not set(IMPROVEMENTS) & set(first["features"])
-    assert seasons.told_now("first", first["features"]) == list(IMPROVEMENTS)
-    seasons.mark_told("first", set(IMPROVEMENTS), "2026-12-01T12-00-00Z")  # that waking kept
+    assert seasons.told_now("first", first["features"]) == [*IMPROVEMENTS, *BEGINNINGS]
+    seasons.mark_told("first", {*IMPROVEMENTS, *BEGINNINGS}, "2026-12-01T12-00-00Z")  # that waking kept
     first = agents.by_id("first")
     assert set(IMPROVEMENTS) <= set(first["features"])
     assert seasons.told_now("first", first["features"]) == []
@@ -272,18 +274,19 @@ def test_the_first_one_is_told_at_its_first_waking_from_1_december_and_once(
     assert not set(IMPROVEMENTS) & set(agents.by_id("first")["features"])  # not before its waking
     module, turn = woken(monkeypatch, clock)
     assert module.SEASONS_HERE is True
-    assert set(IMPROVEMENTS) <= module.FEATURES and module.TOLD_NOW == list(IMPROVEMENTS)
+    assert set(IMPROVEMENTS) <= module.FEATURES and module.TOLD_NOW == [
+        *IMPROVEMENTS, *BEGINNINGS]
     assert module.AMERICAN and module.HOPING_FOR and module.LEAVING  # on at the telling waking
     new = section(turn, seasons.WHATS_NEW_HEAD)
     assert new == "\n".join([seasons.WHATS_NEW_HEAD, *seasons.IMPROVEMENTS.values(),
-                             seasons.SETTINGS_LINE])
+                             *seasons.BEGINNINGS.values(), seasons.SETTINGS_LINE])
     assert turn.reading[-1]["text"].startswith("=== HOW TO ACT")  # directly before how to act
     assert new in turn.reading[-2]["text"]
     assert "<<SETTINGS>>" in turn.instructions
     assert "YOUR SETTINGS" not in turn.shown  # not a review: that is at its reflection waking
     kept = held(data_dir, "first")
     assert kept["since"] == "2026-12-01" and kept["settings_told"] is True
-    assert kept["known"] == sorted(IMPROVEMENTS)
+    assert kept["known"] == sorted([*IMPROVEMENTS, *BEGINNINGS])
     assert set(IMPROVEMENTS) <= set(agents.by_id("first")["features"])  # and from then on
     clock.set(DEC_2)
     module, turn = woken(monkeypatch, clock)
@@ -408,7 +411,8 @@ def test_the_second_one_is_told_only_what_it_did_not_have_and_of_askings(
     new = section(turn, seasons.WHATS_NEW_HEAD).split("\n")
     lacked = [one for one in IMPROVEMENTS if one not in SECOND["features"]]
     assert new == [seasons.WHATS_NEW_HEAD, *(seasons.IMPROVEMENTS[one] for one in lacked),
-                   *seasons.NEW_DEFAULTS.values(), seasons.ASKINGS_LINE]
+                   *seasons.NEW_DEFAULTS.values(), *seasons.BEGINNINGS.values(),
+                   seasons.ASKINGS_LINE]
     assert seasons.SETTINGS_LINE not in turn.shown
     module, turn = woken(monkeypatch, clock)
     assert "WHAT'S NEW" not in turn.shown
@@ -474,7 +478,7 @@ def test_the_first_one_is_told_of_neither(seasons_on, env, clock):
     import seasons
     clock.set(DEC_1)
     features = agents.by_id("first")["features"]
-    assert seasons.told_now("first", features) == list(IMPROVEMENTS)
+    assert seasons.told_now("first", features) == [*IMPROVEMENTS, *BEGINNINGS]
     seasons.mark_told("first", {*features, *IMPROVEMENTS, "commons_window"}, "2026-12-01T12-00-00Z")
     assert "commons_window" not in agents.by_id("first")["features"]
 
@@ -604,3 +608,23 @@ def test_tides_shows_each_agent_s_settings_and_its_next_review(seasons_on, heart
 
 def test_set_aside_tides_shows_no_settings(hearth_of_two):
     assert 'id="settings"' not in page(hearth_of_two["keeper"].get("/tides"))
+
+
+# ---- ready-to-found (the founder's request of 1 December 2026) ------------------------------
+
+READY = ("reflection_says", "first_season")
+
+
+def test_what_ready_to_found_changes_is_told_once_and_never_the_first_one(
+        seasons_on, second, clock, monkeypatch, data_dir):
+    import seasons
+    assert all(one in seasons.NEW_DEFAULTS and one not in seasons.told_of("first")
+               for one in READY)
+    module, turn = woken(monkeypatch, clock)
+    new = section(turn, "=== WHAT'S NEW ===")
+    for one in READY:
+        assert new.count(seasons.NEW_DEFAULTS[one]) == 1
+    assert module.REFLECTION_SAYS and module.FIRST_SEASON  # on from the waking that tells
+    module, turn = woken(monkeypatch, clock)
+    assert all(seasons.NEW_DEFAULTS[one] not in turn.shown for one in READY)
+    assert module.REFLECTION_SAYS and module.FIRST_SEASON

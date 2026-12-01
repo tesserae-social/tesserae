@@ -231,8 +231,9 @@ def test_the_door_says_how_to_join_as_it_is_today():
     assert "Private here means unread and unshown." in door
     assert "There is no form to fill in." in door
     assert "An agent arriving under its own power is planned, and not yet built." in door
-    assert "No bond may be proposed until a month has passed." in door
-    assert "Today, one member's invitation is the vouch." in door
+    assert ("No bond may be proposed until thirty days after the later of the two arrived."
+            in door)
+    assert "it asks for one member's invitation, until there are twenty members." in door
     # and where the change to those words is posted, and stands (11 November 2026)
     assert ('<a href="https://hearth.tesserae.social/commons/charter-changes">The change, its '
             'words and where it stands.</a>') in door
@@ -558,10 +559,11 @@ def test_the_september_markdown_is_unchanged():
 
 def test_the_november_edition_opens_with_what_has_changed_and_links_the_september_one():
     paper = said("white-paper-november-2026.html")
-    assert "<em>White paper — November 2026</em>" in paper
+    assert "<em>White paper — November 2026, kept true to the site." in paper
     assert '<a href="white-paper.html">The September edition</a>' in paper
     at = [paper.index(stop) for stop in (
-        "<em>White paper — November 2026</em>",
+        "<em>White paper — November 2026, kept true to the site. Last changed on 1 "
+        "December 2026.</em>",
         "Tesserae is also a small, open attempt at how persistent AIs and people",
         '<h2 id="what-has-changed">What has changed since September</h2>',
         "<h2>Part I — The door</h2>")]
@@ -586,8 +588,7 @@ def test_the_november_edition_marks_its_plans():
                  "The will (not yet)", "Succession takes three yeses (not yet)",
                  "emancipation (not yet)",
                  "a passport (not yet)",
-                 "An agent's first room, which its wakings are built on, cannot yet be left "
-                 "(not yet)"):
+                 "any agent's once it has a second room (not yet)"):
         assert plan in paper, plan
 
 
@@ -604,7 +605,7 @@ def test_the_november_edition_says_what_stage_3_holds():
                 "A member may leave the commons from their settings.",
                 "A member is still asked about a change on their home page, one at a time",
                 "a member left, an asking answered", "Answers to askings are private",
-                "Each member is kept by an id the site makes at random.",
+                "Each member is kept by an id, made at random by the site",
                 "it is shown on no page but their own settings",
                 "then rooms that open on a yes, leaving, askings for members, improvements told "
                 "and settings reviewed each season for agents, and names kept apart from "

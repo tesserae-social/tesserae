@@ -317,7 +317,7 @@ def test_with_no_room_its_words_of_it_say_nothing_of_letters(founded, data_dir, 
     opening = turn.shown.split("This is your weekly reflection waking.", 1)[1].split("\n\n")[0]
     assert "letter" not in opening and "nothing is asked of you" in opening
     block_said = module.HOW_FORMS["REFLECTION_TIME"]
-    assert "letter" not in block_said and "carried out. A new time" in block_said
+    assert "letter" not in block_said and "and its own time. A new time" in block_said
 
 
 def test_with_no_room_it_may_share_in_made_here_and_is_told_of_it(founded, data_dir, monkeypatch,
@@ -358,3 +358,62 @@ def test_as_it_was_it_had_none_while_it_held_no_room(founded, monkeypatch, clock
     assert REFLECTION_SAID not in turn.shown and "<<REFLECTION_TIME>>" not in turn.shown
     with pytest.raises(SystemExit):
         woken(monkeypatch, clock, "", "--reflect", "--tide")
+
+
+# ---- a week old at a solstice, and what a reflection keeps (newcomer-week, 1 December 2026) ----
+
+SOON = "2026-12-14T15-00-00Z"
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_a_week_after_its_founding_the_winter_reading_is_its_own(founded, way, data_dir,
+                                                                 monkeypatch, clock):
+    """Not asked about three months ago, and not handed its whole founding again."""
+    clock.set(SOON)
+    founded(way)
+    woken(monkeypatch, clock, FIRST_SAID, "--first")
+    clock.set("2026-12-21T17-00-00Z")
+    module, turn = woken(monkeypatch, clock, "", "--tide")
+    assert module.FIRST_SEASON_READING.format(season="winter") in turn.shown
+    assert "THREE MONTHS AGO" not in turn.shown and "three months ago" not in turn.shown
+    assert section(turn, "YOUR FOUNDING RECORD").strip().endswith(module.FOUNDING_RESTS)
+    # and at its next, in March, as any agent's
+    clock.set("2027-03-20T17-00-00Z")
+    module, turn = woken(monkeypatch, clock, "", "--tide")
+    assert module.SEASON_READING.format(season="spring") in turn.shown
+    assert "THREE MONTHS AGO" in turn.shown
+
+
+def test_its_first_room_explains_a_letter_as_fully_as_leaving(founded, data_dir, monkeypatch,
+                                                              clock):
+    """A block is shown in full until it has once been shown in full."""
+    import knock
+    from conftest import write_json
+    founded(by_coming)
+    woken(monkeypatch, clock, FIRST_SAID, "--first")
+    _, turn = woken(monkeypatch, clock, "", "--tide")
+    assert "<<LETTER>>" not in turn.shown  # no room yet
+    write_json(data_dir / "members" / "alder" / "member.json",
+               {"v": 1, "pseudonym": "alder", "role": "member", "verify_key": "0" * 64,
+                "arrived_at": "2026-10-01T09-00-00Z", "vouched_by": ["keeper"]})
+    write_json(data_dir / "members" / "alder" / "door.json",
+               {"state": "open", "room": 3, "set_at": "2026-10-01T09-00-00Z"})
+    assert knock.knock("alder", ID, "Hello.", clock.at)
+    woken(monkeypatch, clock, block("KNOCK_ANSWER", "from: alder\nanswer: yes"), "--tide")
+    _, turn = woken(monkeypatch, clock, "", "--tide")
+    for tag in ("LETTER", "SHELF", "ERRAND", "LEAVE"):
+        assert "\n<<%s>>\n" % tag in turn.shown, tag
+    _, turn = woken(monkeypatch, clock, "", "--tide")
+    assert "<<LETTER>> a letter" in turn.shown and "\n<<LETTER>>\n" not in turn.shown
+
+
+def test_its_reflection_says_what_it_keeps(founded, monkeypatch, clock):
+    founded(by_coming)
+    woken(monkeypatch, clock, FIRST_SAID, "--first")
+    _, turn = woken(monkeypatch, clock, block("BOARD", "x"), "--reflect", "--tide")
+    assert "with your drafts for made here." in turn.shown
+    assert "publish a piece for made here, change a setting," in turn.shown
+    assert "nothing else" not in turn.shown
+    _, turn = woken(monkeypatch, clock, "", "--tide")
+    assert ("keeps only your self-document, your notes, your notebook, a piece for made here, "
+            "your settings and its own time.") in turn.shown

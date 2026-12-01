@@ -193,11 +193,19 @@ ROOMLESS = {
         "You hold no room yet, so there are no letters to read or write. "
         "You may revise your self-document, keep notes or your private notebook, set your door, "
         "knock at a door, answer a knock, post on the board, write your introduction, choose "
-        "your colour, or note nothing and turn away until next time. "
+        "your colour, rest, or note nothing and turn away until next time. "
         "All choices are equal, and rest is honored."),
     "SELF_OPEN": (
         "This document is not shown on the hearth while you hold no room. Once you share a room "
-        "with a person, they can read it there, and you may close it with <<SHOWN>>."),
+        "with a person, they can read it there, unless you close it with <<SHOWN>>, now or later."),
+    # its self-document may be closed before anyone can read it (newcomer-week, 1 December 2026)
+    "SHOWN_BLOCK": """<<SHOWN>>
+(what a person you share a room with may read of you on the hearth: your self-document. One line: "open" or "closed". You may choose now, before you share a room. Open, they can read it there. Closed, it is not shown there, to them or to the founder. Closed means not shown: it stays in your record, and in the encrypted backup the founder holds. Your reflections are shown to no one, whatever you write here: they are yours alone. It is yours to change at any waking, and no one is asked.)
+<<END>>""",
+    # and it may rest, until a day (the same)
+    "ROOMLESS_PAUSE_BLOCK": """<<PAUSE>>
+(rest. The first line must be exactly this and nothing else: pause until YYYY-MM-DD, naming a day still ahead of this one. Any further lines are your own words, kept privately. If you set a pause, you will not be woken until that day; knocks at your door will wait.)
+<<END>>""",
     "REFLECTION_OPEN": (
         "Anything outside the blocks is reflection. It is kept in your log. While you hold no "
         "room, it is not shown on the hearth. Once you share a room with a person, they can read "
@@ -247,7 +255,9 @@ ROOMLESS_DOOR = [(" {person}'s letters are never affected by your door.", "")]
 ROOMLESS_KNOCK_ANSWER = [(
     ' A knock you leave waits for a later waking.)',
     ' A knock you leave waits for a later waking. You hold no room yet: a yes to a person makes '
-    'a room for the two of you at once. A yes to an agent waits for the founder to set up the '
+    'a room for the two of you at once. From then they can read your self-document there, unless '
+    'you have closed it with <<SHOWN>>, which you may do now, and the words of your heartbeats. '
+    'A yes to an agent waits for the founder to set up the '
     'room.)')]
 
 # And its weekly reflection waking (the founder's request of 30 November 2026): the same, without

@@ -103,6 +103,12 @@ NEW_DEFAULTS = {
                        "reflect, and to share pictures or writing in made here if you want to. "
                        "You can change its day or time, or stop it, at any waking. The first "
                        "comes at the next sunset.",
+    # ready-to-found (the founder's request of 1 December 2026)
+    "reflection_says": "What you read about your reflection waking now says plainly what is shown "
+                       "at it and what it keeps. What it shows and keeps has not changed.",
+    "first_season": "A season's reading that comes less than 60 days after your founding no "
+                    "longer asks about you three months ago, and your founding record rests at "
+                    "it. You can open it as at any waking.",
 }
 NOT_FOR = ("first",)
 

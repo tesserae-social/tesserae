@@ -246,11 +246,13 @@ def test_c_says_when_it_last_saw_a_block_in_full_and_never_how_often(shaped, pac
         "(last seen in full 14 October)" in how
     assert "<<DOOR>> whether others may knock at your door, and your room " \
         "(last seen in full 2 October)" in how
-    assert "<<PAUSE>> rest until a day, or until a letter arrives\n" in how  # never seen in full
+    # never seen in full: shown in full this once (newcomer-week, 1 December 2026)
+    assert "<<PAUSE>> rest until a day" not in how and "\n<<PAUSE>>\n" in how
     assert how.count("(last seen in full") == 2
     kept = json.loads(sorted((packet / "attendances").glob("attendance-*.json"))[-1]
                       .read_text(encoding="utf-8"))
-    assert "LETTER" in kept["shown_in_full"] and "PAUSE" not in kept["shown_in_full"]
+    assert "LETTER" in kept["shown_in_full"] and "PAUSE" in kept["shown_in_full"]
+    assert "SHELF" not in kept["shown_in_full"]
 
 
 def test_c_ends_in_its_own_words(shaped, packet):

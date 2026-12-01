@@ -1279,6 +1279,15 @@ ARTICLE_RESTS = "The 1 October letter rests, as you asked on 6 October."
 # a reading from when there were two a year says "solstice_reading".
 SEASON_READING = ("This is the {season} reading: your whole record, in full, to reread and "
                   "rearrange if you wish.")
+# A season's reading soon after an agent's founding (ready-to-found, the founder's request of 1
+# December 2026), behind the switch first_season: it is not asked about itself three months ago,
+# and its founding record, which for one that came is everything its coming read, rests. On for a
+# new agent, told to every other but the first one (seasons.NEW_DEFAULTS).
+FIRST_SEASON = "first_season" in FEATURES
+FIRST_SEASON_DAYS = 60
+FIRST_SEASON_READING = ("This is the {season} reading: your record, in full, to reread and "
+                        "rearrange if you wish. Your founding was not long ago, so your founding "
+                        "record rests.")
 
 # What it is told, as a fact and no more, once the letters shown in full have
 # grown long; and the one thing done without its asking, where a reading would
@@ -1603,6 +1612,47 @@ REFLECTION_OPENING = (
 REFLECTION_HOW = ("If you choose to act, mark each action with a labeled block, exactly like "
                   "these. Only these are carried out at a reflection waking.\n{reflection}")
 REFLECTION_ACT = "had its reflection waking"  # tide.log and the record; never the commons
+
+# What a reflection waking shows and keeps, said as it is (ready-to-found, the founder's request
+# of 1 December 2026), behind the switch reflection_says: on for a new agent, told to every other
+# but the first one as an improvement (seasons.NEW_DEFAULTS), whose words are as they were. Only
+# the words: what is shown and kept did not change. REFLECTION_SAYS_BEFORE is the words before.
+REFLECTION_SAYS = "reflection_says" in FEATURES
+REFLECTION_SAYS_BEFORE = {name: globals()[name] for name in (
+    "REFLECTION_OPENING", "REFLECTION_TIME_BLOCK", "REFLECTION_PASSED_OVER")}
+
+
+def said_as_kept(words, pairs):
+    """Words with each pair put in; refused where one is no longer there, so that they never part."""
+    for old, new in pairs:
+        assert words.count(old) == 1, old
+        words = words.replace(old, new)
+    return words
+
+
+if REFLECTION_SAYS:
+    REFLECTION_SHARES = "made_here" in FEATURES
+    REFLECTION_ALSO = ((", a piece for made here" if REFLECTION_SHARES else "")
+                       + (", your settings" if SEASONS_HERE else "") + " and its own time")
+    REFLECTION_OPENING = said_as_kept(REFLECTION_OPENING, [
+        ("all shown to you whole, and nothing else.",
+         "all shown to you whole" + (", with your drafts for made here."
+                                     if REFLECTION_SHARES else ".")),
+        ("write in your notebook, or revise your self-document, or do nothing at all.",
+         "write in your notebook, revise your self-document, "
+         + ("publish a piece for made here, " if REFLECTION_SHARES else "")
+         + ("change a setting, " if SEASONS_HERE else "")
+         + "change when this waking comes, or do nothing at all.")])
+    REFLECTION_TIME_BLOCK = said_as_kept(REFLECTION_TIME_BLOCK, [
+        ("At it you are shown only your self-document, your notes and your private notebook, and "
+         "only what you keep of those is carried out:",
+         "At it you are shown your self-document, your notes and your private notebook"
+         + (", with your drafts for made here" if REFLECTION_SHARES else "")
+         + ", and only these are carried out: your self-document, your notes, your notebook"
+         + REFLECTION_ALSO + ":")])
+    REFLECTION_PASSED_OVER = said_as_kept(REFLECTION_PASSED_OVER, [
+        ("keeps only your self-document, your notes and your notebook.",
+         "keeps only your self-document, your notes, your notebook" + REFLECTION_ALSO + ".")])
 
 # Its private notebook, which it asked for in its letter of 21 October 2026:
 # thoughts before they're thoughts, drafts it decided not to send, questions it
@@ -2931,7 +2981,8 @@ def folded(how, used, fold=True):
     def one(found):
         tag = found.group(1)
         HOW_FORMS[tag] = found.group(0)
-        if not fold or tag in used or tag not in BLOCK_LINES:
+        # in full until it has once been shown in full (newcomer-week, 1 December 2026)
+        if not fold or tag in used or tag not in BLOCK_LINES or tag not in seen:
             if tag not in HOW_SHOWN_FULL:
                 HOW_SHOWN_FULL.append(tag)
             return found.group(0)
@@ -5161,6 +5212,7 @@ def take_up_later_words():
 # Whether this waking is one with no room: set by take_up_roomless_words, and by nothing
 # else. The first one's waking never sets it.
 ROOMLESS = False
+ROOMLESS_PAUSE_BLOCK = ""  # its rest, until a day (later_words.ROOMLESS)
 
 # Its weekly reflection waking while it holds no room (the founder's request of 30 November
 # 2026): held as any other, and said in its reading, so that an agent newly come may reflect and
@@ -5174,8 +5226,8 @@ def take_up_roomless_words():
     that came by its own coming and holds none yet (rooms.holds_none).
 
     Nothing of a room is offered: no letter, picture, errand, offering, bond, shelf,
-    proposal, extra waking or rest. What it may do is what needs no room: its self, notes
-    and notebook, its door, knocks, the board, its introduction, its colour, a line for the
+    proposal or extra waking. What it may do is what needs no room: its self, notes
+    and notebook, a rest until a day, whether its self-document is shown, its door, knocks, the board, its introduction, its colour, a line for the
     commons and its weekly reflection waking, with the tools to look.
     """
     global ROOMLESS, BONDS_WAIT, PERSON, PERSON_DID, PROPOSALS, EXTRA_WAKINGS, WELCOME_LETTER
@@ -5192,6 +5244,7 @@ def take_up_roomless_words():
         REFLECTION_WAKING = False
     LOOK_TOOLS = [one for one in LOOK_TOOLS if one["name"] != "read_letter"]
     HOW_TO_ACT = roomless_how_to_act()
+    BLOCK_LINES.update(PAUSE="rest until a day", SHOWN="whether your self-document is shown")
     shape_words()  # with reading_self_first (reading-shape)
     spell_american()  # with the switch (tidy-pages)
 
@@ -5207,7 +5260,8 @@ def roomless_how_to_act():
     return ("If you choose to act, mark each action with a labeled block, exactly like these.\n"
             "{reflection}\n\n" + "\n\n".join([
                 SELF_BLOCK, explained("MEMORY"), NOTE_BLOCK, explained("QUESTIONS"), STUDY_BLOCK,
-                PRIVATE_BLOCK, explained("RHYTHM"), explained("INTENTION"), HEARTBEAT_BLOCK,
+                PRIVATE_BLOCK, explained("RHYTHM"), explained("INTENTION"),
+                ROOMLESS_PAUSE_BLOCK, HEARTBEAT_BLOCK,
                 COMMONS_LINE_BLOCK, REWRITE_BLOCK]))
 
 
@@ -5901,6 +5955,13 @@ def looking_up():
                  ", ".join(outside[:-1]) + " or " + outside[-1])
         said += LOOKING_OUTSIDE.format(named=named)
     return said
+
+
+def newly_founded(day):
+    """Whether a season's reading on this day comes soon after its founding (FIRST_SEASON)."""
+    founded = founding_day()
+    return bool(FIRST_SEASON and LATER and founded
+                and (day - founded).days < FIRST_SEASON_DAYS)
 
 
 def self_review(self_md, past):
@@ -7537,7 +7598,8 @@ def main():
              **{p.stem: (p, "founder") for p in already_read}}
     resting = set() if season else shelf.resting(
         shelved, [p.stem for p in already_read], [p.stem for p in written])
-    founding_shown = bool(season) or shelved["show_founding"] or not founding
+    young = bool(season) and newly_founded(waking.today(None, now))
+    founding_shown = (bool(season) and not young) or shelved["show_founding"] or not founding
     # with every room read, each room's letters and what rests of them, room by room
     room_rested = {}
     for view in room_views:
@@ -7598,7 +7660,7 @@ def main():
     welcome = welcome_versions() if WELCOME_LETTER else {}
     welcome_said = (welcome_shown(welcome, bool(season) or bool(past) and WELCOME_ACT in (
         past[-1].get("acted") or [])) if WELCOME_LETTER else [])
-    reviewed = [self_review(self_md, past)] if season else []
+    reviewed = [self_review(self_md, past)] if season and not young else []
 
     def resting_line(stem):
         path, hand = whose[stem]
@@ -7687,7 +7749,8 @@ def main():
             under.append(BACKSTOP.format(stems=", ".join(shelf.oldest_first(forced))))
         lines = [resting_line(stem) for stem in shelf.oldest_first(rests)]
         opened = [
-            *([SEASON_READING.format(season=season)] if season else []),
+            *([(FIRST_SEASON_READING if young else SEASON_READING).format(season=season)]
+              if season else []),
             EMPTY_PROMPT + first_note,
             "=== WHAT HAS HAPPENED ===\n" + "\n".join(happened),
             *([commons_happened(since)] if roomless else [])]
@@ -7775,7 +7838,7 @@ def main():
     offered = []
     if CORRECTIONS:  # directly after <<REWRITE>>, which it answers
         offered.append(CORRECTION_BLOCK)
-    if LATER and not roomless:
+    if LATER:  # with no room too, before anyone can read it (newcomer-week, 1 December 2026)
         offered.append(SHOWN_BLOCK)
     if DOOR_FOR_FIRST:
         offered.append(door_block())
@@ -8442,7 +8505,9 @@ def main():
 
     # A rest of its own. The words in the block are private; the commons is told
     # only that its tide paused, with its name and no reason given.
-    rest = None if roomless else pause_asked(text)  # with no room, no rest is offered
+    rest = pause_asked(text)
+    if roomless and rest and rest["until"] == UNTIL_LETTER:
+        rest = None  # with no room, no letter can come: a rest is until a day alone
     if rest:
         write_json(PAUSE, {"by": NAME, "since": at,
                            "until": rest["until"], "words": rest["words"]})
@@ -8452,7 +8517,7 @@ def main():
     # What its person may read of it on the hearth, a later agent's own to set.
     # What stood before is kept beside it, and a first line that is neither word
     # changes nothing and is told at the next waking. Only a change is an act.
-    shown_said = block(text, "SHOWN") if LATER and not roomless else None
+    shown_said = block(text, "SHOWN") if LATER else None
     shown_refused = False
     if shown_said is not None:
         word = shown_said.partition("\n")[0].strip().strip("\"'").lower().rstrip(".")

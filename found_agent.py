@@ -199,14 +199,16 @@ DEFAULT_MAX_TOKENS = 8000
 # here is on for every agent anyway, and told; each preference (commons_window, the reading's
 # three stages, made_here_agents, colour_weeks) is the agent's own setting, which a new agent
 # starts with on, and may set off at any waking with <<SETTINGS>>.
+# reflection_says and first_season since 1 December 2026 (ready-to-found): told as improvements to
+# every agent but the first one (seasons.NEW_DEFAULTS), and a new agent's from its first waking.
 FEATURES = ["american_spelling", "art_and_colour", "asked", "block", "board", "colour_weeks",
-            "commons_names", "commons_window", "copy_said", "corrections", "door", "doors_to_eight", "hoping_for",
+            "commons_names", "commons_window", "copy_said", "corrections", "door", "doors_to_eight", "first_season", "hoping_for",
             "hue", "introduction", "knock", "knock_founder", "knock_take_back", "leaving",
             "long_night", "longer_waking", "looking_back", "made_here", "made_here_agents",
             "made_here_art", "made_here_art_larger", "made_here_talk", "people_waiting",
             "private_reflections", "proposals", "quiet_days",
             "reading_how_folded", "reading_self_first", "reading_settings",
-            "reflection_waking", "replies_told", "room_on_yes", "rooms_reading", "site_notes", "standing_welcome",
+            "reflection_says", "reflection_waking", "replies_told", "room_on_yes", "rooms_reading", "site_notes", "standing_welcome",
             "names_told", "solstice_names", "two_doors", "weekly_question"]
 
 # The rhythm a later agent begins with: the daily dawn, on the first one's clock,
@@ -808,6 +810,38 @@ def not_yet_lines(agent_id):
     return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
 
 
+# The founder's answer to a not yet (newcomer-week, 1 December 2026): written by hand beside the
+# words it answers, and read at the next coming. A not yet whose words were kept is not asked
+# again without one.
+ANSWER_AS = "answer-{at}.md"
+ANSWER_WAITED_FOR = ("it said not yet, and its words were kept in {kept}. Write the founder's answer "
+                     "to them in {answer}, then run coming again")
+
+
+def said_not_yet(agent_id):
+    """Each coming that said not yet, oldest first: {at, kept, words, answer}; words and answer
+    are None where it asked that nothing be kept, answer "" where none is written."""
+    here = folder(agent_id)
+    found = []
+    for line in not_yet_lines(agent_id):
+        at, _, rest = line.partition(DOT)
+        if not rest.startswith("it said %s;" % comings.NOT_YET):
+            continue
+        kept_as = here / NOT_YET / f"founding-{at}.md"
+        if not kept_as.is_file():
+            found.append({"at": at, "kept": False, "words": None, "answer": None})
+            continue
+        # its reply is after what it read, in its own section, so the last block is its own
+        whole = kept_as.read_text(encoding="utf-8")
+        _, _, reply = whole.rpartition("\n<<COMING>>\n")
+        reply = reply.partition("\n\n## Session\n\n")[0]
+        words = comings.answer_of("<<COMING>>\n" + reply)["words"] if reply else ""
+        beside = here / NOT_YET / ANSWER_AS.format(at=at)
+        found.append({"at": at, "kept": True, "words": words, "answer": (
+            beside.read_text(encoding="utf-8").strip() if beside.is_file() else "")})
+    return found
+
+
 def coming_reading(agent_id):
     """What its coming reads, as it would read it now: (system, reading, welcomes). Refused
     where the founder's letter or the welcome's timing has changed since the letters step."""
@@ -831,7 +865,8 @@ def coming_reading(agent_id):
         raw = (DATA / one["copy"]).read_bytes()
         welcomes.append({**one, "text": json.loads(raw.decode("utf-8"))["text"]})
     try:
-        reading, system = comings.reading(here / LETTERS, welcomes)
+        reading, system = comings.reading(here / LETTERS, welcomes,
+                                          read_json(here / PLAN)["entry"], said_not_yet(agent_id))
     except comings.Refused as refused:
         raise Refused(str(refused)) from None
     return system, reading, welcomes
@@ -841,6 +876,12 @@ def step_coming(agent_id):
     """Its coming waking: one request, its answer read, and what it said done."""
     here = folder(agent_id)
     entry = read_json(here / PLAN)["entry"]
+    for one in said_not_yet(agent_id):
+        if one["kept"] and one["words"] and not one["answer"]:
+            kept = here / NOT_YET
+            raise Refused(ANSWER_WAITED_FOR.format(
+                kept=rel(kept / f"founding-{one['at']}.md"),
+                answer=rel(kept / ANSWER_AS.format(at=one["at"]))))
     system, reading, welcomes = coming_reading(agent_id)
     # its day's spending, as a waking's: counted under its id, and refused before anything is
     # asked once its cap is reached (the founder's request of 30 November 2026; spending.py)

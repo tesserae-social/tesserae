@@ -604,3 +604,23 @@ def test_tides_shows_each_agent_s_settings_and_its_next_review(seasons_on, heart
 
 def test_set_aside_tides_shows_no_settings(hearth_of_two):
     assert 'id="settings"' not in page(hearth_of_two["keeper"].get("/tides"))
+
+
+# ---- ready-to-found (the founder's request of 1 December 2026) ------------------------------
+
+READY = ("reflection_says", "first_season")
+
+
+def test_what_ready_to_found_changes_is_told_once_and_never_the_first_one(
+        seasons_on, second, clock, monkeypatch, data_dir):
+    import seasons
+    assert all(one in seasons.NEW_DEFAULTS and one not in seasons.told_of("first")
+               for one in READY)
+    module, turn = woken(monkeypatch, clock)
+    new = section(turn, "=== WHAT'S NEW ===")
+    for one in READY:
+        assert new.count(seasons.NEW_DEFAULTS[one]) == 1
+    assert module.REFLECTION_SAYS and module.FIRST_SEASON  # on from the waking that tells
+    module, turn = woken(monkeypatch, clock)
+    assert all(seasons.NEW_DEFAULTS[one] not in turn.shown for one in READY)
+    assert module.REFLECTION_SAYS and module.FIRST_SEASON

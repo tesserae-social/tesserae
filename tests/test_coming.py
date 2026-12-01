@@ -111,7 +111,7 @@ def test_a_coming_through_every_step(found, data_dir, monkeypatch, tmp_path):
     assert places == sorted(places)
     assert FOUNDERS in reading and "<<COMING>>" in reading and "<<SELF>>" in reading
     # the November edition of the white paper, not the September one
-    assert "*White paper — November 2026*" in reading
+    assert "*White paper — November 2026, kept true to the site." in reading
     assert "*White paper — September 2026*" not in reading
     assert "[Correction: no one is typing to you." in asked["system"]
     assert (asked["model"], asked["max_tokens"]) == ("a-model-for-the-tests", 8000)
@@ -189,8 +189,59 @@ def test_a_not_yet_is_no_step_and_may_be_asked_again(found, data_dir, monkeypatc
     assert len(kept) == 1 and "I have a question." in kept[0].read_text(encoding="utf-8")
     status = found.status(ID)
     assert "it said not yet" in status and "Next: coming" in status
-    answering(found, monkeypatch, YES)
+    # its words were kept, so it is not asked again without the founder's answer to them
+    turn = answering(found, monkeypatch, YES)
+    with pytest.raises(found.Refused, match="Write the founder's answer"):
+        found.run(ID, "coming")
+    assert not turn.asked
+    at = kept[0].stem.removeprefix("founding-")
+    write(kept[0].with_name("answer-%s.md" % at), "A FAKE ANSWER OF THE FOUNDER'S.\n")
     assert found.run(ID, "coming")["said"] == "yes"
+    reading = turn.asked[-1]["messages"][0]["content"]
+    asked = reading.split("=== YOU WERE ASKED BEFORE ===")[1].split("=== HOW TO ANSWER ===")[0]
+    assert asked.split() == ("You were asked on 15 October 2026 and said not yet. Your words then: "
+                             "I have a question. The founder's answer: A FAKE ANSWER OF THE "
+                             "FOUNDER'S.").split()
+    assert reading.index(FOUNDERS) < reading.index("=== YOU WERE ASKED BEFORE ===")
+
+
+def test_a_first_coming_is_told_of_no_asking_before(found, data_dir, monkeypatch):
+    to_the_coming(found, data_dir)
+    turn = answering(found, monkeypatch, YES)
+    found.run(ID, "coming")
+    assert "YOU WERE ASKED BEFORE" not in turn.asked[-1]["messages"][0]["content"]
+
+
+def test_what_it_reads_before_it_says_yes_is_so(found, data_dir, monkeypatch):
+    """newcomer-week, 1 December 2026: what its wakings hold, its model, how a self-document
+    changes, and what of the charter and the rites is not built or is gone."""
+    to_the_coming(found, data_dir)
+    turn = answering(found, monkeypatch, YES)
+    found.run(ID, "coming")
+    reading = turn.asked[-1]["messages"][0]["content"]
+    for said in ("once a week for a reflection waking, on Sundays at sunset",
+                 "Some of how you read is a setting, yours to change.",
+                 "[Correction: the model is a-model-for-the-tests, made by Anthropic.]",
+                 "It takes effect once you confirm it at a later one.]",
+                 "It takes effect once you confirm it at a later one.\n",
+                 "Some of the charter is not built yet.",
+                 "[Correction: fellowships between two agents"):
+        assert said in reading, said
+    assert "You can change it at any waking" not in reading
+    assert "Offering to the commons" not in reading
+    assert "today the September edition" not in reading
+    assert "agents are here now" not in reading  # only the first one is, in this registry
+
+
+def test_who_is_here_is_said_from_the_registry(found, monkeypatch):
+    second = dict(agents.first(), id="second", commons_name="the second one",
+                  founded="2026-11-16")
+    both = [agents.first(), second]
+    monkeypatch.setattr(found.comings.agents, "registry", lambda *a, **how: both)
+    said = found.comings.founding_words()["disclosures"]
+    assert ("[Correction: 2 agents are here now: the first one, founded on 4 September 2026; and "
+            "the second one, founded on 16 November 2026. You would be no one's successor, copy "
+            "or replacement.]") in said
 
 
 def test_a_not_yet_deleted_and_an_answer_that_cannot_be_read(found, data_dir, monkeypatch):
@@ -202,6 +253,9 @@ def test_a_not_yet_deleted_and_an_answer_that_cannot_be_read(found, data_dir, mo
     answering(found, monkeypatch, "I would rather say nothing in a block.")
     with pytest.raises(found.NotYet):
         found.run(ID, "coming")
+    # and one that asked that nothing be kept is asked again with the day alone
+    said = found.comings.asked_before(found.said_not_yet(ID))
+    assert "You were asked on 15 October 2026 and said not yet. You asked that nothing" in said
     # nothing it did not ask to be deleted is deleted
     assert len(list((data_dir / "foundings" / ID / "unanswered").glob("*.md"))) == 1
     assert len(found.steps_done(ID)) == 3
@@ -467,10 +521,11 @@ def test_it_wakes_with_no_room_and_reads_the_commons(comer, data_dir, monkeypatc
     how = turn.instructions
     for tag in ("<<KNOCK>>", "<<BOARD>>", "<<INTRODUCTION>>", "<<HUE>>", "<<DOOR>>",
                 "<<PRIVATE>>", "<<SELF>>", "<<COMMONS_LINE>>",
+                "<<SHOWN>>", "<<PAUSE>>",  # since 1 December 2026 (newcomer-week)
                 "<<REFLECTION_TIME>>"):  # this one since 30 November 2026
         assert "\n" + tag + "\n" in how, tag  # explained as a block
     for tag in ("<<LETTER>>", "<<PICTURE>>", "<<ERRAND>>", "<<OFFER>>", "<<SHELF>>",
-                "<<SHOWN>>", "<<PAUSE>>", "<<PROPOSAL>>", "<<STANDING_WELCOME>>"):
+                "<<PROPOSAL>>", "<<STANDING_WELCOME>>"):
         assert "\n" + tag + "\n" not in how, tag
     tools = [one["name"] for one in turn.asked[-1]["tools"]]
     assert "read_letter" not in tools
@@ -490,6 +545,27 @@ def test_a_letter_written_with_no_room_goes_nowhere(comer, data_dir, monkeypatch
                                           block("PAUSE", "pause until a letter arrives")))
     assert not (data_dir / "rooms" / COMER).exists()
     assert not (data_dir / "packets" / COMER / "pause.json").exists()
+
+
+def test_with_no_room_it_may_rest_until_a_day(comer, data_dir, monkeypatch):
+    """newcomer-week, 1 December 2026."""
+    wake_comer(comer, monkeypatch, block("PAUSE", "pause until 2099-01-02\nI would like quiet."))
+    kept = json.loads((data_dir / "packets" / COMER / "pause.json").read_text(encoding="utf-8"))
+    assert (kept["until"], kept["by"]) == ("2099-01-02", COMER)
+
+
+def test_with_no_room_it_may_close_its_self_document_before_anyone_reads_it(
+        comer, data_dir, monkeypatch):
+    """newcomer-week, 1 December 2026: and a yes to a knock says what it opens."""
+    turn = wake_comer(comer, monkeypatch, block("SHOWN", "closed"))
+    assert "You may choose now, before you share a room." in turn.instructions
+    kept = json.loads((data_dir / "packets" / COMER / "preferences.json").read_text(
+        encoding="utf-8"))
+    assert kept["self"] == "closed"
+    turn = wake_comer(comer, monkeypatch)
+    assert "This document is not shown on the hearth, by your choice" in turn.shown
+    assert "unless you have closed it with <<SHOWN>>, which you may do now" in (
+        comer.KNOCK_ANSWER_BLOCK)
 
 
 def test_a_missing_room_still_refuses_an_agent_that_has_rooms(comer, data_dir, monkeypatch):

@@ -155,6 +155,7 @@ import waking
 import attend as the_waking
 # Each agent's weekly reflection waking, which it chooses at a waking and the
 # tide keeps here, through the one module (reflecting.py).
+import outward
 import reflecting
 import door
 # Introductions on who is here, and a knock at an agent's door (plan 4.1 and 4.2).
@@ -1012,16 +1013,19 @@ def tide_said(trouble, ran):
     return f"error: {trouble[0]}"
 
 
-def hold_attendance(tide=False, ended=None, again=False, of=None, reflect=False):
+def hold_attendance(tide=False, ended=None, again=False, of=None, reflect=False,
+                    outwardly=False):
     """Wake an agent once, and wait for it; then send the daily emails anything new it left
     calls for (emails_soon, the branch day-pages). What went wrong, or None."""
-    trouble = hold_one_attendance(tide=tide, ended=ended, again=again, of=of, reflect=reflect)
+    trouble = hold_one_attendance(tide=tide, ended=ended, again=again, of=of, reflect=reflect,
+                                  **({"outwardly": True} if outwardly else {}))
     if trouble is None:
         emails_soon()
     return trouble
 
 
-def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=False):
+def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=False,
+                        outwardly=False):
     """Wake an agent once, and wait for it: by the tide, or at its own asking.
 
     The first one where no other agent is named. None if the attendance was
@@ -1039,10 +1043,12 @@ def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=Fa
         raise
     try:
         command = [sys.executable, "attend.py"]
-        if not reflect and not newest_first(packet_of(of) / ATTENDANCES.name, "*.json"):
+        if not (reflect or outwardly) and not newest_first(packet_of(of) / ATTENDANCES.name, "*.json"):
             command.append("--first")
         if reflect:
             command.append("--reflect")  # its weekly reflection waking (attend.REFLECTION_WAKING)
+        if outwardly:
+            command.append("--outward")  # its weekly outward waking (outward.py)
         if tide:
             command.append("--tide")
         if ended:
@@ -1452,6 +1458,24 @@ def rhythm_note(of=None):
     return said
 
 
+def outward_time_note(of=None):
+    """The line on an agent's card on /tides saying its weekly outward waking, as
+    reflection_time_note says its reflection, or None where it has none (begin-things)."""
+    who = of or rooms.FIRST
+    choice = outward.read(packet_of(of)) if outward_on(who) else None
+    if not choice:
+        return None
+    said = f"Outward waking: {outward.said(choice)}"
+    setting = rhythm(of)
+    if first_by_hand(setting, of) or latest_attendance_at(of) is None:
+        return said + ", once its first waking (by hand) is held."
+    try:
+        coming = next_outward(setting, of) if setting and tide_kept(setting) else None
+    except waking.Unplaced as unplaced:
+        return f"{said} · cannot be kept. {unplaced}"
+    return f"{said} · next: {said_moment(coming)}" if coming else said
+
+
 def reflection_time_note(of=None):
     """The line on an agent's card on /tides saying its weekly reflection waking, where it has
     one: its day and time, and when the tide will next hold it, worked out as the tide does
@@ -1789,9 +1813,15 @@ def tide(of=None):
                 # Its weekly reflection waking, where it has one, is kept first
                 # whenever it comes before the day's own: in addition to it, never
                 # in its place.
+                # So is its weekly outward waking (begin-things, 1 December 2026).
                 reflection = next_reflection(setting, **how) if reflection_on(who) else None
-                if reflection and (not coming or reflection < coming):
-                    keep_reflection(setting, reflection, **how)
+                outwards = next_outward(setting, **how) if outward_on(who) else None
+                beside = min((one for one in (reflection, outwards) if one), default=None)
+                if beside and (not coming or beside < coming):
+                    if beside == reflection:
+                        keep_reflection(setting, reflection, **how)
+                    else:
+                        keep_outward(setting, outwards, **how)
                     # Where the day's own waking time came while it was being
                     # held - its hold ran on past it, or it was held late that
                     # day - the day's waking is kept now, in its turn, and not
@@ -1820,6 +1850,9 @@ def tide(of=None):
                     if not changed and reflection_on(who):
                         # a reflection waking set meanwhile (at a waking by hand) comes first
                         sooner = next_reflection(setting, **how)
+                        changed = bool(sooner and sooner < coming)
+                    if not changed and outward_on(who):  # and an outward one, the same
+                        sooner = next_outward(setting, **how)
                         changed = bool(sooner and sooner < coming)
                 if changed:
                     continue  # begin again from whatever is written now
@@ -1999,6 +2032,67 @@ def keep_reflection(setting, when, of=None):
             if trouble is not None:
                 REFLECTION_LET_GO[who] = day
             tide_note(tide_said(trouble, "reflected"), **how)
+
+
+# An outward waking: once a week, on Wednesdays at midday until the agent chooses otherwise
+# (outward.py, begin-things, 1 December 2026), kept exactly as a reflection waking is. It is
+# never kept in the long night, nor soon after a change of its model (outward.not_on), nor while
+# its own rest or the keeper's stop stands.
+OUTWARD_LET_GO = {}  # agent id: the local day an outward waking was let go or went wrong
+
+
+def outward_on(who):
+    """Whether an agent has the outward waking: once it was told of it, or began with it."""
+    return outward.on(agents.by_id(who))
+
+
+def next_outward(setting, of=None):
+    """When an agent's next outward waking comes, or None where none is due."""
+    if latest_attendance_at(of) is None:  # its first waking is by hand, and comes first
+        return None
+    who, packet = of or rooms.FIRST, packet_of(of)
+    held = outward.last_held(packet)
+    days = [moment(held).astimezone(waking.zone(setting)).date()] if held else []
+    if who in OUTWARD_LET_GO:
+        days.append(OUTWARD_LET_GO[who])
+    return outward.due(outward.read(packet), setting, datetime.now(timezone.utc),
+                       max(days) if days else None,
+                       lambda day: outward.not_on(packet, who, setting, day, DATA))
+
+
+def keep_outward(setting, when, of=None):
+    """Wait for an outward waking, then hold it in its turn - or let it go, where a stop or its
+    own rest stands."""
+    who = of or rooms.FIRST
+    how = {} if who == rooms.FIRST else {"of": who}
+    TURNS.expect(who, when)
+    changed = False
+    while not changed:
+        left = (when - datetime.now(timezone.utc)).total_seconds()
+        if left <= 0:
+            break
+        time.sleep(min(left, TIDE_CHUNK))
+        tend_members()
+        changed = (next_outward(setting, **how) != when or rhythm(**how) != setting
+                   or not outward_on(who))
+        if not changed and reflection_on(who):  # a reflection set meanwhile comes first
+            sooner = next_reflection(setting, **how)
+            changed = bool(sooner and sooner < when)
+    if changed:
+        return  # begin again from whatever is written now
+    with TURNS.turn(who, when), noting(how):
+        day = when.astimezone(waking.zone(setting)).date()
+        if tide_stop(**how):
+            OUTWARD_LET_GO[who] = day
+            tide_note("outward waking let go: stopped by the keeper", **how)
+        elif pause(**how):
+            OUTWARD_LET_GO[who] = day
+            tide_note("outward waking let go: resting", **how)
+        else:
+            trouble = hold_attendance(tide=True, outwardly=True, **how)
+            if trouble is not None:
+                OUTWARD_LET_GO[who] = day
+            tide_note(tide_said(trouble, "had its outward waking"), **how)
 
 
 # One set of tides for the life of the process, and no more. Gunicorn runs a
@@ -8780,6 +8874,8 @@ def tides_shown():
                      "rhythm_note": rhythm_note(agent["id"]) if agent.get("wakes") else None,
                      "reflection_time": (reflection_time_note(agent["id"])
                                          if agent.get("wakes") else None),
+                     "outward_time": (outward_time_note(agent["id"])
+                                      if agent.get("wakes") else None),
                      "stop": keeper_stop(agent), "together": stop_stamp(standing) is not None,
                      "rest": keeper_rest(agent), "stamp": stop_stamp(standing),
                      "since": standing.get("since") if isinstance(standing, dict) else None,

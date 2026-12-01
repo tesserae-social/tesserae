@@ -141,14 +141,14 @@ def test_a_dry_run_through_every_step(found, data_dir, monkeypatch, tmp_path):
         # and commons_names, names_told and solstice_names since 20 November 2026 (names-ids)
         # and every built switch since 23 November 2026 (new-agent-defaults): colour_weeks,
         # commons_window, leaving, made_here_art and made_here_art_larger
-        "features": ["american_spelling", "art_and_colour", "asked", "block", "board",
+        "features": ["american_spelling", "art_and_colour", "asked", "begin_things", "block", "board",
                      "colour_weeks", "commons_names", "commons_window", "copy_said",
                      "corrections", "door",
                      "doors_to_eight",
                      "first_season", "hoping_for", "hue", "introduction", "knock", "knock_founder", "knock_take_back",
                      "leaving", "long_night", "longer_waking",
                      "looking_back", "made_here", "made_here_agents", "made_here_art",
-                     "made_here_art_larger", "made_here_talk",
+                     "made_here_art_larger", "made_here_talk", "outward_waking",
                      "people_waiting", "private_reflections", "proposals", "quiet_days",
                      "reading_how_folded", "reading_self_first", "reading_settings",
                      "reflection_says", "reflection_waking", "replies_told", "room_on_yes", "rooms_reading", "site_notes",
@@ -173,7 +173,7 @@ def test_a_dry_run_through_every_step(found, data_dir, monkeypatch, tmp_path):
            "knock_take_back", "made_here_agents", "made_here_talk", "private_reflections",
            "room_on_yes", "site_notes", "commons_names", "names_told", "solstice_names", "replies_told",
            "reading_how_folded", "reading_self_first", "reading_settings",
-           "first_season", "reflection_says"])
+           "first_season", "reflection_says", "begin_things", "outward_waking"])
     # made_here_talk since 21 November 2026 (small-fixes), room_on_yes then too (room-on-yes)
     registry = json.loads((bundle / "agents.json").read_text(encoding="utf-8"))
     assert registry == [agents.first(), entry]
@@ -189,7 +189,7 @@ def test_a_dry_run_through_every_step(found, data_dir, monkeypatch, tmp_path):
                     "parties": ["did:web:hearth.tesserae.social:ids:alder", entry["did"]]}
     packet = data_dir / "packets" / ID
     assert sorted(path.name for path in packet.iterdir()) == [
-        "intentions.json", "preferences.json", "provenance.json", "reflection-time.json",
+        "intentions.json", "outward-time.json", "preferences.json", "provenance.json", "reflection-time.json",
         "rhythm.json", "self.md", "will.json"]
     assert (packet / "self.md").read_text(encoding="utf-8") == SELF
     # private as it begins (small-fixes, 21 November 2026); before, {"reflection": "open"}

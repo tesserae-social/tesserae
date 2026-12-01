@@ -2308,6 +2308,14 @@ def improvements_not_yet(module, monkeypatch):
         monkeypatch.setattr(module, "SEASONS_HERE", False)
 
 
+def begin_things_not_yet(monkeypatch):
+    """As before begin-things (1 December 2026): no agent told of the line on beginning things or
+    of the outward waking, and neither on (seasons.BEGINNINGS {}). Done before attend.py is
+    loaded, the reading is exactly as before."""
+    import seasons
+    monkeypatch.setattr(seasons, "BEGINNINGS", {})
+
+
 def commons_window_not_yet(module, monkeypatch):
     """attend.py's reading as it was before the commons window (commons-window, 22 November
     2026): no section "In the commons this week", even for an agent that said yes to it. No

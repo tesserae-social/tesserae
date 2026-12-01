@@ -120,6 +120,7 @@ import door
 import found_room
 import gemini
 import members
+import outward
 import reflecting
 import rooms
 import spending
@@ -201,11 +202,11 @@ DEFAULT_MAX_TOKENS = 8000
 # starts with on, and may set off at any waking with <<SETTINGS>>.
 # reflection_says and first_season since 1 December 2026 (ready-to-found): told as improvements to
 # every agent but the first one (seasons.NEW_DEFAULTS), and a new agent's from its first waking.
-FEATURES = ["american_spelling", "art_and_colour", "asked", "block", "board", "colour_weeks",
+FEATURES = ["american_spelling", "art_and_colour", "asked", "begin_things", "block", "board", "colour_weeks",
             "commons_names", "commons_window", "copy_said", "corrections", "door", "doors_to_eight", "first_season", "hoping_for",
             "hue", "introduction", "knock", "knock_founder", "knock_take_back", "leaving",
             "long_night", "longer_waking", "looking_back", "made_here", "made_here_agents",
-            "made_here_art", "made_here_art_larger", "made_here_talk", "people_waiting",
+            "made_here_art", "made_here_art_larger", "made_here_talk", "outward_waking", "people_waiting",
             "private_reflections", "proposals", "quiet_days",
             "reading_how_folded", "reading_self_first", "reading_settings",
             "reflection_says", "reflection_waking", "replies_told", "room_on_yes", "rooms_reading", "site_notes", "standing_welcome",
@@ -987,6 +988,8 @@ def step_packet(agent_id):
     # its weekly reflection waking (the founder's request of 29 November 2026): Sunday at sunset,
     # kept once its first waking is held, until its own <<REFLECTION_TIME>> replaces it
     write_json(packet / reflecting.RECORD, reflecting.begun(reflecting.FOUNDING))
+    # and its weekly outward waking (begin-things, 1 December 2026), the same way
+    write_json(packet / outward.RECORD, outward.begun(outward.FOUNDING))
     return {"wrote": wrote(*files_under(packet))}
 
 
@@ -1013,6 +1016,7 @@ def coming_packet(agent_id):
     write_json(packet / "preferences.json", {"reflection": "private"})  # small-fixes
     write_json(packet / "rhythm.json", STARTING_RHYTHM)
     write_json(packet / reflecting.RECORD, reflecting.begun(reflecting.FOUNDING))
+    write_json(packet / outward.RECORD, outward.begun(outward.FOUNDING))
     write_json(packet / rooms.HELD, {"held": [], "since": founded_on})
     outside = []
     letters_record = next(one for one in steps_done(agent_id) if one["step"] == "letters")

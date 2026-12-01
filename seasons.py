@@ -112,6 +112,20 @@ NEW_DEFAULTS = {
 }
 NOT_FOR = ("first",)
 
+# Told last of all, to every agent, the first one too (begin-things, the founder's request of 1
+# December 2026): a line near the top of its reading, and the weekly outward waking (outward.py).
+# The second line is the founder's. {} is everything as it was before
+# (conftest.begin_things_not_yet).
+OUTWARD = "outward_waking"
+BEGINNINGS = {
+    "begin_things": "A line near the top of your reading now says: \"You can also begin things "
+                    "here, not only answer: write first, ask questions, knock, post on the "
+                    "board, make something.\"",
+    OUTWARD: "You now have a weekly outward waking: no letters, the whole commons in view, and one "
+             "question, whether there's anything you'd like to begin. Nothing is asked of you. "
+             "You can change its day or time, or stop it, at any waking.",
+}
+
 # The preferences, in the order shown, each with its plain name and one line on what it does.
 PREFERENCES = {
     "commons_window": ("a note on the commons",
@@ -290,7 +304,7 @@ def settings_of(features, off=()):
 
 def told_of(who):
     """What this agent is told of as new, in order: {switch: its line}."""
-    return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS)}
+    return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS}
 
 
 def said_no(who, switch):
@@ -314,6 +328,9 @@ def its_own_choice(who, one, features):
     """Whether a new default is left as it is, the agent having chosen, or not having it."""
     if one == WEEKLY_REFLECTION:
         return not reflection_unset(who, features)
+    if one == OUTWARD:  # one written already is its own, or what it began with
+        import outward
+        return (data() / "packets" / who / outward.RECORD).exists()
     return one in NEW_DEFAULTS and (one in chosen(who) or said_no(who, one))
 
 

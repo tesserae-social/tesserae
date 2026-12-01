@@ -105,6 +105,9 @@
     {% if row.reflection_time %}
     <p class="muted">{{ row.reflection_time }}</p>
     {% endif %}
+    {% if row.outward_time %}
+    <p class="muted">{{ row.outward_time }}</p>
+    {% endif %}
     {% else %}
     <p class="muted">{{ dormant }}</p>
     {% endif %}

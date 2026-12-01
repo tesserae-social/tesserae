@@ -43,12 +43,12 @@ import re
 import sys
 import tarfile
 import zipfile
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 from nacl.signing import SigningKey
 
-from conftest import (backup_wakings_not_yet, pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
+from conftest import (Clock, backup_wakings_not_yet, pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
                       pages_before_doors, pages_before_fewer, pages_before_settings,
                       pages_before_pages, pages_before_small,
                       pages_before_saturday, pages_before_week, here_not_yet, post, registry_six_not_yet, registry_switches_not_yet,
@@ -719,6 +719,16 @@ def letter_events_as_before(request, monkeypatch):
     if "hearth" in request.fixturenames or "founder" in request.fixturenames:
         from conftest import letter_events_not_yet
         letter_events_not_yet(request.getfixturevalue("hearth"), monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def spent_on_30_november(monkeypatch):
+    """What a waking spends is kept in a file named for its day (spending.py), and the backup
+    holds that name. spending.py is not pinned to the tests' clock, so the name was the real
+    day's, and BACKUP, cut on 30 November 2026, was itself only on that day. It is held here
+    to the day BACKUP was cut on, so that no value moves."""
+    import spending
+    Clock(datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)).pin(spending, monkeypatch)
 
 
 @pytest.fixture

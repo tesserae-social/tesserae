@@ -33,6 +33,7 @@ Three rules hold across the whole suite, and this file is where they are kept:
 """
 
 import base64
+import gc
 import importlib
 import json
 import os
@@ -89,6 +90,108 @@ STAMP_FORMAT = "%Y-%m-%dT%H-%M-%SZ"
 def moment(stamp):
     """One of this project's timestamps, as a moment in UTC."""
     return datetime.strptime(stamp, STAMP_FORMAT).replace(tzinfo=timezone.utc)
+
+
+# ---- a lighter suite (suite-light, the founder's request of 1 December 2026) ---------------
+
+# Every test loads the site's modules afresh (load, below), and a fresh hearth compiles its
+# templates and its routes again. What is shared here is only what comes out the same every
+# time: compiled code, which nothing can change. Every module, app, template environment and
+# route map is still made new for each test. And what a test leaves behind is collected when
+# it ends, so one chunk of the suite fits a 4 GB machine. SUITE_LIGHT=0 in the environment
+# runs the suite as it was before.
+SUITE_LIGHT = os.environ.get("SUITE_LIGHT", "1") != "0"
+
+
+def share_module_code():
+    """The compiled code of the site's own modules, read from disk once for each version of a
+    file (its size and its moment of change, which are what a .pyc goes by too)."""
+    from importlib.machinery import SourceFileLoader
+    real, kept = SourceFileLoader.get_code, {}
+    folder = os.path.normcase(str(REPO))
+
+    def get_code(self, fullname):
+        path = self.path
+        if os.path.normcase(os.path.dirname(os.path.abspath(path))) != folder:
+            return real(self, fullname)
+        held = os.stat(path)
+        version = (path, fullname, held.st_mtime_ns, held.st_size)
+        if version not in kept:
+            kept[version] = real(self, fullname)
+        return kept[version]
+
+    SourceFileLoader.get_code = get_code
+
+
+def share_template_code():
+    """Each template's compiled code, by its name, its place and the checksum of its source: a
+    template a test changes is another one. Jinja's own way to share it (a bytecode cache)."""
+    from flask import Flask
+    from jinja2 import BytecodeCache
+
+    class Kept(BytecodeCache):
+        def __init__(self):
+            self.code = {}
+
+        def load_bytecode(self, bucket):
+            bucket.code = self.code.get((bucket.key, bucket.checksum))
+
+        def dump_bytecode(self, bucket):
+            self.code[(bucket.key, bucket.checksum)] = bucket.code
+
+    Flask.jinja_options = {**Flask.jinja_options, "bytecode_cache": Kept()}
+
+
+def share_route_code():
+    """The function werkzeug compiles to build each route's address. It is made from the rule
+    alone, and reads everything else off the rule it is called with. A rule with defaults is
+    compiled as ever. Where werkzeug is made otherwise, nothing is shared."""
+    from werkzeug.routing.rules import Rule
+    real, kept = getattr(Rule, "_compile_builder", None), {}
+    if real is None:
+        return
+
+    def compile_builder(self, append_unknown=True):
+        if self.defaults or type(self) is not Rule:
+            return real(self, append_unknown)
+        made_from = (self.rule, tuple(self._trace), append_unknown)
+        if made_from not in kept:
+            kept[made_from] = real(self, append_unknown)
+        return kept[made_from]
+
+    Rule._compile_builder = compile_builder
+
+
+if SUITE_LIGHT:
+    share_module_code()
+    share_template_code()
+    share_route_code()
+
+
+def pytest_collection_finish(session):
+    """The two makers' libraries, which every test's guards import, are imported before the
+    first test and set aside from the collecting (gc.freeze): they are large, and stand for
+    the whole run, so looking through them after each test would take the time it saves."""
+    if not SUITE_LIGHT or session.config.option.collectonly or not session.items:
+        return
+    import anthropic  # noqa: F401 - public_screen's, imported by the screen fixture
+    try:
+        from google import genai  # noqa: F401 - as no_google imports it
+    except ImportError:
+        pass
+    gc.collect()
+    gc.freeze()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """What a test left behind - a whole hearth, where it loaded one - is collected once its
+    fixtures are over."""
+    try:
+        return (yield)
+    finally:
+        if SUITE_LIGHT:
+            gc.collect()
 
 
 # ---- no network, ever ----------------------------------------------------

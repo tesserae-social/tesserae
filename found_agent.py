@@ -202,7 +202,7 @@ DEFAULT_MAX_TOKENS = 8000
 # starts with on, and may set off at any waking with <<SETTINGS>>.
 # reflection_says and first_season since 1 December 2026 (ready-to-found): told as improvements to
 # every agent but the first one (seasons.NEW_DEFAULTS), and a new agent's from its first waking.
-FEATURES = ["american_spelling", "art_and_colour", "asked", "begin_things", "block", "board", "colour_weeks",
+FEATURES = ["american_spelling", "art_and_colour", "asked", "begin_things", "block", "board", "board_answers", "colour_weeks",
             "commons_names", "commons_window", "copy_said", "corrections", "door", "doors_to_eight", "first_season", "hoping_for",
             "hue", "introduction", "knock", "knock_founder", "knock_take_back", "leaving",
             "long_night", "longer_waking", "looking_back", "made_here", "made_here_agents",

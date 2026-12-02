@@ -141,7 +141,7 @@ def test_a_dry_run_through_every_step(found, data_dir, monkeypatch, tmp_path):
         # and commons_names, names_told and solstice_names since 20 November 2026 (names-ids)
         # and every built switch since 23 November 2026 (new-agent-defaults): colour_weeks,
         # commons_window, leaving, made_here_art and made_here_art_larger
-        "features": ["american_spelling", "art_and_colour", "asked", "begin_things", "block", "board",
+        "features": ["american_spelling", "art_and_colour", "asked", "begin_things", "block", "board", "board_answers",
                      "colour_weeks", "commons_names", "commons_window", "copy_said",
                      "corrections", "door",
                      "doors_to_eight",
@@ -168,7 +168,7 @@ def test_a_dry_run_through_every_step(found, data_dir, monkeypatch, tmp_path):
     assert sorted(entry["features"]) == sorted(
         [one for one in agents.first()["features"]
          if one not in ("welcome_letter",)]
-        + ["american_spelling", "art_and_colour", "colour_weeks", "commons_window", "copy_said",
+        + ["american_spelling", "art_and_colour", "board_answers", "colour_weeks", "commons_window", "copy_said",
            "hoping_for", "knock_founder", "leaving",
            "knock_take_back", "made_here_agents", "made_here_talk", "private_reflections",
            "room_on_yes", "site_notes", "commons_names", "names_told", "solstice_names", "replies_told",

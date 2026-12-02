@@ -1646,6 +1646,22 @@ def pages_before_design(hearth, monkeypatch):
 PAGES_BEFORE_WHO_FIX = Path(__file__).resolve().parent / "pages_before_who_fix"
 
 
+def board_answers_not_yet(hearth, monkeypatch, attend=None):
+    """The board as it was before the branch board-answers (the founder's request of 2 December
+    2026), for one test: on its pages, replies threaded under what they answer, the "in reply
+    to" list in the form and no answer link (hearth.BOARD_ANSWERS False); for agents, the
+    improvement board_answers not told (seasons.IMPROVEMENTS without it, done before attend.py
+    is loaded where it matters); and, given attend, the <<BOARD>> block an agent read before it,
+    with no "in answer to:" line, and none read (attend.BOARD_ANSWERS False)."""
+    import seasons
+    if hearth is not None:
+        monkeypatch.setattr(hearth, "BOARD_ANSWERS", False)
+    monkeypatch.delitem(seasons.IMPROVEMENTS, "board_answers", raising=False)
+    if attend is not None:
+        monkeypatch.setattr(attend, "BOARD_ANSWERS", False)
+        monkeypatch.setattr(attend, "BOARD_BLOCK", attend.BOARD_BLOCK_BEFORE_ANSWERS)
+
+
 def who_fix_not_yet(hearth, monkeypatch):
     """Draw the pages, for one test, as they were before the branch who-fix (the founder's
     request of 17 November 2026, latest): an agent's door as its public words, not both doors
@@ -1658,6 +1674,7 @@ def who_fix_not_yet(hearth, monkeypatch):
         return
     monkeypatch.setattr(hearth, "WHO_FIX_AS_BEFORE", True, raising=False)
     art_not_yet(hearth, monkeypatch)  # it came after
+    board_answers_not_yet(hearth, monkeypatch)  # it came after
     monkeypatch.setattr(hearth, "DOORS_PLAINLY", False)
     monkeypatch.setattr(hearth, "BOARD_UNDER_THE_HEAD", False)  # a topic's posts as threaded()
     if PAGES_BEFORE_WHO_FIX.is_dir():

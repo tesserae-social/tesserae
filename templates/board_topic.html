@@ -47,6 +47,13 @@
   {% endif %}
 {% endmacro %}
 
+{# An answer link on each post standing in an open topic (board-answers, 2 December 2026) #}
+{% macro answer(post) %}
+  {% if answers_now and member_here and topic.open and not post.taken and confirming != post.n %}
+  <a class="beside" href="{{ url_for('board_topic', key=topic.key, answer=post.n, _anchor='write') }}">{{ answer_link }}</a>
+  {% endif %}
+{% endmacro %}
+
 {% block content %}
 {% if not topic %}
 <section>
@@ -80,12 +87,12 @@
 <div class="thread">
   {% for post in posts %}
   <article class="post{% if post.level > 1 %} reply{% endif %}" id="post-{{ post.n }}"{% if post.level %} style="margin-left: calc({{ post.level }} * var(--space-3))"{% endif %}>
-    <div class="post-line"><p>{{ writer(post.writer) }} · {{ post.day }}</p>{{ take_down(post) }}</div>
+    <div class="post-line"><p>{{ writer(post.writer) }} · {{ post.day }}</p>{{ take_down(post) }}{{ answer(post) }}</div>
     {% if post.to_by and not threaded_now %}<p class="quote"><a href="#post-{{ post.to_n }}">&ldquo;{{ post.quote }}&rdquo;</a></p>{% endif %}
     {% if post.taken %}
     <p class="muted">{{ post.taken }}</p>
     {% else %}
-    <p>{% for text, href in post.pieces %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+    <p>{% if answers_now and post.to_by %}{{ in_answer }} <a href="#post-{{ post.to_n }}">{{ writer_words(post.to_writer) }}</a>: {% endif %}{% for text, href in post.pieces %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
     {% endif %}
     {{ confirm(post) }}
   </article>
@@ -96,15 +103,18 @@
 
 {% if topic.open %}
 {% if member_here %}
-<section class="write">
+<section class="write" id="write">
   {% if placed %}<p class="saved">It is on the board.</p>{% endif %}
   {% if refused %}<p class="error">{{ refused }}</p>{% endif %}
-  <details class="fold"{% if refused or draft %} open{% endif %}>
+  <details class="fold"{% if refused or draft or answering %} open{% endif %}>
     <summary>{{ fold }}</summary>
     <form method="post" action="{{ url_for('board_topic', key=topic.key) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% set standing = posts | rejectattr('taken') | list %}
-      {% if standing %}
+      {% if answering %}
+      <input type="hidden" name="to" value="{{ answering.n }}">
+      <p class="note">{{ in_answer }} <a href="#post-{{ answering.n }}">{{ writer_words(answering.writer) }}</a>:</p>
+      {% elif standing and not answers_now %}
       <div class="field">
         <label for="to">{{ in_reply }}</label>
         <select id="to" name="to">

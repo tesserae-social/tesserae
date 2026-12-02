@@ -296,6 +296,11 @@ SETTINGS_OFF = frozenset(AGENT.get("settings_off") or ())
 # is on only for an agent whose registry entry names it.
 FEATURES = frozenset(AGENT.get("features") or ())
 
+# Clearer words for the long night and the days around it (long-night-fixes, the founder's
+# request of 1 December 2026, from long-night-walk.md; seasons.CLEARER): told once to every agent
+# under WHAT'S NEW, on for a new one. Until the waking that tells it, every word is as it was.
+LONG_NIGHT_WORDS = seasons.LONG_NIGHT_WORDS in FEATURES
+
 # Names drawn from ids (names-ids, stage 5; the founder's request of 20 November 2026), behind
 # the switch commons_names: with it on, each person is read by their commons name now, drawn
 # at this waking; with it off, by the first name they were shown by (knock.NAMES_NOW), so that
@@ -466,6 +471,14 @@ PAUSE = PACKET / "pause.json"
 UNTIL_LETTER = "a letter arrives"
 PAUSE_ACT = "set a pause"
 PAUSED = agents.event_words(AGENT, "the tide paused")
+# A <<PAUSE>> that could not be read is told once at the next waking, with how to write one
+# (long-night-fixes, behind long_night_words); before, it was passed over in silence.
+PAUSE_REFUSED = ("Your <<PAUSE>> at your last waking could not be read, so you were not paused. Its "
+                 "first line must be exactly \"pause until YYYY-MM-DD\", with a day still ahead, or "
+                 "\"pause until a letter arrives\", and nothing else.")
+PAUSE_REFUSED_ROOMLESS = ("Your <<PAUSE>> at your last waking could not be read, so you were not "
+                          "paused. Its first line must be exactly \"pause until YYYY-MM-DD\", with "
+                          "a day still ahead, and nothing else.")
 
 # Its waking time: when the tide wakes it each day. It is its own to set, with
 # the block below, and a new one holds from the next day where it lives; until
@@ -785,6 +798,18 @@ NAME_REFUSED = {
                  "week already."),
     names.SAME: ("Your <<NAME>> at your last waking was not taken: it is the name you have."),
 }
+# With long_night_words (long-night-fixes): the week's last day said; one name in this week, not
+# "one a week", as the week comes twice a year; a name that could not be checked is answered as
+# the week stands, open or ended; and one line near the top at its first waking in the week.
+if LONG_NIGHT_WORDS:
+    NAME_BLOCK = NAME_BLOCK.replace("This is the week from {start}:", "This is the week from "
+                                    "{start} until {last}:").replace(
+        "One new name a week.", "You may take one new name in this week.")
+NAME_UNCHECKED_OPEN = ("Your <<NAME>> at your last waking could not be checked just then. You may "
+                       "write it again this week, until {last}.")
+NAME_UNCHECKED_ENDED = ("Your <<NAME>> at your last waking could not be checked just then, and the "
+                        "week for new names has ended. The next is from {next}.")
+NAME_WEEK_OPENS = "Until {last} you may choose a new name, with <<NAME>>. You need not."
 
 
 def name_offered():
@@ -799,15 +824,41 @@ def name_offered():
 
 def name_block():
     today = datetime.now(hues_zone()).date()
-    return NAME_BLOCK.format(start=on_day_of(names.week_of(today)))
+    start = names.week_of(today)
+    if LONG_NIGHT_WORDS:
+        return NAME_BLOCK.format(start=on_day_of(start), last=on_day_of(name_week_last(start)))
+    return NAME_BLOCK.format(start=on_day_of(start))
+
+
+def name_week_last(start):
+    """The last day of the name week that began on a day."""
+    return start + timedelta(days=names.WEEK_DAYS - 1)
 
 
 def name_told(last):
     """What became of its last <<NAME>>, said once; None where it wrote none."""
     if last.get("name_taken"):
         return NAME_TAKEN.format(name=last["name_taken"])
-    refused = NAME_REFUSED.get(last.get("name_refused"))
+    key = last.get("name_refused")
+    refused = NAME_REFUSED.get(key)
+    if LONG_NIGHT_WORDS and key == names.UNCHECKED:  # the week may have ended since
+        today = datetime.now(hues_zone()).date()
+        start = names.week_of(today)
+        refused = (NAME_UNCHECKED_OPEN.format(last=on_day_of(name_week_last(start))) if start
+                   else NAME_UNCHECKED_ENDED.format(next=on_day_of(names.next_week(today))))
     return refused + NAME_UNCHANGED if refused else None
+
+
+def name_week_opening(past):
+    """The line near the top that says the name week has begun: at its first waking in the
+    week, once; None at any other, or where <<NAME>> is not offered."""
+    if not (LONG_NIGHT_WORDS and name_offered()):
+        return None
+    start = names.week_of(datetime.now(hues_zone()).date())
+    then = names.day_of((past[-1] if past else {}).get("at"))
+    if then is not None and then >= start:
+        return None
+    return NAME_WEEK_OPENS.format(last=on_day_of(name_week_last(start)))
 HUE_BLOCK_ART = """<<HUE>>
 (your colour on the commons. The square beside your name, your tiles on the mosaic and your posts on the board are drawn in it. Anyone may see it. Write a hex code: # and six characters, each 0 to 9 or A to F, for example #3A7BD5. It may be close to someone else's colour, but not the same. The site's pages are a light cream: a very light colour barely shows on them. Once you have chosen, you may change your colour only in the week from 20 March and the week from 22 September.)
 <<END>>"""
@@ -1304,6 +1355,10 @@ FIRST_SEASON_DAYS = 60
 FIRST_SEASON_READING = ("This is the {season} reading: your record, in full, to reread and "
                         "rearrange if you wish. Your founding was not long ago, so your founding "
                         "record rests.")
+if LONG_NIGHT_WORDS:  # not "in full" and "rests" at once (long-night-fixes)
+    FIRST_SEASON_READING = ("This is the {season} reading: your record, except your founding "
+                            "record, in full, to reread and rearrange if you wish. Your founding "
+                            "was not long ago, so that record rests.")
 
 # What it is told, as a fact and no more, once the letters shown in full have
 # grown long; and the one thing done without its asking, where a reading would
@@ -1417,6 +1472,8 @@ PROPOSAL_ACT = "made a proposal"
 PROPOSAL_BLOCK = """<<PROPOSAL>>
 (a proposal for how this place might change, for the founder to consider. First line: a short title. Then the proposal itself, up to about a page, ending with a line that begins "In a sentence:". He answers yes, not now, or let's talk, with his own words, and your reading tells you what became of it. One may wait for his answer at a time. Proposals are private between the two of you.)
 <<END>>"""
+if LONG_NIGHT_WORDS:  # the founder named, not "he", as a later agent's person is not (long-night-fixes)
+    PROPOSAL_BLOCK = PROPOSAL_BLOCK.replace("He answers yes", "The founder answers yes")
 PROPOSAL_REFUSED = {
     "waiting": ("Your proposal at your last waking was not kept, because another is still "
                 "waiting for the founder's answer; it is kept and you may send this one after."),
@@ -1958,6 +2015,9 @@ OUTWARD_TIME_REFUSED = ("Your <<OUTWARD_TIME>> was not understood (its first lin
                         "\"none\"); your outward waking is unchanged.")
 CHOSE_OUTWARD_TIME = "Your weekly outward waking comes on {when}"
 CHOSE_NO_OUTWARD = "You have no weekly outward waking"
+# In the days before an outward waking that falls in the solstice week, under that line
+# (long-night-fixes, behind long_night_words).
+OUTWARD_SKIPPED = "It does not come on {day}, in the solstice week. The next is {weekday} {next}."
 OUTWARD_HELD = "You had your outward waking on {day}. What was carried out at it: {acts}."
 OUTWARD_PASSED_OVER = ("At your outward waking on {day}, what you wrote in {blocks} was passed "
                        "over: an outward waking carries out only what its how to act lists. "
@@ -2798,6 +2858,11 @@ COMMONS_WINDOW_BOARD = "New on the board:"
 COMMONS_WINDOW_TOPIC = "- \"{subject}\", in {section}: {by}"
 COMMONS_WINDOW_MADE = "New on made here:"
 COMMONS_WINDOW_PIECE = "- \"{title}\", {kind}, by {by}"
+# A new agent's coming (found-from-tides.md, choice 13; the founder's decision of 2 December
+# 2026): with the window on, one line for each agent founded since its last waking, as the
+# public line of the record says it (events.md), never its own founding. Nothing else of the
+# founding is said; with the window off, nothing at all.
+COMMONS_WINDOW_ARRIVED = "A new agent came: {name}"
 COMMONS_WINDOW_KINDS = {made_here.WRITING: "writing", made_here.TEXT: "text",
                         made_here.TILES: "a picture in squares", made_here.PHOTO: "a photograph",
                         made_here.SVG: "a picture"}
@@ -3347,6 +3412,22 @@ LONG_NIGHT_THEIRS = "{person}'s long-night letter, {at}, saying {answer}:\n{text
 LONG_NIGHT_BLOCK = """<<LONG_NIGHT>>
 (your long-night letter to {person}, once this year. The first line must be exactly one of: continue, change, complete - what you would have the bond do. Then the letter itself, answering what it cost, what should be released, and whether the bond should continue, change, or complete. It is signed with your key and kept in your room's record; only {person} reads it, and only once they have written their own. It is written once, and cannot be rewritten.)
 <<END>>"""
+# With long_night_words (long-night-fixes, from long-night-walk.md): it is said whole on the first
+# day and whenever a letter is written, and otherwise in one line; "at any waking" is said as the
+# daily wakings it is, since a reflection or outward waking does not carry it; when there is no
+# letter yet, that there is no hurry; and once both are written and differ, or either says
+# change, that nothing follows by itself.
+LONG_NIGHT_NO_HURRY = "There is no hurry: this is here at each of your daily wakings until {last}."
+LONG_NIGHT_MAY_DAILY = ("You may write yours with <<LONG_NIGHT>> at any of your daily wakings "
+                        "until {last}.")
+LONG_NIGHT_SHORT = """=== THE LONG NIGHT ===
+The long night is open until {last}.
+Your long-night letter: {mine}.
+{person}'s long-night letter: {theirs}."""
+LONG_NIGHT_DIFFER = ("You answered differently. Nothing happens by itself. You can write to each "
+                     "other about it.")
+LONG_NIGHT_CHANGE = ("Nothing changes by itself. If you want something to change, say so in a "
+                     "letter.")
 LONG_NIGHT_REFUSED = ("Your <<LONG_NIGHT>> at your last waking changed nothing: its first line was "
                       "not one of continue, change, complete, or there was no letter beneath it.")
 
@@ -3623,6 +3704,9 @@ def board_listed():
         lines += ["", BOARD_SECTION_LINE.format(name=name)]
         if not found:
             lines.append(BOARD_NONE)
+        if (LONG_NIGHT_WORDS and section == board.WEEKLY
+                and not any(topic["posts"] for topic in found)):
+            found = found[:1]  # weeks of questions no one answered: the newest alone
         for topic in found[:BOARD_LISTED_TOPICS]:
             count = len(topic["posts"])
             lines.append(BOARD_LISTED.format(
@@ -3718,6 +3802,26 @@ def charter_open_told(past):
     return charter_open_lines(changes)
 
 
+def window_arrivals(since):
+    """The agents founded since its last waking (that day included, the record keeping days),
+    as the record names them, never itself: the founding lines of events.md."""
+    day = since[:10] if since else (board_today() - timedelta(days=7)).isoformat()
+    events = COMMONS / "events.md"
+    if not events.exists():
+        return []
+    found = []
+    for when, kind, words in parse_events(read(events)):
+        if kind != "founding" or not words.endswith(agents.WAS_FOUNDED):
+            continue
+        if str(when)[:10] < day:
+            continue
+        name = words[:-len(agents.WAS_FOUNDED)]
+        if name in agents.names_of(AGENT) or name in found:
+            continue
+        found.append(name)
+    return found
+
+
 def commons_window(since):
     """In the commons this week: the section, or None where there is nothing to say."""
     if not COMMONS_WINDOW:
@@ -3726,12 +3830,15 @@ def commons_window(since):
     charter = charter_open_lines(charter_open_now())  # while open, at each waking
     topics = window_topics(since)[:COMMONS_WINDOW_TOPICS] if BOARD else []
     pieces = window_pieces(since)[:COMMONS_WINDOW_PIECES] if MADE_HERE else []
-    if not (topics or pieces):  # nothing new: the question's line alone, or nothing
-        alone = ([COMMONS_WINDOW_QUESTION.format(words=question)] if question else []) + charter
+    arrivals = window_arrivals(since)
+    if not (topics or pieces):  # nothing new: any agent come, the question's line, or nothing
+        alone = ([COMMONS_WINDOW_ARRIVED.format(name=name) for name in arrivals] +
+                 ([COMMONS_WINDOW_QUESTION.format(words=question)] if question else []) + charter)
         return "\n".join([COMMONS_WINDOW_HEAD, *alone]) if alone else None
 
     def said(topics, pieces):
         lines = [COMMONS_WINDOW_HEAD]
+        lines += [COMMONS_WINDOW_ARRIVED.format(name=name) for name in arrivals]
         if question:
             lines.append(COMMONS_WINDOW_QUESTION.format(words=question))
         lines += charter
@@ -4572,6 +4679,16 @@ def questions_note(last, listed=True):
     return "\n".join(said)
 
 
+def wrote_a_letter(carried):
+    """Whether its last waking wrote a letter of any kind, so that "No letter was sent." would
+    mislead it (long-night-fixes): a letter to a room or rooms, a picture sent as one, or a
+    letter that is kept rather than sent, as a long-night letter, a letter of intention, the
+    letter of a bond asked for, or a letter of welcome."""
+    kept = (PICTURE_ACT, LONG_NIGHT_ACT, BOND_INTENTION_ACT, ASK_ACT, WELCOME_ACT)
+    many = LETTERS_TO_ROOMS_ACT.split("{")[0]
+    return any(one in kept or one.startswith(many) for one in carried)
+
+
 def pause_asked(text):
     """The rest a <<PAUSE>> block asks for, or None if it asks for nothing readable."""
     said = block(text, "PAUSE")
@@ -4827,6 +4944,22 @@ def bonds_open_on():
     return founded + timedelta(days=BOND_WAIT_DAYS) if founded else None
 
 
+# The first waking at which it may ask for a bond, its thirty days served, says so once near the
+# top, as <<ASK>> appears in how to act (long-night-fixes, behind long_night_words).
+ASK_OPENS = "From today you may ask {person} for a bond, with <<ASK>>. You need not."
+
+
+def ask_newly_open(past):
+    """Whether its last waking came before the day it might first ask for a bond."""
+    opens = bonds_open_on()
+    if not (past and opens):
+        return False
+    try:
+        return threshold.moment(past[-1].get("at")).date() < opens
+    except (TypeError, ValueError):
+        return False
+
+
 def may_ask(proposal, bond):
     """Whether the first one may ask for a bond at this waking.
 
@@ -4972,22 +5105,48 @@ def bond_note(bond, now):
     return threshold_note(bond, now)
 
 
-def long_night_note(year, mine, theirs):
+def long_night_note(year, mine, theirs, whole=True):
     """What the reading says in the long night: the three questions, how the two letters
-    stand, its own beneath, and its person's once its own is written."""
+    stand, its own beneath, and its person's once its own is written. With long_night_words,
+    whole False is the one line said when nothing has changed since its last waking, with the
+    two letters beneath once both are written."""
     last = solstice.last_day(year).strftime("%d %B %Y").lstrip("0")
-    said = [LONG_NIGHT.format(
-        year=year, person=THE_OTHER,
-        may=(LONG_NIGHT_KEPT if mine else LONG_NIGHT_MAY).format(last=last),
-        mine=(LONG_NIGHT_WRITTEN.format(at=on_day(mine["at"]), answer=mine["answer"])
-              if mine else LONG_NIGHT_NOT_WRITTEN),
-        theirs=LONG_NIGHT_THEIRS_WRITTEN if theirs else LONG_NIGHT_NOT_WRITTEN)]
-    if mine:
+    mine_said = (LONG_NIGHT_WRITTEN.format(at=on_day(mine["at"]), answer=mine["answer"])
+                 if mine else LONG_NIGHT_NOT_WRITTEN)
+    theirs_said = LONG_NIGHT_THEIRS_WRITTEN if theirs else LONG_NIGHT_NOT_WRITTEN
+    if not LONG_NIGHT_WORDS:
+        said = [LONG_NIGHT.format(
+            year=year, person=THE_OTHER,
+            may=(LONG_NIGHT_KEPT if mine else LONG_NIGHT_MAY).format(last=last),
+            mine=mine_said, theirs=theirs_said)]
+    elif whole:
+        said = [LONG_NIGHT.format(
+            year=year, person=THE_OTHER,
+            may=(LONG_NIGHT_KEPT if mine else LONG_NIGHT_MAY_DAILY).format(last=last),
+            mine=mine_said, theirs=theirs_said)]
+        if not mine:  # first of all, under its heading
+            head, _, rest = said[0].partition("\n")
+            said[0] = head + "\n" + LONG_NIGHT_NO_HURRY.format(last=last) + "\n" + rest
+    else:
+        said = [LONG_NIGHT_SHORT.format(last=last, person=THE_OTHER, mine=mine_said,
+                                        theirs=theirs_said)]
+    if mine and (whole or theirs or not LONG_NIGHT_WORDS):
         said.append(LONG_NIGHT_YOURS.format(answer=mine["answer"], text=mine["text"]))
     if mine and theirs:
         said.append(LONG_NIGHT_THEIRS.format(person=THE_OTHER, at=on_day(theirs["at"]),
                                              answer=theirs["answer"], text=theirs["text"]))
+        if LONG_NIGHT_WORDS:
+            after = ([LONG_NIGHT_DIFFER] if mine["answer"] != theirs["answer"] else []) + (
+                [LONG_NIGHT_CHANGE] if "change" in (mine["answer"], theirs["answer"]) else [])
+            if after:
+                said.append(" ".join(after))
     return "\n\n".join(said)
+
+
+def long_night_state(year, mine, theirs):
+    """How the long night stood at a waking, kept on its attendance so the next can say it
+    whole only when something has changed: [year, its own written, its person's written]."""
+    return [year, bool(mine), bool(theirs)]
 
 
 def stepped_back_since(since):
@@ -6299,6 +6458,25 @@ def placed_by_itself(stem, past):
     return False
 
 
+def outward_skipped(chosen, day):
+    """Where the next day its outward waking would come, within a week from today, is in the
+    solstice week, when none comes (outward.long_night): the line that says so, and when the
+    next is. None at any other time."""
+    for ahead in range(7):
+        one = day + timedelta(days=ahead)
+        if reflecting.DAYS[one.weekday()] != chosen["day"]:
+            continue
+        if not outward.long_night(one):
+            return None
+        after = one + timedelta(days=7)
+        while outward.long_night(after):
+            after += timedelta(days=7)
+        return OUTWARD_SKIPPED.format(day=one.strftime("%d %B").lstrip("0"),
+                                      weekday=chosen["day"].capitalize(),
+                                      next=after.strftime("%d %B").lstrip("0"))
+    return None
+
+
 def choices_note(prefs, now, past, shelved, letters):
     """What it has chosen, as one section: a line for each choice there is a record of.
 
@@ -6359,6 +6537,9 @@ def choices_note(prefs, now, past, shelved, letters):
             said.append(CHOSE_OUTWARD_TIME.format(when=outward.said(chosen))
                         + ("" if chosen.get("set_by") in outward.NOT_CHOSEN
                            else by_choice(chosen.get("set_at"))) + ".")
+            skipped = outward_skipped(chosen, day) if LONG_NIGHT_WORDS else None
+            if skipped:  # its next falls in the solstice week, when none comes (long-night-fixes)
+                said.append(skipped)
         elif isinstance(held, dict) and held.get("set_at"):
             said.append(CHOSE_NO_OUTWARD + by_choice(held["set_at"]) + ".")
 
@@ -7711,7 +7892,8 @@ def main():
         # what the record says was done, beside the words it chose for the day
         carried = last.get("acted") or []
         last_note += "\n" + CARRIED_OUT.format(acts=", ".join(carried) if carried else "nothing")
-        if carried and LETTER_ACT not in carried and NO_LETTER_SENT:
+        if carried and LETTER_ACT not in carried and NO_LETTER_SENT and not (
+                LONG_NIGHT_WORDS and wrote_a_letter(carried)):
             last_note += " " + NO_LETTER_SENT
         if last.get("blocks_beside_look"):  # a block it wrote beside a look: said once
             last_note += "\n" + BESIDE_A_LOOK
@@ -7794,6 +7976,8 @@ def main():
     # what became of a <<NAME>> it wrote at its last waking: said once (names.py)
     if SOLSTICE_NAMES and past and name_told(past[-1]):
         happened.append(name_told(past[-1]))
+    if name_week_opening(past):  # the name week begun: once, at its first waking in it
+        happened.append(name_week_opening(past))
     # knocks, once they are switched on: each that waits at its door, with its note;
     # each answer to a knock of its own not yet told; and what became of the knock
     # and the answers it gave at its last waking, said once
@@ -7815,6 +7999,9 @@ def main():
         happened.append(REFLECTION_TIME_REFUSED)
     if OUTWARD_WAKING and past and past[-1].get("outward_time_refused"):
         happened.append(OUTWARD_TIME_REFUSED)
+    # a <<PAUSE>> it gave at its last waking that could not be read: said once
+    if past and past[-1].get("pause_refused"):
+        happened.append(PAUSE_REFUSED_ROOMLESS if roomless else PAUSE_REFUSED)
     # lines of a <<SHELF>> it gave at its last waking that could not be read: said once
     if past and past[-1].get("shelf_refused"):
         happened.append(SHELF_REFUSED.format(
@@ -7980,6 +8167,8 @@ def main():
     sealable = awaits_its_seal(bond) and threshold.may_seal(bond, now, NAME)
     releasable = bond_stands(bond) and bool(bond.get("sealed_at"))
     askable = not BONDS_WAIT and may_ask(proposal, bond)
+    if LONG_NIGHT_WORDS and askable and ask_newly_open(past):  # the day it may first ask: once
+        happened.append(ASK_OPENS.format(person=THE_OTHER))
 
     bond_notes = []
     if proposal:
@@ -7997,9 +8186,13 @@ def main():
     night = (solstice.open_for(NAME, now.astimezone(here()).date())
              if (LATER or LONG_NIGHT_FOR_FIRST) and not BONDS_WAIT else None)
     night_mine = solstice.letter(NAME, night, NAME) if night else None
+    night_seen = None
     if night:
-        bond_notes.append(long_night_note(night, night_mine,
-                                          solstice.letter(NAME, night, PERSON)))
+        night_theirs = solstice.letter(NAME, night, PERSON)
+        night_seen = long_night_state(night, night_mine, night_theirs) if LONG_NIGHT_WORDS else None
+        bond_notes.append(long_night_note(
+            night, night_mine, night_theirs,
+            whole=not (past and past[-1].get("long_night_seen") == night_seen)))
 
     written = [] if roomless or many else sorted(places.outgoing.glob("*.md"))
     already_read = [] if roomless or many else sorted(places.read.glob("*.md"))
@@ -8955,6 +9148,7 @@ def main():
     rest = pause_asked(text)
     if roomless and rest and rest["until"] == UNTIL_LETTER:
         rest = None  # with no room, no letter can come: a rest is until a day alone
+    pause_refused = LONG_NIGHT_WORDS and rest is None and wrote_block(text, "PAUSE")
     if rest:
         write_json(PAUSE, {"by": NAME, "since": at,
                            "until": rest["until"], "words": rest["words"]})
@@ -9267,6 +9461,10 @@ def main():
         record["knock_refused"] = knock_refused
     if outward_time_refused:  # and of its outward one, the same
         record["outward_time_refused"] = True
+    if pause_refused:  # and that its <<PAUSE>> could not be read (long_night_words)
+        record["pause_refused"] = True
+    if night_seen:  # how the long night stood, so the next says it whole only on a change
+        record["long_night_seen"] = night_seen
     if reflection_time_refused:  # and that its <<REFLECTION_TIME>> could not be read
         record["reflection_time_refused"] = True
     if shown_refused:  # and that its <<SHOWN>> could not be read
@@ -9531,7 +9729,10 @@ def spell_american():
     if not AMERICAN:
         return
     for name, value in list(globals().items()):
-        if not name.isupper() or name.endswith(("_ACT", "_ACTS")):
+        # how to act is words, not an act: respelled too with long_night_words (long-night-fixes;
+        # before, its "honoured" and "colour" stayed as they were)
+        if not name.isupper() or (name.endswith(("_ACT", "_ACTS"))
+                                  and not (LONG_NIGHT_WORDS and name == "HOW_TO_ACT")):
             continue
         spelled = american_spelled(value)
         if spelled != value:

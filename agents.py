@@ -43,12 +43,50 @@ changed for it, the change being kept where agents.json is committed.
 """
 
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 
 FILE = REPO / "agents.json"
+
+# The registry's addition on the disk (found-from-tides.md, choice 5; the founder's decision
+# of 2 December 2026): an agent founded from /tides is published without a deploy. Its
+# publish step writes its entry here, under DATA_DIR, whole or not at all, beside the sha256
+# of the bundle it was published in:
+#
+#     [{"entry": {...the entry as published...}, "bundle": "<sha256 of publish/agents.json>"}]
+#
+# registry() reads agents.json and then this file. An entry is given from here only once its
+# finish has checked its identity (foundings/<id>/finishing.json, then founded.json), so it has
+# no page and no waking before
+# its identity can be checked by anyone. An entry in both files must be equal; any other
+# difference, or a file that will not do, is said loudly (on stderr, and on /tides through
+# published_trouble()) and the registry is agents.json's alone. At the next deploy agents.json
+# has the entry too, and the copy here is simply equal. With no file here nothing changes.
+PUBLISHED = "agents-published.json"
+
+
+def published_file():
+    """Where the addition is kept, read from DATA_DIR as it stands now."""
+    return Path(os.environ.get("DATA_DIR", REPO)) / PUBLISHED
+
+
+# The marks that a founding's finish has begun (written once its identity is checked, so that
+# its door and its lines may be made for an agent the registry knows) or is done.
+LIVE_MARKS = ("finishing.json", "founded.json")
+
+
+def founded_on_disk(agent_id):
+    """Whether a founding's finish has begun or is done: the mark that an addition is live."""
+    here = Path(os.environ.get("DATA_DIR", REPO)) / "foundings" / agent_id
+    return any((here / mark).is_file() for mark in LIVE_MARKS)
+
+
+# What was last said of the addition, so that it is said once and not at every reading.
+TROUBLE = {"said": None}
 
 # The first one, as the registry gives it when there is no file to read.
 FIRST = {
@@ -102,47 +140,134 @@ def registry(asked=True):
     and has not taken back. Those answers are private: asked=False gives the entries as
     committed, and anything written out from the registry is written from that.
     """
-    if not FILE.is_file():
+    if not FILE.is_file():  # the first one alone, as before there was a registry
         return with_asked([dict(FIRST)]) if asked else [dict(FIRST)]
     try:
         entries = json.loads(FILE.read_text(encoding="utf-8"))
     except ValueError as error:
         raise RegistryError(f"{FILE.name} is not JSON: {error}") from None
+    checked(entries, FILE.name)
+    entries = with_published(entries)
+    return with_chosen(with_asked(entries)) if asked else entries
+
+
+def checked(entries, called):
+    """Refuse a list of entries that will not do, naming the file it came from."""
     if not isinstance(entries, list) or not entries:
-        raise RegistryError(f"{FILE.name} holds no list of agents")
+        raise RegistryError(f"{called} holds no list of agents")
     seen = {}
     for entry in entries:
         if not isinstance(entry, dict):
-            raise RegistryError(f"{FILE.name}: an entry is not an object")
+            raise RegistryError(f"{called}: an entry is not an object")
         for key in NEEDS:
             if not isinstance(entry.get(key), str) or not entry[key]:
-                raise RegistryError(f"{FILE.name}: an entry has no {key}")
+                raise RegistryError(f"{called}: an entry has no {key}")
         if not ID.fullmatch(entry["id"]):
-            raise RegistryError(f"{FILE.name}: {entry['id']!r} is no id")
+            raise RegistryError(f"{called}: {entry['id']!r} is no id")
         for key in NEEDS:
             if (key, entry[key]) in seen:
-                raise RegistryError(f"{FILE.name}: two agents share the {key} {entry[key]!r}")
+                raise RegistryError(f"{called}: two agents share the {key} {entry[key]!r}")
             seen[(key, entry[key])] = True
         formerly = entry.get("formerly", [])
         if not isinstance(formerly, list) or not all(
                 isinstance(name, str) and name for name in formerly):
-            raise RegistryError(f"{FILE.name}: {entry['id']!r} has a formerly that is no list "
+            raise RegistryError(f"{called}: {entry['id']!r} has a formerly that is no list "
                                 "of names")
         if "provider" in entry and entry["provider"] not in PROVIDERS:
-            raise RegistryError(f"{FILE.name}: {entry['id']!r} names a provider not known here")
+            raise RegistryError(f"{called}: {entry['id']!r} names a provider not known here")
         if "hue" in entry:
             if not isinstance(entry["hue"], str) or not HUE.fullmatch(entry["hue"]):
-                raise RegistryError(f"{FILE.name}: {entry['id']!r} has a hue that is no colour")
+                raise RegistryError(f"{called}: {entry['id']!r} has a hue that is no colour")
             if ("hue", entry["hue"].lower()) in seen:
-                raise RegistryError(f"{FILE.name}: two agents share the hue {entry['hue']!r}")
+                raise RegistryError(f"{called}: two agents share the hue {entry['hue']!r}")
             seen[("hue", entry["hue"].lower())] = True
     names = [name for entry in entries for name in names_of(entry)]
     if len(names) != len(set(names)):
         said_twice = next(name for name in names if names.count(name) > 1)
-        raise RegistryError(f"{FILE.name}: the name {said_twice!r} is said twice")
+        raise RegistryError(f"{called}: the name {said_twice!r} is said twice")
     if entries[0]["id"] != FIRST["id"]:
-        raise RegistryError(f"{FILE.name}: the first entry is not the first one")
-    return with_chosen(with_asked(entries)) if asked else entries
+        raise RegistryError(f"{called}: the first entry is not the first one")
+    return entries
+
+
+def published_held():
+    """The addition on the disk as it is kept: a list of {"entry", "bundle"}, [] where there is
+    no file. Raises RegistryError for a file that will not do."""
+    path = published_file()
+    if not path.is_file():
+        return []
+    try:
+        held = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise RegistryError(f"{PUBLISHED} cannot be read: {error}") from None
+    if not isinstance(held, list) or not all(
+            isinstance(one, dict) and isinstance(one.get("entry"), dict)
+            and isinstance(one.get("bundle"), str) for one in held):
+        raise RegistryError(f"{PUBLISHED} is not a list of published entries")
+    return held
+
+
+def with_published(entries):
+    """The entries, with each finished founding's entry from the addition on the disk after
+    them; agents.json's alone, and the trouble said, where the addition will not do."""
+    try:
+        held = published_held()
+        if not held:
+            said(None)
+            return entries
+        image = {entry["id"]: entry for entry in entries}
+        added = []
+        for one in held:
+            entry = one["entry"]
+            if not isinstance(entry.get("id"), str):
+                raise RegistryError(f"{PUBLISHED}: an entry has no id")
+            if entry["id"] in image:
+                if image[entry["id"]] != entry:
+                    raise RegistryError(f"{PUBLISHED}: the entry for {entry['id']!r} is not the "
+                                        f"one {FILE.name} holds")
+                continue
+            if founded_on_disk(entry["id"]):
+                added.append(dict(entry))
+        together = checked([*entries, *added], f"{FILE.name} with {PUBLISHED}")
+    except RegistryError as error:
+        said(str(error))
+        return entries
+    said(None)
+    return together
+
+
+def said(trouble):
+    """Say a trouble with the addition once, loudly, on stderr; keep it for /tides."""
+    if trouble and trouble != TROUBLE["said"]:
+        print("agents: %s. The registry is %s alone." % (trouble, FILE.name), file=sys.stderr,
+              flush=True)
+    TROUBLE["said"] = trouble
+
+
+def published_trouble():
+    """What is wrong with the addition on the disk, as /tides says it, or None."""
+    registry(asked=False)
+    return TROUBLE["said"]
+
+
+def add_published(entry, bundle):
+    """Write one entry into the addition on the disk, whole or not at all (found_agent's
+    publish step). Refuses an id the addition holds already."""
+    held = published_held()
+    if any(one["entry"].get("id") == entry["id"] for one in held):
+        raise RegistryError(f"{PUBLISHED} holds {entry['id']!r} already")
+    path = published_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    beside = path.with_name(path.name + ".tmp")
+    beside.write_text(json.dumps([*held, {"entry": entry, "bundle": bundle}], indent=2,
+                                 ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(beside, path)
+
+
+def published_entry_of(agent_id):
+    """One entry as the addition on the disk holds it, or None."""
+    return next((dict(one["entry"]) for one in published_held()
+                 if one["entry"].get("id") == agent_id), None)
 
 
 def with_chosen(entries):

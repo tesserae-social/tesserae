@@ -805,9 +805,13 @@ def founder_vault():
     held = vault.OPSLIMIT, vault.MEMLIMIT
     vault.OPSLIMIT, vault.MEMLIMIT = argon2id.OPSLIMIT_MIN, argon2id.MEMLIMIT_MIN
     try:
-        sealed, _, _ = vault.make_vault(PASSWORD)
+        sealed, phrase, _ = vault.make_vault(PASSWORD)
     finally:
         vault.OPSLIMIT, vault.MEMLIMIT = held
+    # its twelve words, kept for the tests that change the keeper's address, which asks for
+    # them (found-from-tides, 2 December 2026)
+    global FOUNDER_PHRASE
+    FOUNDER_PHRASE = phrase
     return sealed
 
 
@@ -2434,6 +2438,17 @@ def begin_things_not_yet(monkeypatch):
     loaded, the reading is exactly as before."""
     import seasons
     monkeypatch.setattr(seasons, "BEGINNINGS", {})
+
+
+def long_night_words_not_yet(monkeypatch):
+    """As before long-night-fixes (1 December 2026): no agent told of the clearer words, and
+    none on (seasons.CLEARER {}), and a bond asked in the long night however newly sealed
+    (solstice.SEALED_BEFORE_DAYS 0). Done before attend.py is loaded, the reading is exactly as
+    before."""
+    import seasons
+    import solstice
+    monkeypatch.setattr(seasons, "CLEARER", {})
+    monkeypatch.setattr(solstice, "SEALED_BEFORE_DAYS", 0)
 
 
 def commons_window_not_yet(module, monkeypatch):

@@ -207,6 +207,9 @@ import welcome_delivery
 # A new agent's coming (coming.py): the founder's standing letter, written on /tides,
 # and when the second one is given the first one's letter of welcome.
 import coming as comings
+# Founding a new agent from /tides (found-from-tides.md; the founder's request of 2 December
+# 2026): the worker, which calls found_agent.py's own steps.
+import tides_founding
 # Blocks, and leaving a room a block stands between (design-rooms-and-doors, section 5).
 import blocks
 import leaving  # leaving a room, and the commons (leaving-build)
@@ -1434,7 +1437,10 @@ def tide_kept(setting):
 # November): "You'd wake at the same dawn as the agent founded before you, just
 # after it." Its first waking is still by hand, so the tide keeps that rhythm
 # only once an attendance of its has been held; and its own <<RHYTHM>> replaces
-# it whenever it chooses.
+# it whenever it chooses. An agent that came by its own coming is different (the
+# founder's request of 17 November 2026): finish writes its rhythm with set_by
+# "coming" (found_agent.COMING_RHYTHM), which the tide keeps at once, so its first
+# waking is the tide's, at the next dawn, with --first as for any agent with none.
 FOUNDING_RHYTHM = "founding"
 
 
@@ -2957,16 +2963,24 @@ FOUNDINGS = "foundings"
 STAGED_PLAN = "plan.json"
 
 
+# An agent founded from /tides is in the registry without a deploy (agents.PUBLISHED, the
+# founder's request of 2 December 2026), so the hearth may run with an agent that BACKUP_TREES,
+# made when it started, does not hold: its packet and key are taken here too, as a founding's
+# are, until a restart puts them above. The addition on the disk itself is taken beside
+# foundings/, since without it a restore would wake no agent founded so.
+
+
 def staged_trees(held=None):
     """The trees of every founding under way, in the order of their ids: foundings/ first."""
     held = BACKUP_TREES if held is None else held
     if not (DATA / FOUNDINGS).is_dir():
         return ()
     trees = [FOUNDINGS]
-    registered = {agent["id"] for agent in agents.registry()}
+    if (DATA / agents.PUBLISHED).is_file():
+        trees.append(agents.PUBLISHED)
     for plan in sorted((DATA / FOUNDINGS).glob("*/" + STAGED_PLAN)):
         staged = plan.parent.name
-        if staged in registered or not agents.ID.fullmatch(staged):
+        if not agents.ID.fullmatch(staged):
             continue
         for tree in ("packets/" + staged, "keys/" + staged):
             if ((DATA / tree).is_dir() and tree not in trees
@@ -4982,6 +4996,10 @@ def email_change_allowed(name, now):
         return True
 
 
+KEEPER_EMAIL_NEEDS_WORDS = ("Your twelve words did not open your key. The keeper's address is "
+                            "changed only with them, since a founding's link is sent to it.")
+
+
 @app.route("/account/email", methods=["POST"])
 @member_required
 def account_email():
@@ -4997,6 +5015,13 @@ def account_email():
     if member_opens(name, request.form.get("email_password", "")) is None:
         note_miss(counted, now)
         return account_page(email_error=NOT_THE_PASSWORD)
+    # The keeper's address is the second check before a founding (found-from-tides.md, choice
+    # 3), so it is changed only with the twelve words besides the password.
+    if session.get("role") == "keeper" and not vault.phrase_opens(
+            (member_record(name) or {}).get("vault") or vault.decoy_vault(),
+            request.form.get("phrase", "")):
+        note_miss(counted, now)
+        return account_page(email_error=KEEPER_EMAIL_NEEDS_WORDS)
     forget_misses(counted[0])
 
     if not email_change_allowed(name, now):
@@ -9374,7 +9399,9 @@ def comings_shown():
     return {"letter": standing[1] if standing else None,
             "since": moment_said(standing[0].removeprefix("letter-")) if standing else None,
             "earlier": [moment_said(stem.removeprefix("letter-")) for stem, _ in versions[:-1]],
-            "timing": timing, "timings": comings.TIMING_SAID}
+            "timing": timing, "timings": comings.TIMING_SAID,
+            "not_yet": [{**one, "when": moment_said(one["at"])}
+                        for one in comings.to_answer(DATA)]}
 
 
 @app.route("/tides/founders-letter", methods=["POST"])
@@ -9386,6 +9413,353 @@ def set_founders_letter():
         return tides_page(letter_refused=str(refused),
                           letter_asked=request.form.get("letter") or "")
     return redirect(url_for("tides", _anchor="comings"))
+
+
+@app.route("/tides/not-yet", methods=["POST"])
+@founder_required
+def answer_not_yet():
+    """The founder's answer to a newcomer's not yet, which its next coming reads."""
+    of, at = request.form.get("of") or "", request.form.get("at") or ""
+    try:
+        comings.write_answer(of, at, request.form.get("answer"), DATA)
+    except comings.Refused as refused:
+        return tides_page(not_yet_refused=str(refused), not_yet_of=(of, at),
+                          not_yet_asked=request.form.get("answer") or "")
+    return redirect(url_for("tides", _anchor="not-yet"))
+
+
+# What the mirror publishes (found-from-tides.md, "Publishing without the laptop"; the
+# founder's request of 2 December 2026): while publishing by the mirror is on and a founding
+# is published and not yet finished, its bundle's registry and identity, byte for byte; at
+# any other time, nothing at these addresses. publish_identity.py checks and commits them.
+def bundle_of_waiting():
+    import found_agent
+    agent_id = found_agent.waiting_to_be_published()
+    return (agent_id, found_agent.folder(agent_id) / found_agent.PUBLISH) if agent_id else (None, None)
+
+
+@app.route("/commons/published/agents.json")
+def published_registry():
+    agent_id, bundle = bundle_of_waiting()
+    if agent_id is None:
+        abort(404)
+    return Response((bundle / "agents.json").read_bytes(), mimetype="application/json")
+
+
+@app.route("/commons/published/<agent_id>/did.json")
+def published_identity(agent_id):
+    waiting, bundle = bundle_of_waiting()
+    if waiting is None or agent_id != waiting:
+        abort(404)
+    return Response((bundle / "ids" / agent_id / "did.json").read_bytes(),
+                    mimetype="application/json")
+
+
+# ---- founding a new agent from /tides --------------------------------------------------------
+#
+# found-from-tides.md (the founder's request of 2 December 2026): the keeper's alone (choice 14),
+# no-store. A short form, then one page that shows where the founding is. The worker is
+# tides_founding.py; every step is found_agent.py's own.
+
+MIRROR_HOURS = (9, 15)  # UTC, as .github/workflows/mirror.yml runs it
+
+PHASES_SAID = {
+    tides_founding.PREPARED: "prepared. Read what it will read, then type its id to confirm.",
+    tides_founding.CONFIRMED: "confirmed. A link was sent to your email address.",
+    tides_founding.WAKING: "its coming is about to begin.",
+    tides_founding.COMING: "its coming has begun. It has up to fifteen minutes to answer.",
+    tides_founding.NOT_YET: "It said not yet.",
+    tides_founding.UNREAD: "Its answer could not be read. Read it in the shell.",
+    tides_founding.ERROR: "Something went wrong, and nothing of the coming was kept.",
+    tides_founding.DECLINED: "It said no.",
+    "yes": "It said yes. Its packet is being made.",
+    tides_founding.PACKET_MADE: ("It came. Its packet is made. Publishing from here is off, so "
+                                 "it is published from the shell: publish, then finish."),
+    tides_founding.PUBLISHED: ("It came, and is published. It is finished once tesserae.social "
+                               "serves its identity, asked every ten minutes."),
+    tides_founding.FOUNDED: "It came. Its first waking is at the next dawn.",
+}
+
+
+def next_mirror(now):
+    """The mirror's next run, by its schedule (GitHub may run it a little late)."""
+    for day in (now.date(), now.date() + timedelta(days=1)):
+        for hour in MIRROR_HOURS:
+            at = datetime(day.year, day.month, day.day, hour, tzinfo=timezone.utc)
+            if at > now:
+                return at
+    return None
+
+
+def next_any_waking(now):
+    """The next waking of any agent whose tide is kept, or None where none can be said."""
+    found = []
+    for agent in agents.registry():
+        if not agent.get("wakes"):
+            continue
+        of = None if agent["id"] == rooms.FIRST else agent["id"]
+        try:
+            setting = rhythm(of)
+            if setting and tide_kept(setting):
+                found.append(next_waking(setting))
+        except Exception:  # a rhythm that cannot be placed says nothing here
+            continue
+    found = [one for one in found if one]
+    return min(found) if found else None
+
+
+def founding_times(now):
+    """What a founding keeps away from by 30 minutes: (what, when)."""
+    return [("The next waking", next_any_waking(now)), ("The next backup", next_backup(now)),
+            ("The mirror's next run", next_mirror(now))]
+
+
+def dawn_minutes(days=7):
+    """How long each waking agent's wakings took, on average, over the last days: from each
+    attendance's own moment to the line tide.log wrote when it ended. {id: minutes}."""
+    now = datetime.now(timezone.utc)
+    said = {}
+    for agent in agents.registry():
+        if not agent.get("wakes"):
+            continue
+        of = None if agent["id"] == rooms.FIRST else agent["id"]
+        packet = packet_of(of)
+        lasted = []
+        try:
+            ended = [parts_of(line) for line in read_text(packet / TIDE_LOG.name).splitlines()]
+            began = sorted(json.loads(read_text(path)).get("at", "")
+                           for path in (packet / ATTENDANCES.name).glob("*.json"))
+        except Exception:
+            continue
+        for parts in ended:
+            if len(parts) < 2 or parts[1] != "ran":
+                continue
+            try:
+                end = moment(parts[0])
+            except ValueError:
+                continue
+            if now - end > timedelta(days=days):
+                continue
+            before = [one for one in began if one and one <= parts[0].replace(":", "-")]
+            try:
+                start = moment(before[-1]) if before else None
+            except ValueError:
+                start = None
+            if start and timedelta(0) <= end - start <= timedelta(hours=1):
+                lasted.append((end - start).total_seconds() / 60)
+        if lasted:
+            said[agent["id"]] = sum(lasted) / len(lasted)
+    return said
+
+
+def one_more_said(now):
+    """What one more agent would add (choice 11): to the daily cost, at the caps and typically,
+    and to the length of the dawn wakings."""
+    waking = [agent for agent in agents.registry() if agent.get("wakes")]
+    window = spending_window(now)
+    today, _, seven, days = window
+    week = [spent for day, spent in days.items() if seven <= day < today]
+    typical = [sum(spent.get(agent["id"], 0.0) for spent in week) / len(week)
+               for agent in waking] if week else []
+    lines = ["At the caps: up to %s a day more. Now %d agents wake, up to %s a day."
+             % (money(spending.CAP_PER_AGENT), len(waking),
+                money(spending.CAP_PER_AGENT * len(waking)))]
+    if typical:
+        each = sum(typical) / len(typical)
+        lines.append("Typically: about %s a day more, what each agent has spent a day on "
+                     "average over the last week (%s a day for all of them now)."
+                     % (money(each), money(sum(typical))))
+    else:
+        lines.append("Typically: not measured yet.")
+    lasted = dawn_minutes()
+    if lasted:
+        each = sum(lasted.values()) / len(lasted)
+        lines.append("The dawn: its wakings take about %d minutes now, one after another; one "
+                     "more would add about %d." % (round(sum(lasted.values())), max(1, round(each))))
+    else:
+        lines.append("The dawn: how long its wakings take is not measured yet.")
+    return lines
+
+
+def founding_page(status=200, **told):
+    now = datetime.now(timezone.utc)
+    held = tides_founding.current()
+    times = founding_times(now)
+    standing = comings.founders_in_force(DATA)
+    shown = None
+    if held and held.get("phase") in (tides_founding.PREPARED, tides_founding.CONFIRMED):
+        try:
+            shown = tides_founding.shown(held["id"])
+        except Exception as error:  # what cannot be read is said, and nothing goes on
+            told.setdefault("refused", "What it will read cannot be shown: %s" % error)
+    try:
+        trouble = agents.published_trouble()
+    except agents.RegistryError as error:
+        trouble = str(error)
+    try:
+        next_id = tides_founding.next_id()
+    except tides_founding.Refused as refused:
+        next_id = ("none", str(refused))
+    answer = render_template(
+        "tides_founding.html", job=held, shown=shown,
+        steps=tides_founding.steps_shown(held["id"]) if held else [],
+        phase_said=PHASES_SAID.get(held.get("phase"), held.get("phase")) if held else None,
+        again=(tides_founding.may_ask_again(held["id"], now) if held else (False, None)),
+        left=tides_founding.left_this_week(now), week_most=tides_founding.WEEK_MOST,
+        paused=tides_founding.paused(), publish_on=tides_founding.publish_on(),
+        letter_since=moment_said(standing[0].removeprefix("letter-")) if standing else None,
+        times=[(what, long_day(at.astimezone(EASTERN)) if at else None) for what, at in times],
+        one_more=one_more_said(now), closed=tides_founding.closed(
+            now, near=times, every_stopped=every_tide_stopped()),
+        models=tides_founding.models_shown(), next_id=next_id,
+        reason_longest=tides_founding.REASON_LONGEST, trouble=trouble, **told)
+    response = app.make_response((answer, status))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def every_tide_stopped():
+    """Whether every waking agent's tide is stopped, as stop every tide leaves them."""
+    waking = [agent for agent in agents.registry() if agent.get("wakes")]
+    return bool(waking) and all(
+        tide_stop(None if agent["id"] == rooms.FIRST else agent["id"]) for agent in waking)
+
+
+@app.route("/tides/founding")
+@founder_required
+def founding():
+    return founding_page()
+
+
+@app.route("/tides/founding/prepare", methods=["POST"])
+@founder_required
+def founding_prepare():
+    now = datetime.now(timezone.utc)
+    try:
+        tides_founding.prepare(request.form.get("model") or "", request.form.get("reason") or "",
+                               now=now, near=founding_times(now),
+                               every_stopped=every_tide_stopped())
+    except tides_founding.Refused as refused:
+        return founding_page(refused=str(refused))
+    return redirect(url_for("founding"))
+
+
+@app.route("/tides/founding/confirm", methods=["POST"])
+@founder_required
+def founding_confirm():
+    of = request.form.get("of") or ""
+    try:
+        tides_founding.confirm(of, request.form.get("typed") or "")
+    except (tides_founding.Refused, tides_founding.found.Refused) as refused:
+        return founding_page(refused=str(refused))
+    return founding_link_sent(of)
+
+
+# The second check (found-from-tides.md, choice 3): a link to the keeper's confirmed address,
+# that works once, for 15 minutes, tied to this sign-in (its seal and a mark of the session's
+# own) and to this id and model. It opens a page with one button, "Wake it". The twelve words
+# are never asked for here.
+FOUNDING_NO_ADDRESS = ("Your email address is not confirmed, so no link could be sent. Confirm "
+                       "one on your account page, then confirm here again.")
+FOUNDING_LINK_SENT = ("Confirmed. A link was sent to your email address. Open it on this sign-in "
+                      "within 15 minutes, and press \"Wake it\".")
+FOUNDING_LINK_REFUSED = ("That link does not work: it was used, it is older than 15 minutes, or it "
+                         "was sent to another sign-in. Nothing was woken.")
+
+
+def founding_session_mark():
+    """A mark of this sign-in's own, kept in its session: a link works only where it matches."""
+    if not session.get("founding_mark"):
+        session["founding_mark"] = secrets.token_urlsafe(16)
+    return session["founding_mark"]
+
+
+def founding_link_sent(of):
+    name = session.get("member")
+    address = confirmed_address(name)
+    if not address:
+        return founding_page(refused=FOUNDING_NO_ADDRESS)
+    held = tides_founding.job(of)
+    token = tokens.issue("founding", name, tokens.LIFETIMES["founding"], of=of,
+                         model=held["model"], seal=session.get("seal"),
+                         mark=founding_session_mark())
+    outcome = mail.send_founding_link(address, token, held["name"], of, held["model"])
+    if outcome != mail.SENT:
+        return founding_page(refused="The link was not sent: %s." % outcome)
+    return founding_page(told=FOUNDING_LINK_SENT)
+
+
+def founding_link_holds(held):
+    """Whether a link's record is this sign-in's, for the founding confirmed now."""
+    job = tides_founding.current()
+    return bool(held) and bool(job) and held.get("name") == session.get("member") \
+        and held.get("seal") == session.get("seal") \
+        and held.get("mark") and held.get("mark") == session.get("founding_mark") \
+        and held.get("of") == job["id"] and held.get("model") == job["model"] \
+        and job.get("phase") == tides_founding.CONFIRMED
+
+
+@app.route("/tides/founding/wake/<token>", methods=["GET", "POST"])
+@founder_required
+def founding_wake(token):
+    if request.method != "POST":
+        held = tokens.peek("founding", token)
+        if not founding_link_holds(held):
+            return founding_page(refused=FOUNDING_LINK_REFUSED, status=404)
+        job = tides_founding.current()
+        answer = app.make_response(render_template("tides_founding_wake.html", job=job,
+                                                   token=token))
+        answer.headers["Cache-Control"] = "no-store"
+        return answer
+    held = tokens.take("founding", token)
+    if not founding_link_holds(held):
+        return founding_page(refused=FOUNDING_LINK_REFUSED, status=404)
+    try:
+        tides_founding.wake(held["of"])
+    except (tides_founding.Refused, tides_founding.found.Refused) as refused:
+        return founding_page(refused=str(refused))
+    return redirect(url_for("founding"))
+
+
+@app.route("/tides/founding/stop", methods=["POST"])
+@founder_required
+def founding_stop():
+    try:
+        tides_founding.stop(request.form.get("of") or "")
+    except (tides_founding.Refused, tides_founding.found.Refused) as refused:
+        return founding_page(refused=str(refused))
+    return founding_page(told="Stopped. Its plan, keys and letters are undone.")
+
+
+@app.route("/tides/founding/again", methods=["POST"])
+@founder_required
+def founding_again():
+    of = request.form.get("of") or ""
+    ok, why = tides_founding.may_ask_again(of, datetime.now(timezone.utc))
+    if not ok:
+        return founding_page(refused=why)
+    try:
+        tides_founding.try_again(of)
+    except (tides_founding.Refused, tides_founding.found.Refused) as refused:
+        return founding_page(refused=str(refused))
+    return founding_page(told="Ready to ask again. Type its id to confirm, as before.")
+
+
+@app.route("/tides/founding/let-go", methods=["POST"])
+@founder_required
+def founding_let_go():
+    try:
+        tides_founding.let_go(request.form.get("of") or "")
+    except (tides_founding.Refused, tides_founding.found.Refused) as refused:
+        return founding_page(refused=str(refused))
+    return founding_page(told="Let go. Its keys and letters are undone; its id is not used again.")
+
+
+@app.route("/tides/founding/pause", methods=["POST"])
+@founder_required
+def founding_pause():
+    tides_founding.set_paused(request.form.get("on") == "yes")
+    return redirect(url_for("founding"))
 
 
 @app.route("/tides/welcome-timing", methods=["POST"])
@@ -9644,6 +10018,8 @@ def stop_every_tide():
         return tides_page(stop_refused=True, reason=reason)
     if request.form.get("confirm") != "yes":
         return tides_page(stopping=True, reason=reason)
+    # a founding whose coming has not begun is stopped too (found-from-tides.md, "The stops")
+    tides_founding.stop_every_not_begun()
     # only those the keeper was asked about: one founded since is not stopped
     asked = set(request.form.getlist("agent"))
     stamp = utc_stamp()
@@ -12293,10 +12669,51 @@ def start_waiting_yeses():
     threading.Thread(target=open_waiting_at_start, name="waiting-yeses", daemon=True).start()
 
 
+def founding_backup():
+    """A backup taken whole before a founding publishes: True, or what came of it."""
+    if not BY_HAND.acquire(timeout=600):
+        return "a backup is being taken; it will be tried again"
+    try:
+        said = back_up(datetime.now(timezone.utc))
+    finally:
+        BY_HAND.release()
+    return True if said and BACKED_UP in said else (said or "no backup was taken")
+
+
+def founding_tell(said):
+    """One plain email to the keeper about a founding, with no words of the newcomer's."""
+    address = confirmed_address(members.FOUNDER)
+    if address:
+        mail.send_founding_told(address, said)
+
+
+def founding_started(agent_id):
+    """A founding finished from /tides: its tide begins now, with no restart."""
+    if TIDE_RUNNING:
+        threading.Thread(target=tide, args=(agent_id,), name="tide-" + agent_id,
+                         daemon=True).start()
+
+
+tides_founding.HOOKS.update(attend_lock=ATTEND_LOCK, backup=founding_backup, tell=founding_tell,
+                            started=founding_started)
+
+
+def start_foundings():
+    """Pick up a founding the last run left, in a thread as the other starts are."""
+    def resume():
+        try:
+            tides_founding.resume()
+        except Exception as error:  # never a reason for the hearth not to start
+            print("hearth: the foundings were not picked up at start: %s" % error,
+                  file=sys.stderr, flush=True)
+    threading.Thread(target=resume, name="foundings", daemon=True).start()
+
+
 start_tide()
 start_backups()
 start_emails()
 start_acts()
+start_foundings()
 start_waiting_yeses()
 
 

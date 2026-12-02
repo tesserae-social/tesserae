@@ -603,6 +603,88 @@ def reading(letters_folder, welcomes, entry=None, before=()):
     return "\n\n".join(parts), words["system"]
 
 
+# ---- a not yet, and the founder's answer to it ---------------------------------
+
+# Kept in the founding's own folder (found_agent.py), under foundings/<id>/. The answer is
+# written on /tides; until 1 December 2026 it was written by hand (not-yet-form). It is the same
+# file, and a coming reads it as before.
+FOUNDINGS = "foundings"
+NOT_YET_FOLDER = "not-yet"
+NOT_YET_LOG = "not-yet.log"
+NOT_YET_KEPT_AS = "founding-{at}.md"
+ANSWER_AS = "answer-{at}.md"
+ANSWER_MOST = FOUNDERS_LETTER_MOST
+LINE_DOT = " · "
+
+
+def not_yet_lines(here):
+    """Each coming of the founding kept in here that said not yet, or could not be read."""
+    log = Path(here) / NOT_YET_LOG
+    return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+
+
+def said_not_yet(here):
+    """Each coming that said not yet, oldest first: {at, kept, words, answer}; words and answer
+    are None where it asked that nothing be kept, answer "" where none is written."""
+    here = Path(here)
+    found = []
+    for line in not_yet_lines(here):
+        at, _, rest = line.partition(LINE_DOT)
+        if not rest.startswith("it said %s;" % NOT_YET):
+            continue
+        kept_as = here / NOT_YET_FOLDER / NOT_YET_KEPT_AS.format(at=at)
+        if not kept_as.is_file():
+            found.append({"at": at, "kept": False, "words": None, "answer": None})
+            continue
+        # its reply is after what it read, in its own section, so the last block is its own
+        whole = kept_as.read_text(encoding="utf-8")
+        _, _, reply = whole.rpartition("\n<<COMING>>\n")
+        reply = reply.partition("\n\n## Session\n\n")[0]
+        words = answer_of("<<COMING>>\n" + reply)["words"] if reply else ""
+        beside = here / NOT_YET_FOLDER / ANSWER_AS.format(at=at)
+        found.append({"at": at, "kept": True, "words": words, "answer": (
+            beside.read_text(encoding="utf-8").strip() if beside.is_file() else "")})
+    return found
+
+
+def to_answer(data=None):
+    """Every not yet whose founding still waits for its coming, for /tides: {id, name, at, kept,
+    words, answer, open}, by id, oldest first. open: the founder may write or change the answer,
+    since its words were kept and no coming has been run since, so none has read it."""
+    found = []
+    for plan in sorted((Path(data or DATA) / FOUNDINGS).glob("*/plan.json")):
+        here = plan.parent
+        try:
+            entry = json.loads(plan.read_text(encoding="utf-8"))["entry"]
+            steps = here / "steps.json"
+            done = json.loads(steps.read_text(encoding="utf-8")) if steps.is_file() else []
+            if any(one["step"] == "coming" for one in done):
+                continue  # it said yes or no: it is not asked again
+            said, lines = said_not_yet(here), not_yet_lines(here)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # a founding that can't be read is found_agent.py's to say
+        for one in said:
+            found.append({**one, "id": here.name, "name": entry.get("commons_name") or here.name,
+                          "open": one["kept"] and lines[-1].startswith(one["at"] + LINE_DOT)})
+    return found
+
+
+def write_answer(agent_id, at, text, data=None):
+    """The founder's answer to one not yet, kept beside the words it answers. It may be changed
+    until a coming has read it."""
+    one = next((one for one in to_answer(data) if (one["id"], one["at"]) == (agent_id, at)), None)
+    if one is None or not one["open"]:
+        raise Refused("No not yet there waits for an answer. Nothing was written.")
+    text = (text or "").replace("\r\n", "\n").strip()
+    if not text:
+        raise Refused("The answer is empty. Nothing was written.")
+    if len(text) > ANSWER_MOST:
+        raise Refused("The answer is longer than %d characters. Nothing was written."
+                      % ANSWER_MOST)
+    safe_write.write_text(Path(data or DATA) / FOUNDINGS / one["id"] / NOT_YET_FOLDER
+                          / ANSWER_AS.format(at=one["at"]), text + "\n")
+
+
 # ---- the answer ----------------------------------------------------------------
 
 YES, NO, NOT_YET = "yes", "no", "not yet"

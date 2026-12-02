@@ -146,7 +146,7 @@ def test_a_dry_run_through_every_step(found, data_dir, monkeypatch, tmp_path):
                      "corrections", "door",
                      "doors_to_eight",
                      "first_season", "hoping_for", "hue", "introduction", "knock", "knock_founder", "knock_take_back",
-                     "leaving", "long_night", "longer_waking",
+                     "leaving", "long_night", "long_night_words", "longer_waking",
                      "looking_back", "made_here", "made_here_agents", "made_here_art",
                      "made_here_art_larger", "made_here_talk", "outward_waking",
                      "people_waiting", "private_reflections", "proposals", "quiet_days",
@@ -173,7 +173,8 @@ def test_a_dry_run_through_every_step(found, data_dir, monkeypatch, tmp_path):
            "knock_take_back", "made_here_agents", "made_here_talk", "private_reflections",
            "room_on_yes", "site_notes", "commons_names", "names_told", "solstice_names", "replies_told",
            "reading_how_folded", "reading_self_first", "reading_settings",
-           "first_season", "reflection_says", "begin_things", "outward_waking"])
+           "first_season", "reflection_says", "begin_things", "outward_waking",
+           "long_night_words"])  # long-night-fixes, 1 December 2026
     # made_here_talk since 21 November 2026 (small-fixes), room_on_yes then too (room-on-yes)
     registry = json.loads((bundle / "agents.json").read_text(encoding="utf-8"))
     assert registry == [agents.first(), entry]

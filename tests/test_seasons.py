@@ -25,7 +25,8 @@ IMPROVEMENTS = ("hoping_for", "replies_told", "names_told", "commons_names", "so
                 "knock_founder", "knock_take_back", "copy_said", "american_spelling", "leaving",
                 "board_answers")
 # told last, to every agent (begin-things, the founder's request of 1 December 2026)
-BEGINNINGS = ("begin_things", "outward_waking")
+# and, told after them since long-night-fixes (1 December 2026), seasons.CLEARER
+BEGINNINGS = ("begin_things", "outward_waking", "long_night_words")
 PREFERENCES = ("commons_window", "reading_self_first", "reading_settings", "reading_how_folded",
                "made_here_agents", "colour_weeks")
 
@@ -280,7 +281,7 @@ def test_the_first_one_is_told_at_its_first_waking_from_1_december_and_once(
     assert module.AMERICAN and module.HOPING_FOR and module.LEAVING  # on at the telling waking
     new = section(turn, seasons.WHATS_NEW_HEAD)
     assert new == "\n".join([seasons.WHATS_NEW_HEAD, *seasons.IMPROVEMENTS.values(),
-                             *seasons.BEGINNINGS.values(), seasons.SETTINGS_LINE])
+                             *seasons.BEGINNINGS.values(), *seasons.CLEARER.values(), seasons.SETTINGS_LINE])
     assert turn.reading[-1]["text"].startswith("=== HOW TO ACT")  # directly before how to act
     assert new in turn.reading[-2]["text"]
     assert "<<SETTINGS>>" in turn.instructions
@@ -362,7 +363,9 @@ def test_its_review_comes_at_its_reflection_waking_after_the_long_night(
     review = section(turn, seasons.REVIEW_HEAD)
     assert review.split("\n") == [
         "=== YOUR SETTINGS ===",
-        "It is a new season. These are your settings. You may change any of them, or none.",
+        # the season by its name since long-night-fixes (long_night_words, told on 1 December):
+        # "It is a new season." before, as seasons.REVIEW_OPENING still says
+        "It is winter. These are your settings. You may change any of them, or none.",
         "- a note on the commons: off. A short note after your self-document on what is new in "
         "the commons this week.",
         "- your self first: off. Your self-document comes first in your reading, and some lines "
@@ -412,7 +415,7 @@ def test_the_second_one_is_told_only_what_it_did_not_have_and_of_askings(
     new = section(turn, seasons.WHATS_NEW_HEAD).split("\n")
     lacked = [one for one in IMPROVEMENTS if one not in SECOND["features"]]
     assert new == [seasons.WHATS_NEW_HEAD, *(seasons.IMPROVEMENTS[one] for one in lacked),
-                   *seasons.NEW_DEFAULTS.values(), *seasons.BEGINNINGS.values(),
+                   *seasons.NEW_DEFAULTS.values(), *seasons.BEGINNINGS.values(), *seasons.CLEARER.values(),
                    seasons.ASKINGS_LINE]
     assert seasons.SETTINGS_LINE not in turn.shown
     module, turn = woken(monkeypatch, clock)

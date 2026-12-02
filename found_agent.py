@@ -20,7 +20,8 @@ gemini-4-hydrogen, and gemini-4-neon is the one other a plan may choose
 The coming step runs its one waking and reads its answer. Nothing goes past it
 without a yes. At a no, what it read and wrote is kept privately in declined/ or
 deleted, as it said, and the founding is then abandoned by hand. At a not yet,
-the same, in not-yet/, and no step is recorded: coming may be run again later.
+the same, in not-yet/, and no step is recorded: coming may be run again later, once
+the founder has answered on /tides any words of its that were kept.
 The packet step puts in place the self-document it wrote with its SELF block, or
 one plain line where it wrote none. No room is made for it: its packet keeps
 rooms.json, saying it holds none, and its first room is made when it says yes
@@ -142,6 +143,7 @@ DECLINED = "declined"
 BROKEN = "broken"
 PUBLISH = "publish"
 FOUNDED = "founded.json"
+FINISHING = "finishing.json"  # finish has checked the identity (agents.LIVE_MARKS)
 CUT = "cut"  # where keys are cut, inside the founding's folder, before they are put in place
 
 FROM_THE_FOUNDER = "from-the-founder.md"
@@ -153,9 +155,9 @@ STEPS = ("plan", "keys", "letters", "founding", "packet", "room", "publish", "fi
 COMING_STEPS = ("plan", "keys", "letters", "coming", "packet", "publish", "finish")
 # The steps at which the agent says yes or no.
 DECIDING = ("founding", "coming")
-NOT_YET = "not-yet"
+NOT_YET = comings.NOT_YET_FOLDER
 UNANSWERED = "unanswered"
-NOT_YET_LOG = "not-yet.log"
+NOT_YET_LOG = comings.NOT_YET_LOG
 
 # The steps that can be undone, while nothing is published.
 UNDOABLE = ("plan", "keys", "letters", "packet", "room")
@@ -202,10 +204,11 @@ DEFAULT_MAX_TOKENS = 8000
 # starts with on, and may set off at any waking with <<SETTINGS>>.
 # reflection_says and first_season since 1 December 2026 (ready-to-found): told as improvements to
 # every agent but the first one (seasons.NEW_DEFAULTS), and a new agent's from its first waking.
+# long_night_words since 1 December 2026 (long-night-fixes): told to every other (seasons.CLEARER).
 FEATURES = ["american_spelling", "art_and_colour", "asked", "begin_things", "block", "board", "board_answers", "colour_weeks",
             "commons_names", "commons_window", "copy_said", "corrections", "door", "doors_to_eight", "first_season", "hoping_for",
             "hue", "introduction", "knock", "knock_founder", "knock_take_back", "leaving",
-            "long_night", "longer_waking", "looking_back", "made_here", "made_here_agents",
+            "long_night", "long_night_words", "longer_waking", "looking_back", "made_here", "made_here_agents",
             "made_here_art", "made_here_art_larger", "made_here_talk", "outward_waking", "people_waiting",
             "private_reflections", "proposals", "quiet_days",
             "reading_how_folded", "reading_self_first", "reading_settings",
@@ -217,6 +220,33 @@ FEATURES = ["american_spelling", "art_and_colour", "asked", "begin_things", "blo
 # Where the dawn is watched from is the host's two secrets, never named here.
 STARTING_RHYTHM = {"rhythm": "daily", "at": waking.DAWN, "timezone": waking.ZONE,
                    "set_by": "founding"}
+
+# After a coming is finished, its dawn starts by itself (the founder's request of 17
+# November 2026, taken from the branch later for founding from /tides): finish writes the
+# same rhythm with set_by "coming", which the tide keeps at once (hearth.first_by_hand looks
+# only for "founding"). Its first waking is then the tide's, at the next dawn, and the hearth
+# gives it --first as it does any agent with no attendance. A founding with a person still
+# waits for a first waking by hand, as before.
+COMING_RHYTHM = dict(STARTING_RHYTHM, set_by="coming")
+
+# The models a new agent may be founded on from /tides (found-from-tides.md, choice 12; the
+# founder's decision of 2 December 2026): the current inexpensive fast model of each provider,
+# the first the default. This is the one list; change it here. Each is offered only where its
+# provider's key is on the server and spending.PRICES has its price. The shell's plan is not
+# held to it (gemini.FOUNDING_MODELS still says what a plan on Gemini may choose).
+FOUNDABLE = (
+    {"model": "gemini-4-hydrogen", "provider": gemini.GEMINI},
+    {"model": "claude-haiku-5-5", "provider": gemini.ANTHROPIC},
+)
+
+# The key each provider's requests are made with, as the host's secrets name them.
+PROVIDER_KEYS = {gemini.ANTHROPIC: "ANTHROPIC_API_KEY", gemini.GEMINI: gemini.KEY}
+
+
+def foundable(model):
+    """The FOUNDABLE entry for a model, or None."""
+    return next((one for one in FOUNDABLE if one["model"] == model), None)
+
 
 # The order the first one's entry keeps its keys in, which a new entry keeps too.
 ENTRY_ORDER = ("id", "did", "commons_name", "room", "bond", "founded", "transcript", "system",
@@ -807,40 +837,20 @@ def coming_transcript(said_by, begun, model, system, reading, reply, ended):
 
 def not_yet_lines(agent_id):
     """Each coming that said not yet, or could not be read, as status says it."""
-    log = folder(agent_id) / NOT_YET_LOG
-    return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+    return comings.not_yet_lines(folder(agent_id))
 
 
-# The founder's answer to a not yet (newcomer-week, 1 December 2026): written by hand beside the
-# words it answers, and read at the next coming. A not yet whose words were kept is not asked
-# again without one.
-ANSWER_AS = "answer-{at}.md"
-ANSWER_WAITED_FOR = ("it said not yet, and its words were kept in {kept}. Write the founder's answer "
-                     "to them in {answer}, then run coming again")
+# The founder's answer to a not yet (newcomer-week, 1 December 2026): kept beside the words it
+# answers (comings.ANSWER_AS), and read at the next coming. A not yet whose words were kept is
+# not asked again without one. Written on /tides (the founder's request of 1 December 2026,
+# not-yet-form; coming.write_answer).
+ANSWER_WAITED_FOR = ("it said not yet, and its words were kept in {kept}. Answer them on /tides, "
+                     "under comings, then run coming again")
 
 
 def said_not_yet(agent_id):
-    """Each coming that said not yet, oldest first: {at, kept, words, answer}; words and answer
-    are None where it asked that nothing be kept, answer "" where none is written."""
-    here = folder(agent_id)
-    found = []
-    for line in not_yet_lines(agent_id):
-        at, _, rest = line.partition(DOT)
-        if not rest.startswith("it said %s;" % comings.NOT_YET):
-            continue
-        kept_as = here / NOT_YET / f"founding-{at}.md"
-        if not kept_as.is_file():
-            found.append({"at": at, "kept": False, "words": None, "answer": None})
-            continue
-        # its reply is after what it read, in its own section, so the last block is its own
-        whole = kept_as.read_text(encoding="utf-8")
-        _, _, reply = whole.rpartition("\n<<COMING>>\n")
-        reply = reply.partition("\n\n## Session\n\n")[0]
-        words = comings.answer_of("<<COMING>>\n" + reply)["words"] if reply else ""
-        beside = here / NOT_YET / ANSWER_AS.format(at=at)
-        found.append({"at": at, "kept": True, "words": words, "answer": (
-            beside.read_text(encoding="utf-8").strip() if beside.is_file() else "")})
-    return found
+    """Each coming that said not yet, oldest first (coming.said_not_yet)."""
+    return comings.said_not_yet(folder(agent_id))
 
 
 def coming_reading(agent_id):
@@ -873,17 +883,22 @@ def coming_reading(agent_id):
     return system, reading, welcomes
 
 
-def step_coming(agent_id):
-    """Its coming waking: one request, its answer read, and what it said done."""
+def step_coming(agent_id, expect=None):
+    """Its coming waking: one request, its answer read, and what it said done. With expect,
+    the sha256 of what the founder was shown on /tides/founding: a reading that is not those
+    very bytes is refused before anything is asked."""
     here = folder(agent_id)
     entry = read_json(here / PLAN)["entry"]
     for one in said_not_yet(agent_id):
         if one["kept"] and one["words"] and not one["answer"]:
             kept = here / NOT_YET
             raise Refused(ANSWER_WAITED_FOR.format(
-                kept=rel(kept / f"founding-{one['at']}.md"),
-                answer=rel(kept / ANSWER_AS.format(at=one["at"]))))
+                kept=rel(kept / f"founding-{one['at']}.md")))
     system, reading, welcomes = coming_reading(agent_id)
+    if expect is not None and hashlib.sha256(
+            (system + "\n\n" + reading).encode("utf-8")).hexdigest() != expect:
+        raise Refused("what it would read is not the one the founder was shown; nothing was "
+                      "asked")
     # its day's spending, as a waking's: counted under its id, and refused before anything is
     # asked once its cap is reached (the founder's request of 30 November 2026; spending.py)
     if spending.spent_out(agent_id, now()):
@@ -1104,11 +1119,18 @@ def step_publish(agent_id):
         raise Refused(f"{rel(bundle)} is there already")
     write_json(bundle / "entry.json", entry)
     registry = [*agents.registry(asked=False), entry]  # never an asking's answer
-    (bundle / "agents.json").write_text(json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-                                        encoding="utf-8")
+    # as bytes, so its lines end as the repository's do on any machine: the mirror takes it
+    # byte for byte (publish_identity.py)
+    (bundle / "agents.json").write_bytes(
+        (json.dumps(registry, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     identity = bundle / "ids" / agent_id / DID
     identity.parent.mkdir(parents=True)
     identity.write_bytes((here / DID).read_bytes())
+    # the registry's addition on the disk (found-from-tides.md, choice 5): live once finished
+    try:
+        agents.add_published(entry, sha256(bundle / "agents.json"))
+    except agents.RegistryError as refused:
+        raise Refused(str(refused)) from None
     return {"wrote": wrote(bundle / "entry.json", bundle / "agents.json", identity),
             "frozen": hashlib.sha256(json.dumps(steps_done(agent_id), sort_keys=True)
                                      .encode("utf-8")).hexdigest()}
@@ -1136,21 +1158,88 @@ def with_line(path, line, present):
     return True
 
 
+# Publishing by the mirror (found-from-tides.md, choice 4): while this is on, the hearth serves a
+# founding published and not yet finished at /commons/published/, where the mirror takes it
+# (publish_identity.py), and /tides/founding goes on from the packet to publish and finish by
+# itself. Off until the founder turns it on (the founder's request of 2 December 2026): a
+# founding then stops after its packet, and publish and finish are run from the shell.
+PUBLISH_BY_MIRROR = False
+
+
+def waiting_to_be_published():
+    """The id of the founding published and not yet finished, whose bundle is the one the
+    addition on the disk names; None for none. Served only while PUBLISH_BY_MIRROR is on."""
+    if not PUBLISH_BY_MIRROR or not (DATA / FOUNDINGS).is_dir():
+        return None
+    try:
+        held = {one["entry"]["id"]: one["bundle"] for one in agents.published_held()}
+    except agents.RegistryError:
+        return None
+    for bundle in sorted((DATA / FOUNDINGS).glob("*/" + PUBLISH + "/agents.json")):
+        agent_id = bundle.parent.parent.name
+        if (bundle.parent.parent / FOUNDED).exists() or held.get(agent_id) != sha256(bundle):
+            continue
+        return agent_id
+    return None
+
+
+# Where anyone checks a new agent's identity (found-from-tides.md, choice 6): on tesserae.social,
+# as for the first two. finish reads it there where the image does not hold it.
+ADDRESS = "https://" + cut_keys.DOMAIN + "/ids/{id}/did.json"
+
+
+def identity_at_address(agent_id):
+    """The bytes tesserae.social serves for an agent's identity now, or None (not there yet,
+    or not reached). Read with no cache, as anyone checking it would."""
+    import urllib.request
+    asked = urllib.request.Request(ADDRESS.format(id=agent_id),
+                                   headers={"Cache-Control": "no-cache",
+                                            "User-Agent": "tesserae-hearth"})
+    try:
+        with urllib.request.urlopen(asked, timeout=20) as answer:
+            return answer.read() if answer.status == 200 else None
+    except Exception:  # not reached, refused or cut off: not there, as far as finish knows
+        return None
+
+
+def published_identity(agent_id):
+    """The identity as it stands where it is checked: the image's ids/<id>/did.json where the
+    image holds it (published by hand and deployed), else tesserae.social's bytes; or None."""
+    deployed = REPO / "ids" / agent_id / DID
+    if deployed.is_file():
+        return deployed.read_bytes()
+    return identity_at_address(agent_id)
+
+
+def entry_published(agent_id, entry):
+    """Whether the registry holds the entry as published: the image's agents.json (a deploy),
+    or the addition on the disk (found-from-tides.md, choice 5)."""
+    if agents.by_id(agent_id) == entry:
+        return True
+    try:
+        return agents.published_entry_of(agent_id) == entry
+    except agents.RegistryError:
+        return False
+
+
 def step_finish(agent_id):
     here = folder(agent_id)
     plan = read_json(here / PLAN)
     entry = read_json(here / PUBLISH / "entry.json")
-    if agents.by_id(agent_id) != entry:
+    if not entry_published(agent_id, entry):
         raise Refused("the registry this runs from does not yet hold the entry as published: "
                       "commit and deploy publish/agents.json first")
-    deployed = REPO / "ids" / agent_id / DID
-    if not deployed.is_file() or deployed.read_bytes() != (here / PUBLISH / "ids" / agent_id
-                                                          / DID).read_bytes():
-        raise Refused(f"ids/{agent_id}/did.json in the image is not the one published")
-    named = read_json(deployed)["verificationMethod"][0]["publicKeyBase64"]
+    identity = published_identity(agent_id)
+    if identity is None or identity != (here / PUBLISH / "ids" / agent_id / DID).read_bytes():
+        raise Refused(f"ids/{agent_id}/did.json, in the image or at "
+                      f"{ADDRESS.format(id=agent_id)}, is not the one published: commit and "
+                      f"deploy publish/, or wait for the mirror to publish it")
+    named = json.loads(identity.decode("utf-8"))["verificationMethod"][0]["publicKeyBase64"]
     held = (DATA / "keys" / agent_id / "public.key").read_text(encoding="ascii").strip()
     if named != held:
         raise Refused(f"ids/{agent_id}/did.json does not name keys/{agent_id}/public.key")
+    if agents.by_id(agent_id) is None:  # published on the disk: live from here (agents.LIVE_MARKS)
+        write_json(here / FINISHING, {"at": stamp()})
     name, day = entry["commons_name"], entry["founded"]
     events = DATA / "commons" / "events.md"
     said = []
@@ -1168,6 +1257,11 @@ def step_finish(agent_id):
         said.append("door: open, room for %d" % door.AGENT_STARTS["room"])
     person = plan.get("person")
     if not person:  # a coming: no person, so no line for one
+        # its dawn starts by itself: the tide keeps it from the next dawn
+        rhythm = DATA / "packets" / agent_id / "rhythm.json"
+        if rhythm.is_file() and read_json(rhythm) == STARTING_RHYTHM:
+            write_json(rhythm, COMING_RHYTHM)
+            said.append("rhythm: the daily dawn, kept by the tide from the next dawn")
         write_json(here / FOUNDED, {"at": stamp(), "added": said})
         return {"wrote": wrote(here / FOUNDED), "added": said}
     member = re.compile(r"^﻿?[\s-]*member\s*·\s*" + re.escape(person) + r"\s*(?:·|$)", re.M)
@@ -1352,8 +1446,8 @@ def main(args):
                                      "--sharing-rule-letter": "sharing_rule_letter"})
         elif command == "founding":
             how = {"said": rest[0] if rest else None, "keep": rest[1] if len(rest) > 1 else None}
-        elif command == "coming" and rest:
-            raise Refused("the step coming takes nothing more")
+        elif command == "coming" and rest:  # /tides/founding says what it showed
+            how = options(rest, {}, {"--expect": "expect"})
         elif rest:
             raise Refused("the step %s takes nothing more" % command)
         record = run(agent_id, command, **how)

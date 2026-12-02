@@ -12,3 +12,5 @@
 2026-11-25 · fuzzywoolsocks · wrote letters.
 2026-11-29 · the founder · wrote letters.
 2026-11-30 · fuzzywoolsocks · wrote letters.
+2026-12-01 · the founder · wrote letters, posted on the board.
+2026-12-01 · quietlycurious · knocked at a door.

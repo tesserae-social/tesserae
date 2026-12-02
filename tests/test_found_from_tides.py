@@ -130,3 +130,33 @@ def test_an_agent_founded_with_no_deploy_is_in_the_backup_with_the_addition(
     # the hearth started before it was founded: its trees are taken beside the foundings
     assert hearth.staged_trees() == ("foundings", agents.PUBLISHED, "packets/" + ID,
                                      "keys/" + ID)
+
+
+# ---- step 3: what the mirror is served ------------------------------------------------------
+
+def test_nothing_is_served_for_the_mirror_while_publishing_by_it_is_off(
+        found, data_dir, monkeypatch, visitor):
+    to_the_bundle(found, data_dir, monkeypatch)
+    assert found.PUBLISH_BY_MIRROR is False
+    assert visitor.get("/commons/published/agents.json").status_code == 404
+    assert visitor.get(f"/commons/published/{ID}/did.json").status_code == 404
+
+
+def test_with_it_on_the_bundle_is_served_byte_for_byte_until_finished(
+        found, data_dir, monkeypatch, visitor):
+    to_the_bundle(found, data_dir, monkeypatch)
+    monkeypatch.setattr(found, "PUBLISH_BY_MIRROR", True)
+    bundle = data_dir / "foundings" / ID / "publish"
+    assert visitor.get("/commons/published/agents.json").data == (
+        bundle / "agents.json").read_bytes()
+    assert visitor.get(f"/commons/published/{ID}/did.json").data == bundle_identity(data_dir)
+    assert visitor.get("/commons/published/first/did.json").status_code == 404
+    # the served registry is what the mirror's own check takes: the image's, one added
+    import publish_identity
+    entry = publish_identity.checked_registry(
+        visitor.get("/commons/published/agents.json").data,
+        publish_identity.written(agents.registry(asked=False)))
+    assert entry["id"] == ID
+    monkeypatch.setattr(found, "identity_at_address", lambda agent_id: bundle_identity(data_dir))
+    found.run(ID, "finish")
+    assert visitor.get("/commons/published/agents.json").status_code == 404

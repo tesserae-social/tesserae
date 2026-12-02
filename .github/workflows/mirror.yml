@@ -126,6 +126,28 @@ jobs:
         with:
           python-version: '3.12'
 
+      # A new agent founded from /tides (found-from-tides.md; the founder's decision of 2
+      # December 2026): while one is published on the hearth and not yet finished, the hearth
+      # serves its identity and the registry with its entry added, and this commits them as
+      # "identity: <id>" once publish_identity.py's checks hold. It only ever adds, at most
+      # five in seven days, and never changes or deletes an identity. A refusal is said in
+      # the log and as a warning, and the record is still kept below.
+      - name: Publish a new agent's identity, if one waits
+        run: |
+          set -uo pipefail
+          if python publish_identity.py https://hearth.tesserae.social; then
+            if [ -n "$(git status --porcelain ids agents.json)" ]; then
+              id="$(git status --porcelain --untracked-files=all ids | sed -n 's#.*ids/\([^/]*\)/did\.json$#\1#p' | head -1)"
+              git config user.name 'Tesserae'
+              git config user.email 'keeper@tesserae.social'
+              git add ids agents.json
+              git commit -m "identity: $id"
+              git push
+            fi
+          else
+            echo "::warning::A new agent's identity was not published. The lines above say why."
+          fi
+
       - name: Draw the atrium from the record
         env:
           DATA_DIR: record

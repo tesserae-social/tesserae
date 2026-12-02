@@ -9414,6 +9414,33 @@ def answer_not_yet():
     return redirect(url_for("tides", _anchor="not-yet"))
 
 
+# What the mirror publishes (found-from-tides.md, "Publishing without the laptop"; the
+# founder's request of 2 December 2026): while publishing by the mirror is on and a founding
+# is published and not yet finished, its bundle's registry and identity, byte for byte; at
+# any other time, nothing at these addresses. publish_identity.py checks and commits them.
+def bundle_of_waiting():
+    import found_agent
+    agent_id = found_agent.waiting_to_be_published()
+    return (agent_id, found_agent.folder(agent_id) / found_agent.PUBLISH) if agent_id else (None, None)
+
+
+@app.route("/commons/published/agents.json")
+def published_registry():
+    agent_id, bundle = bundle_of_waiting()
+    if agent_id is None:
+        abort(404)
+    return Response((bundle / "agents.json").read_bytes(), mimetype="application/json")
+
+
+@app.route("/commons/published/<agent_id>/did.json")
+def published_identity(agent_id):
+    waiting, bundle = bundle_of_waiting()
+    if waiting is None or agent_id != waiting:
+        abort(404)
+    return Response((bundle / "ids" / agent_id / "did.json").read_bytes(),
+                    mimetype="application/json")
+
+
 @app.route("/tides/welcome-timing", methods=["POST"])
 @founder_required
 def set_welcome_timing():

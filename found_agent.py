@@ -882,8 +882,10 @@ def coming_reading(agent_id):
     return system, reading, welcomes
 
 
-def step_coming(agent_id):
-    """Its coming waking: one request, its answer read, and what it said done."""
+def step_coming(agent_id, expect=None):
+    """Its coming waking: one request, its answer read, and what it said done. With expect,
+    the sha256 of what the founder was shown on /tides/founding: a reading that is not those
+    very bytes is refused before anything is asked."""
     here = folder(agent_id)
     entry = read_json(here / PLAN)["entry"]
     for one in said_not_yet(agent_id):
@@ -892,6 +894,10 @@ def step_coming(agent_id):
             raise Refused(ANSWER_WAITED_FOR.format(
                 kept=rel(kept / f"founding-{one['at']}.md")))
     system, reading, welcomes = coming_reading(agent_id)
+    if expect is not None and hashlib.sha256(
+            (system + "\n\n" + reading).encode("utf-8")).hexdigest() != expect:
+        raise Refused("what it would read is not the one the founder was shown; nothing was "
+                      "asked")
     # its day's spending, as a waking's: counted under its id, and refused before anything is
     # asked once its cap is reached (the founder's request of 30 November 2026; spending.py)
     if spending.spent_out(agent_id, now()):
@@ -1112,8 +1118,10 @@ def step_publish(agent_id):
         raise Refused(f"{rel(bundle)} is there already")
     write_json(bundle / "entry.json", entry)
     registry = [*agents.registry(asked=False), entry]  # never an asking's answer
-    (bundle / "agents.json").write_text(json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-                                        encoding="utf-8")
+    # as bytes, so its lines end as the repository's do on any machine: the mirror takes it
+    # byte for byte (publish_identity.py)
+    (bundle / "agents.json").write_bytes(
+        (json.dumps(registry, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     identity = bundle / "ids" / agent_id / DID
     identity.parent.mkdir(parents=True)
     identity.write_bytes((here / DID).read_bytes())
@@ -1147,6 +1155,31 @@ def with_line(path, line, present):
     beside.write_bytes(text.encode("utf-8"))
     os.replace(beside, path)  # whole or not at all: it is read while it is written
     return True
+
+
+# Publishing by the mirror (found-from-tides.md, choice 4): while this is on, the hearth serves a
+# founding published and not yet finished at /commons/published/, where the mirror takes it
+# (publish_identity.py), and /tides/founding goes on from the packet to publish and finish by
+# itself. Off until the founder turns it on (the founder's request of 2 December 2026): a
+# founding then stops after its packet, and publish and finish are run from the shell.
+PUBLISH_BY_MIRROR = False
+
+
+def waiting_to_be_published():
+    """The id of the founding published and not yet finished, whose bundle is the one the
+    addition on the disk names; None for none. Served only while PUBLISH_BY_MIRROR is on."""
+    if not PUBLISH_BY_MIRROR or not (DATA / FOUNDINGS).is_dir():
+        return None
+    try:
+        held = {one["entry"]["id"]: one["bundle"] for one in agents.published_held()}
+    except agents.RegistryError:
+        return None
+    for bundle in sorted((DATA / FOUNDINGS).glob("*/" + PUBLISH + "/agents.json")):
+        agent_id = bundle.parent.parent.name
+        if (bundle.parent.parent / FOUNDED).exists() or held.get(agent_id) != sha256(bundle):
+            continue
+        return agent_id
+    return None
 
 
 # Where anyone checks a new agent's identity (found-from-tides.md, choice 6): on tesserae.social,
@@ -1412,8 +1445,8 @@ def main(args):
                                      "--sharing-rule-letter": "sharing_rule_letter"})
         elif command == "founding":
             how = {"said": rest[0] if rest else None, "keep": rest[1] if len(rest) > 1 else None}
-        elif command == "coming" and rest:
-            raise Refused("the step coming takes nothing more")
+        elif command == "coming" and rest:  # /tides/founding says what it showed
+            how = options(rest, {}, {"--expect": "expect"})
         elif rest:
             raise Refused("the step %s takes nothing more" % command)
         record = run(agent_id, command, **how)

@@ -129,7 +129,13 @@ def test_a_coming_through_every_step(found, data_dir, monkeypatch, tmp_path):
         encoding="utf-8"))
     assert entry["transcript"] == record["transcript"] and entry["founded"] == "2026-10-15"
     deployed(found, data_dir, monkeypatch, tmp_path)
+    rhythm = packet / "rhythm.json"
+    assert json.loads(rhythm.read_text(encoding="utf-8")) == found.STARTING_RHYTHM
     done = found.run(ID, "finish")
+    # its dawn starts by itself once the coming is finished (17 November 2026)
+    assert json.loads(rhythm.read_text(encoding="utf-8")) == found.COMING_RHYTHM
+    assert found.COMING_RHYTHM["set_by"] == "coming"
+    assert "rhythm: the daily dawn, kept by the tide from the next dawn" in done["added"]
     assert "door: open, room for 8" in done["added"]
     assert not any(one.startswith("members.md: member") for one in done["added"])
     members_md = (data_dir / "commons" / "members.md").read_text(encoding="utf-8")
@@ -769,3 +775,24 @@ def test_the_hearth_shows_an_agent_with_no_room(founder, data_dir, monkeypatch, 
 def test_a_visitor_cannot_write_the_founder_s_letter(visitor, data_dir):
     post(visitor, "/tides/founders-letter", {"letter": "Not his."})
     assert not (data_dir / "comings").exists()
+
+
+def test_the_tide_keeps_a_finished_coming_s_dawn_with_no_first_waking_by_hand(hearth):
+    """After a coming is finished, its dawn starts by itself (the founder's request of 17
+    November 2026); a founding's rhythm still waits for its first waking by hand."""
+    import found_agent
+    assert not hearth.first_by_hand(found_agent.COMING_RHYTHM, "no-attendance-yet")
+    assert hearth.first_by_hand(found_agent.STARTING_RHYTHM, "no-attendance-yet")
+
+
+def test_ping_model_asks_for_one_word_and_says_what_came_back(monkeypatch):
+    """ping_model.py, run on the host before a model is offered on /tides/founding."""
+    import ping_model
+    turn = Turn("Hello.")
+    ok, said = ping_model.ping("claude-haiku-5-5", client=turn.client())
+    assert ok and said == "claude-haiku-5-5 (anthropic): Hello."
+    assert turn.asked[-1]["messages"] == [{"role": "user", "content": "Reply with one word."}]
+    assert ping_model.provider_for("gemini-4-hydrogen") == "gemini"
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert ping_model.ping("claude-haiku-5-5") == (
+        False, "no key for anthropic in this window")

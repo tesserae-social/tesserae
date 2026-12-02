@@ -67,6 +67,30 @@ def test_the_gemini_founding_models_are_priced_as_the_founder_gave(spending):
     assert all(model in spending.PRICES for model in gemini.FOUNDING_MODELS)
 
 
+def test_haiku_5_5_is_priced_in_two_tiers_by_the_length_of_its_prompt(spending):
+    """The founder's prices of 2 December 2026: $0.10 / $0.50 a million up to a prompt of
+    100,000 tokens, and $0.50 / $2.50 for every count of a longer one."""
+    at_most = spending.counts_of({"input_tokens": 100_000, "output_tokens": 1_000_000})
+    assert spending.dollars("claude-haiku-5-5", at_most) == pytest.approx(0.01 + 0.50)
+    above = spending.counts_of({"input_tokens": 100_001, "output_tokens": 1_000_000})
+    assert spending.dollars("claude-haiku-5-5", above) == pytest.approx(
+        100_001 * 0.50 / 1_000_000 + 2.50)
+    # cache reads and writes count toward the prompt's length
+    cached = spending.counts_of({"input_tokens": 50_000, "cache_read_input_tokens": 60_000})
+    assert spending.dollars("claude-haiku-5-5", cached) == pytest.approx(
+        (50_000 * 0.50 + 60_000 * 0.05) / 1_000_000)
+    # no other model has a second tier
+    assert set(spending.PRICES_ABOVE) == {"claude-haiku-5-5"}
+
+
+def test_every_model_foundable_from_tides_has_its_price(spending):
+    import found_agent
+    assert [one["model"] for one in found_agent.FOUNDABLE] == ["gemini-4-hydrogen",
+                                                               "claude-haiku-5-5"]
+    assert all(one["model"] in spending.PRICES for one in found_agent.FOUNDABLE)
+    assert found_agent.foundable("gemini-4-neon") is None
+
+
 def test_a_reply_with_no_usage_counts_nothing(spending):
     assert spending.record("first", "claude-sonnet-4-5", None) == 0.0
 

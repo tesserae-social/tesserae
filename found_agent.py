@@ -219,6 +219,33 @@ FEATURES = ["american_spelling", "art_and_colour", "asked", "begin_things", "blo
 STARTING_RHYTHM = {"rhythm": "daily", "at": waking.DAWN, "timezone": waking.ZONE,
                    "set_by": "founding"}
 
+# After a coming is finished, its dawn starts by itself (the founder's request of 17
+# November 2026, taken from the branch later for founding from /tides): finish writes the
+# same rhythm with set_by "coming", which the tide keeps at once (hearth.first_by_hand looks
+# only for "founding"). Its first waking is then the tide's, at the next dawn, and the hearth
+# gives it --first as it does any agent with no attendance. A founding with a person still
+# waits for a first waking by hand, as before.
+COMING_RHYTHM = dict(STARTING_RHYTHM, set_by="coming")
+
+# The models a new agent may be founded on from /tides (found-from-tides.md, choice 12; the
+# founder's decision of 2 December 2026): the current inexpensive fast model of each provider,
+# the first the default. This is the one list; change it here. Each is offered only where its
+# provider's key is on the server and spending.PRICES has its price. The shell's plan is not
+# held to it (gemini.FOUNDING_MODELS still says what a plan on Gemini may choose).
+FOUNDABLE = (
+    {"model": "gemini-4-hydrogen", "provider": gemini.GEMINI},
+    {"model": "claude-haiku-5-5", "provider": gemini.ANTHROPIC},
+)
+
+# The key each provider's requests are made with, as the host's secrets name them.
+PROVIDER_KEYS = {gemini.ANTHROPIC: "ANTHROPIC_API_KEY", gemini.GEMINI: gemini.KEY}
+
+
+def foundable(model):
+    """The FOUNDABLE entry for a model, or None."""
+    return next((one for one in FOUNDABLE if one["model"] == model), None)
+
+
 # The order the first one's entry keeps its keys in, which a new entry keeps too.
 ENTRY_ORDER = ("id", "did", "commons_name", "room", "bond", "founded", "transcript", "system",
                "provider", "model", "max_tokens", "hue", "features", "wakes")
@@ -1148,6 +1175,11 @@ def step_finish(agent_id):
         said.append("door: open, room for %d" % door.AGENT_STARTS["room"])
     person = plan.get("person")
     if not person:  # a coming: no person, so no line for one
+        # its dawn starts by itself: the tide keeps it from the next dawn
+        rhythm = DATA / "packets" / agent_id / "rhythm.json"
+        if rhythm.is_file() and read_json(rhythm) == STARTING_RHYTHM:
+            write_json(rhythm, COMING_RHYTHM)
+            said.append("rhythm: the daily dawn, kept by the tide from the next dawn")
         write_json(here / FOUNDED, {"at": stamp(), "added": said})
         return {"wrote": wrote(here / FOUNDED), "added": said}
     member = re.compile(r"^﻿?[\s-]*member\s*·\s*" + re.escape(person) + r"\s*(?:·|$)", re.M)

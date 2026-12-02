@@ -59,6 +59,8 @@ PRICES = {
     # claude-sonnet-5-5 at the price the founder gave on 15 November 2026. It was
     # listed before as (2.00, 10.00, 2.50, 0.10), with the cache read too low.
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.20),
+    # claude-haiku-5-5 at the prices the founder gave on 2 December 2026: this rate for a
+    # prompt of up to 100,000 tokens, and PRICES_ABOVE's for a longer one.
     "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
     "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
     # Gemini 3.8 Flash at the rate it is said to go to on 1 January 2027 (twice its
@@ -70,6 +72,13 @@ PRICES = {
     # cache reads at 0.1x input, as for Flash (no price was given for them).
     "gemini-4-hydrogen": (1.50, 7.50, 0.00, 0.15),
     "gemini-4-neon": (3.00, 15.00, 0.00, 0.30),
+}
+# A model priced in two tiers by the length of its prompt (input, cache writes and cache
+# reads together): above the number of tokens given, every count of the request is at the
+# second price. The founder's prices of 2 December 2026 for claude-haiku-5-5: $0.50 in and
+# $2.50 out above 100,000 tokens; its cache at the same 1.25x and 0.1x of input.
+PRICES_ABOVE = {
+    "claude-haiku-5-5": (100_000, (0.50, 2.50, 0.625, 0.05)),
 }
 UNKNOWN_PRICE = (5.00, 25.00, 6.25, 0.50)  # higher than any listed: a cap comes early, not late
 
@@ -96,9 +105,19 @@ def counts_of(usage):
 
 
 def dollars(model, counts):
-    """What these counts cost on this model, in dollars."""
-    price = PRICES.get(model, UNKNOWN_PRICE)
+    """What these counts cost on this model, in dollars: at its second price, where it has
+    one, for a prompt longer than its tier (PRICES_ABOVE)."""
+    price = price_of(model, counts["input_tokens"] + counts["cache_creation_input_tokens"]
+                     + counts["cache_read_input_tokens"])
     return sum(counts[count] * rate for count, rate in zip(COUNTS, price)) / 1_000_000
+
+
+def price_of(model, prompt=0):
+    """A model's four rates for a prompt of so many tokens: its tier's, where it has two."""
+    above = PRICES_ABOVE.get(model)
+    if above and prompt > above[0]:
+        return above[1]
+    return PRICES.get(model, UNKNOWN_PRICE)
 
 
 def record(who, model, usage, now=None):

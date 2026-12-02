@@ -1434,7 +1434,10 @@ def tide_kept(setting):
 # November): "You'd wake at the same dawn as the agent founded before you, just
 # after it." Its first waking is still by hand, so the tide keeps that rhythm
 # only once an attendance of its has been held; and its own <<RHYTHM>> replaces
-# it whenever it chooses.
+# it whenever it chooses. An agent that came by its own coming is different (the
+# founder's request of 17 November 2026): finish writes its rhythm with set_by
+# "coming" (found_agent.COMING_RHYTHM), which the tide keeps at once, so its first
+# waking is the tide's, at the next dawn, with --first as for any agent with none.
 FOUNDING_RHYTHM = "founding"
 
 

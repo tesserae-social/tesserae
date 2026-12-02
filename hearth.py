@@ -2960,16 +2960,24 @@ FOUNDINGS = "foundings"
 STAGED_PLAN = "plan.json"
 
 
+# An agent founded from /tides is in the registry without a deploy (agents.PUBLISHED, the
+# founder's request of 2 December 2026), so the hearth may run with an agent that BACKUP_TREES,
+# made when it started, does not hold: its packet and key are taken here too, as a founding's
+# are, until a restart puts them above. The addition on the disk itself is taken beside
+# foundings/, since without it a restore would wake no agent founded so.
+
+
 def staged_trees(held=None):
     """The trees of every founding under way, in the order of their ids: foundings/ first."""
     held = BACKUP_TREES if held is None else held
     if not (DATA / FOUNDINGS).is_dir():
         return ()
     trees = [FOUNDINGS]
-    registered = {agent["id"] for agent in agents.registry()}
+    if (DATA / agents.PUBLISHED).is_file():
+        trees.append(agents.PUBLISHED)
     for plan in sorted((DATA / FOUNDINGS).glob("*/" + STAGED_PLAN)):
         staged = plan.parent.name
-        if staged in registered or not agents.ID.fullmatch(staged):
+        if not agents.ID.fullmatch(staged):
             continue
         for tree in ("packets/" + staged, "keys/" + staged):
             if ((DATA / tree).is_dir() and tree not in trees

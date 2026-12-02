@@ -143,6 +143,7 @@ DECLINED = "declined"
 BROKEN = "broken"
 PUBLISH = "publish"
 FOUNDED = "founded.json"
+FINISHING = "finishing.json"  # finish has checked the identity (agents.LIVE_MARKS)
 CUT = "cut"  # where keys are cut, inside the founding's folder, before they are put in place
 
 FROM_THE_FOUNDER = "from-the-founder.md"
@@ -1116,6 +1117,11 @@ def step_publish(agent_id):
     identity = bundle / "ids" / agent_id / DID
     identity.parent.mkdir(parents=True)
     identity.write_bytes((here / DID).read_bytes())
+    # the registry's addition on the disk (found-from-tides.md, choice 5): live once finished
+    try:
+        agents.add_published(entry, sha256(bundle / "agents.json"))
+    except agents.RegistryError as refused:
+        raise Refused(str(refused)) from None
     return {"wrote": wrote(bundle / "entry.json", bundle / "agents.json", identity),
             "frozen": hashlib.sha256(json.dumps(steps_done(agent_id), sort_keys=True)
                                      .encode("utf-8")).hexdigest()}
@@ -1143,21 +1149,63 @@ def with_line(path, line, present):
     return True
 
 
+# Where anyone checks a new agent's identity (found-from-tides.md, choice 6): on tesserae.social,
+# as for the first two. finish reads it there where the image does not hold it.
+ADDRESS = "https://" + cut_keys.DOMAIN + "/ids/{id}/did.json"
+
+
+def identity_at_address(agent_id):
+    """The bytes tesserae.social serves for an agent's identity now, or None (not there yet,
+    or not reached). Read with no cache, as anyone checking it would."""
+    import urllib.request
+    asked = urllib.request.Request(ADDRESS.format(id=agent_id),
+                                   headers={"Cache-Control": "no-cache",
+                                            "User-Agent": "tesserae-hearth"})
+    try:
+        with urllib.request.urlopen(asked, timeout=20) as answer:
+            return answer.read() if answer.status == 200 else None
+    except Exception:  # not reached, refused or cut off: not there, as far as finish knows
+        return None
+
+
+def published_identity(agent_id):
+    """The identity as it stands where it is checked: the image's ids/<id>/did.json where the
+    image holds it (published by hand and deployed), else tesserae.social's bytes; or None."""
+    deployed = REPO / "ids" / agent_id / DID
+    if deployed.is_file():
+        return deployed.read_bytes()
+    return identity_at_address(agent_id)
+
+
+def entry_published(agent_id, entry):
+    """Whether the registry holds the entry as published: the image's agents.json (a deploy),
+    or the addition on the disk (found-from-tides.md, choice 5)."""
+    if agents.by_id(agent_id) == entry:
+        return True
+    try:
+        return agents.published_entry_of(agent_id) == entry
+    except agents.RegistryError:
+        return False
+
+
 def step_finish(agent_id):
     here = folder(agent_id)
     plan = read_json(here / PLAN)
     entry = read_json(here / PUBLISH / "entry.json")
-    if agents.by_id(agent_id) != entry:
+    if not entry_published(agent_id, entry):
         raise Refused("the registry this runs from does not yet hold the entry as published: "
                       "commit and deploy publish/agents.json first")
-    deployed = REPO / "ids" / agent_id / DID
-    if not deployed.is_file() or deployed.read_bytes() != (here / PUBLISH / "ids" / agent_id
-                                                          / DID).read_bytes():
-        raise Refused(f"ids/{agent_id}/did.json in the image is not the one published")
-    named = read_json(deployed)["verificationMethod"][0]["publicKeyBase64"]
+    identity = published_identity(agent_id)
+    if identity is None or identity != (here / PUBLISH / "ids" / agent_id / DID).read_bytes():
+        raise Refused(f"ids/{agent_id}/did.json, in the image or at "
+                      f"{ADDRESS.format(id=agent_id)}, is not the one published: commit and "
+                      f"deploy publish/, or wait for the mirror to publish it")
+    named = json.loads(identity.decode("utf-8"))["verificationMethod"][0]["publicKeyBase64"]
     held = (DATA / "keys" / agent_id / "public.key").read_text(encoding="ascii").strip()
     if named != held:
         raise Refused(f"ids/{agent_id}/did.json does not name keys/{agent_id}/public.key")
+    if agents.by_id(agent_id) is None:  # published on the disk: live from here (agents.LIVE_MARKS)
+        write_json(here / FINISHING, {"at": stamp()})
     name, day = entry["commons_name"], entry["founded"]
     events = DATA / "commons" / "events.md"
     said = []

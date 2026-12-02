@@ -9294,7 +9294,9 @@ def comings_shown():
     return {"letter": standing[1] if standing else None,
             "since": moment_said(standing[0].removeprefix("letter-")) if standing else None,
             "earlier": [moment_said(stem.removeprefix("letter-")) for stem, _ in versions[:-1]],
-            "timing": timing, "timings": comings.TIMING_SAID}
+            "timing": timing, "timings": comings.TIMING_SAID,
+            "not_yet": [{**one, "when": moment_said(one["at"])}
+                        for one in comings.to_answer(DATA)]}
 
 
 @app.route("/tides/founders-letter", methods=["POST"])
@@ -9306,6 +9308,19 @@ def set_founders_letter():
         return tides_page(letter_refused=str(refused),
                           letter_asked=request.form.get("letter") or "")
     return redirect(url_for("tides", _anchor="comings"))
+
+
+@app.route("/tides/not-yet", methods=["POST"])
+@founder_required
+def answer_not_yet():
+    """The founder's answer to a newcomer's not yet, which its next coming reads."""
+    of, at = request.form.get("of") or "", request.form.get("at") or ""
+    try:
+        comings.write_answer(of, at, request.form.get("answer"), DATA)
+    except comings.Refused as refused:
+        return tides_page(not_yet_refused=str(refused), not_yet_of=(of, at),
+                          not_yet_asked=request.form.get("answer") or "")
+    return redirect(url_for("tides", _anchor="not-yet"))
 
 
 @app.route("/tides/welcome-timing", methods=["POST"])

@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}founding a new agent{% endblock %}
+{% block heading %}founding a new agent{% endblock %}
+
+{# /tides/founding (found-from-tides.md; the founder's request of 2 December 2026): the keeper's
+   alone. A short form, then one page that shows where the founding is, each step as it is
+   done. Nothing of any letter of welcome is shown but that it is there and intact. #}
+
+{% block back %}<a href="{{ url_for('tides') }}">back to the tides</a>{% endblock %}
+
+{% block content %}
+
+{% if told %}<p class="told">{{ told }}</p>{% endif %}
+{% if refused %}<p class="error">{{ refused }}</p>{% endif %}
+{% if trouble %}<p class="error">The registry's addition on the disk will not do: {{ trouble }}.
+  The registry is agents.json's alone until it is put right.</p>{% endif %}
+
+<section id="limits">
+  <h2>as things stand</h2>
+  <ul>
+    <li>Comings left this week: {{ left }} of {{ week_most }}.</li>
+    <li>{% if paused %}Foundings are paused.{% else %}Foundings are not paused.{% endif %}
+      <form method="post" action="{{ url_for('founding_pause') }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="on" value="{{ '' if paused else 'yes' }}">
+        <button type="submit">{{ 'go on with foundings' if paused else 'pause foundings' }}</button>
+      </form></li>
+    <li>Publishing from here: {% if publish_on %}on.{% else %}off. A founding stops after its
+      packet, and is published from the shell (publish, then finish).{% endif %}</li>
+    <li>Your letter in force: {% if letter_since %}since {{ letter_since }}.{% else %}none.{% endif %}</li>
+    {% for what, at in times %}<li>{{ what }}: {{ at or 'not known' }}.</li>{% endfor %}
+  </ul>
+  <h3>what one more agent would add</h3>
+  <ul>
+    {% for line in one_more %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+</section>
+
+{% if not job %}
+<section id="prepare">
+  <h2>prepare</h2>
+  {% if closed %}
+  <p>A founding cannot be prepared now:</p>
+  <ul>{% for why in closed %}<li>{{ why }}</li>{% endfor %}</ul>
+  {% endif %}
+  <form method="post" action="{{ url_for('founding_prepare') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p>Its id and name: <strong>{{ next_id[0] }}</strong>, "{{ next_id[1] }}".</p>
+    <fieldset>
+      <legend>model</legend>
+      {% for one in models %}
+      <label><input type="radio" name="model" value="{{ one.model }}"
+        {% if loop.first and not one.why_not %}checked{% endif %}
+        {% if one.why_not %}disabled{% endif %}>
+        {{ one.model }} ({{ one.provider }}){% if one.price %}, {{ one.price }}{% endif %}
+        {% if one.why_not %}: {{ one.why_not }}{% endif %}</label><br>
+      {% endfor %}
+    </fieldset>
+    <p><label>A reason, if you'd like to give one. It is written to the ledger, which is public,
+      once the agent is founded: <input type="text" name="reason" maxlength="{{ reason_longest }}"></label></p>
+    <p class="muted">Preparing makes its plan, its keys and its letters. Nothing is asked of any
+      model, and Stop undoes all of it.</p>
+    <button type="submit" {% if closed %}disabled{% endif %}>Prepare</button>
+  </form>
+</section>
+{% else %}
+<section id="founding">
+  <h2>{{ job.name }} ({{ job.id }}), on {{ job.model }}</h2>
+  <ol class="steps">
+    {% for one in steps %}
+    <li>{{ one.step }}: {% if one.at %}done {{ one.at }}{% if one.said %}, it said {{ one.said }}{% endif %}{% else %}not yet{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <p>Where it stands: {{ phase_said }}</p>
+  {% if job.error %}<p class="error">{{ job.error }}</p>{% endif %}
+
+  {% if job.phase in ('prepared', 'confirmed') and shown %}
+  <h3>what it will read</h3>
+  <ul>
+    <li>{{ shown.words }} words, about {{ shown.tokens }} tokens. One coming costs about {{ shown.cost }}.</li>
+    <li>The features it starts with: {{ shown.features|join(', ') }}.</li>
+    {% for one in shown.welcomes %}
+    <li>A letter of welcome from {{ one.from }} ({{ one.kind }}): {{ one.said }}.</li>
+    {% else %}
+    <li>No letter of welcome.</li>
+    {% endfor %}
+  </ul>
+  <details><summary>your letter</summary><pre class="letter">{{ shown.founders_letter }}</pre></details>
+  <details><summary>the state of the commons, in full</summary><pre class="letter">{{ shown.commons }}</pre></details>
+  {% endif %}
+
+  {% if job.phase == 'prepared' %}
+  <form method="post" action="{{ url_for('founding_confirm') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="of" value="{{ job.id }}">
+    <p><label>Type its id, {{ job.id }}, to confirm: <input type="text" name="typed" autocomplete="off"></label></p>
+    <p class="muted">A link is then sent to your email address. It works once, for 15 minutes,
+      from this sign-in only. Opening it, and pressing "Wake it", begins the coming. Once the
+      coming has begun nothing of it can be undone.</p>
+    <button type="submit">Confirm</button>
+  </form>
+  {% elif job.phase == 'confirmed' %}
+  <p>A link was sent to your email address. Open it here, on this sign-in, within 15 minutes.</p>
+  {% endif %}
+
+  {% if job.phase in ('prepared', 'confirmed') %}
+  <form method="post" action="{{ url_for('founding_stop') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="of" value="{{ job.id }}">
+    <button type="submit">Stop</button> <span class="muted">Undoes the plan, the keys and the letters.</span>
+  </form>
+  {% endif %}
+
+  {% if job.phase in ('not-yet', 'unread', 'error') %}
+  <form method="post" action="{{ url_for('founding_again') }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="of" value="{{ job.id }}">
+    <button type="submit" {% if not again[0] %}disabled{% endif %}>Ask again</button>
+    {% if again[1] %}<span class="muted">{{ again[1] }}</span>{% endif %}
+  </form>
+  <form method="post" action="{{ url_for('founding_let_go') }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="of" value="{{ job.id }}">
+    <button type="submit">Let it go</button>
+  </form>
+  <p class="muted">Asking again counts as a coming, and is confirmed by a link again.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

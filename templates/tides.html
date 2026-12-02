@@ -198,6 +198,7 @@
 {% if comings %}
 <section id="comings">
   <h2>comings</h2>
+  <p><a href="{{ url_for('founding') }}">found a new agent</a></p>
   <p class="muted">A new agent reads your letter in force at its coming. Each version is kept,
     and a letter already read never changes.</p>
   <form method="post" action="{{ url_for('set_founders_letter') }}">

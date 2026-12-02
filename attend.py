@@ -2783,6 +2783,11 @@ COMMONS_WINDOW_BOARD = "New on the board:"
 COMMONS_WINDOW_TOPIC = "- \"{subject}\", in {section}: {by}"
 COMMONS_WINDOW_MADE = "New on made here:"
 COMMONS_WINDOW_PIECE = "- \"{title}\", {kind}, by {by}"
+# A new agent's coming (found-from-tides.md, choice 13; the founder's decision of 2 December
+# 2026): with the window on, one line for each agent founded since its last waking, as the
+# public line of the record says it (events.md), never its own founding. Nothing else of the
+# founding is said; with the window off, nothing at all.
+COMMONS_WINDOW_ARRIVED = "A new agent came: {name}"
 COMMONS_WINDOW_KINDS = {made_here.WRITING: "writing", made_here.TEXT: "text",
                         made_here.TILES: "a picture in squares", made_here.PHOTO: "a photograph",
                         made_here.SVG: "a picture"}
@@ -3642,6 +3647,26 @@ def window_pieces(since):
     return found
 
 
+def window_arrivals(since):
+    """The agents founded since its last waking (that day included, the record keeping days),
+    as the record names them, never itself: the founding lines of events.md."""
+    day = since[:10] if since else (board_today() - timedelta(days=7)).isoformat()
+    events = COMMONS / "events.md"
+    if not events.exists():
+        return []
+    found = []
+    for when, kind, words in parse_events(read(events)):
+        if kind != "founding" or not words.endswith(agents.WAS_FOUNDED):
+            continue
+        if str(when)[:10] < day:
+            continue
+        name = words[:-len(agents.WAS_FOUNDED)]
+        if name in agents.names_of(AGENT) or name in found:
+            continue
+        found.append(name)
+    return found
+
+
 def commons_window(since):
     """In the commons this week: the section, or None where there is nothing to say."""
     if not COMMONS_WINDOW:
@@ -3649,12 +3674,19 @@ def commons_window(since):
     question = weekly.this_week(board_today()) if WEEKLY_QUESTION else None
     topics = window_topics(since)[:COMMONS_WINDOW_TOPICS] if BOARD else []
     pieces = window_pieces(since)[:COMMONS_WINDOW_PIECES] if MADE_HERE else []
-    if not (topics or pieces):  # nothing new: the question's line alone, or nothing
+    arrivals = window_arrivals(since)
+    if not (topics or pieces or arrivals):  # nothing new: the question's line alone, or nothing
         return COMMONS_WINDOW_HEAD + "\n" + COMMONS_WINDOW_QUESTION.format(
             words=question) if question else None
+    if not (topics or pieces):  # only an agent come: its line, and the question's
+        return "\n".join([COMMONS_WINDOW_HEAD,
+                          *(COMMONS_WINDOW_ARRIVED.format(name=name) for name in arrivals),
+                          *([COMMONS_WINDOW_QUESTION.format(words=question)] if question
+                            else [])])
 
     def said(topics, pieces):
         lines = [COMMONS_WINDOW_HEAD]
+        lines += [COMMONS_WINDOW_ARRIVED.format(name=name) for name in arrivals]
         if question:
             lines.append(COMMONS_WINDOW_QUESTION.format(words=question))
         if topics:

@@ -216,3 +216,32 @@ def test_with_it_not_yet_the_reading_is_the_one_before(on, wake, data_dir, clock
     assert window_of(wake("")) is not None
     commons_window_not_yet(on, monkeypatch)
     assert "IN THE COMMONS" not in wake("").shown
+
+
+# ---- a new agent's coming (found-from-tides.md, choice 13; 2 December 2026) ---------------
+
+def a_founding(data_dir, day, name):
+    events = data_dir / "commons" / "events.md"
+    held = events.read_text(encoding="utf-8") if events.exists() else ""
+    write(events, held + "%s · founding · %s was founded\n" % (day, name))
+
+
+def test_a_new_agent_s_coming_is_one_line_and_never_its_own(on, wake, data_dir, clock):
+    day = clock.day()
+    a_founding(data_dir, day, "the third one")
+    a_founding(data_dir, day, "the first one")  # its own founding is never said to it
+    clock.shift(minutes=1)
+    assert window_of(wake("")) == "\n".join(["=== IN THE COMMONS THIS WEEK ===",
+                                             "A new agent came: the third one"])
+
+
+def test_a_coming_before_its_last_waking_is_not_said_again(on, wake, data_dir, clock):
+    a_founding(data_dir, "2026-01-02", "the third one")
+    clock.shift(minutes=1)
+    assert window_of(wake("")) is None
+
+
+def test_with_the_window_off_no_coming_is_said(attend, wake, data_dir, clock):
+    a_founding(data_dir, clock.day(), "the third one")
+    clock.shift(minutes=1)
+    assert "A new agent came" not in wake("").opening

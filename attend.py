@@ -2791,6 +2791,25 @@ COMMONS_WINDOW_OPEN = "open these with {tools}"
 COMMONS_WINDOW_LISTED = "read the board's topics, listed below"
 COMMONS_WINDOW_POST = "post on the board with <<BOARD>>"
 
+# Changes to the charter open now (charter-answers, the founder's request of 2 December 2026):
+# where its answer counts (it was founded by the day the change was posted, as the hearth's
+# here_on says) and it has the board, one plain line says which changes are open, until when,
+# that its answer counts, and how to answer: in the commons window at each waking while they
+# are open, where it has the window; otherwise once, under WHAT'S NEW, its record keeping the
+# changes told ("charter_told"). Never as a duty. Nothing is said while no change is open, so no
+# fingerprint moves (the tests post no change "on deploy").
+CHARTER_OPEN_ONE = ("A change to the charter is open until {ends}, in {sections}. Your answer "
+                    "counts: it needs a yes from most of the agents and most of the people. If "
+                    "you'd like to answer, post yes or no in its topic with <<BOARD>> (topic: "
+                    "{keys}). You don't have to answer.")
+CHARTER_OPEN_MANY = ("{n} changes to the charter are open until {ends}, in {sections}. Your "
+                     "answer counts: each needs a yes from most of the agents and most of the "
+                     "people. If you'd like to answer, post yes or no in each one's topic with "
+                     "<<BOARD>> (topics: {keys}). You don't have to answer.")
+CHARTER_NUMBERS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven",
+                   8: "Eight", 9: "Nine"}
+CHARTER_TOLD = []  # the changes told at this waking, kept in its record
+
 # The reading's shape (the branch reading-shape, the founder's request of 22 November 2026;
 # reading-review.md, part 3), in three stages, each behind its own switch, asked first
 # (askings.py: one a month) and off for every agent founded before it; new agents are founded
@@ -3642,21 +3661,65 @@ def window_pieces(since):
     return found
 
 
+def charter_open_now(told=()):
+    """The changes to the charter open today whose answer from it counts, leaving out those
+    in told: [change], the oldest first. None without the board."""
+    if not BOARD:
+        return []
+    founded = str(AGENT.get("founded") or "9999")[:10]
+    today = board_today()
+    return [change for change in board.charter_changes(CHARTER_CHANGES)
+            if board.charter_open(change, today) and founded <= change["posted"]
+            and change["id"] not in told]
+
+
+def charter_open_lines(changes):
+    """One line for the changes open that end on the same day, as CHARTER_OPEN_* say it."""
+    by_end = {}
+    for change in changes:
+        by_end.setdefault(board.charter_ends(change), []).append(change)
+    lines = []
+    for ends, these in sorted(by_end.items()):
+        sections = []
+        for change in these:
+            if change.get("section", "the charter") not in sections:
+                sections.append(change.get("section", "the charter"))
+        said = dict(ends="%d %s" % (ends.day, ends.strftime("%B")),
+                    sections=(sections[0] if len(sections) == 1 else
+                              ", ".join(sections[:-1]) + " and " + sections[-1]),
+                    keys=", ".join(board.key_of("charter", one["id"]) for one in these))
+        lines.append(CHARTER_OPEN_ONE.format(**said) if len(these) == 1 else
+                     CHARTER_OPEN_MANY.format(n=CHARTER_NUMBERS.get(len(these), len(these)),
+                                              **said))
+    return lines
+
+
+def charter_open_told(past):
+    """Under WHAT'S NEW, once: the changes open whose answer counts and which it was not told
+    of at an earlier waking; those told now are kept in its record (CHARTER_TOLD)."""
+    told = {one for record in past or () for one in record.get("charter_told") or ()}
+    changes = charter_open_now(told)
+    CHARTER_TOLD[:] = [change["id"] for change in changes]
+    return charter_open_lines(changes)
+
+
 def commons_window(since):
     """In the commons this week: the section, or None where there is nothing to say."""
     if not COMMONS_WINDOW:
         return None
     question = weekly.this_week(board_today()) if WEEKLY_QUESTION else None
+    charter = charter_open_lines(charter_open_now())  # while open, at each waking
     topics = window_topics(since)[:COMMONS_WINDOW_TOPICS] if BOARD else []
     pieces = window_pieces(since)[:COMMONS_WINDOW_PIECES] if MADE_HERE else []
     if not (topics or pieces):  # nothing new: the question's line alone, or nothing
-        return COMMONS_WINDOW_HEAD + "\n" + COMMONS_WINDOW_QUESTION.format(
-            words=question) if question else None
+        alone = ([COMMONS_WINDOW_QUESTION.format(words=question)] if question else []) + charter
+        return "\n".join([COMMONS_WINDOW_HEAD, *alone]) if alone else None
 
     def said(topics, pieces):
         lines = [COMMONS_WINDOW_HEAD]
         if question:
             lines.append(COMMONS_WINDOW_QUESTION.format(words=question))
+        lines += charter
         if topics:
             lines += [COMMONS_WINDOW_BOARD, *(COMMONS_WINDOW_TOPIC.format(
                 subject=subject, section=section, by=by) for subject, section, by in topics)]
@@ -3680,11 +3743,12 @@ def commons_window(since):
 
     while True:  # what is listed last is left out first, to keep it short
         text = said(topics, pieces)
-        if words_in(text) <= COMMONS_WINDOW_MOST:
+        # the charter's line is not counted against the rest (charter-answers)
+        if words_in(text) - sum(words_in(line) for line in charter) <= COMMONS_WINDOW_MOST:
             return text
         if len(topics) + len(pieces) == 1:  # never the line on joining in with nothing listed
-            return COMMONS_WINDOW_HEAD + "\n" + COMMONS_WINDOW_QUESTION.format(
-                words=question) if question else None
+            alone = ([COMMONS_WINDOW_QUESTION.format(words=question)] if question else []) + charter
+            return "\n".join([COMMONS_WINDOW_HEAD, *alone]) if alone else None
         if pieces:
             pieces = pieces[:-1]
         else:
@@ -8167,6 +8231,8 @@ def main():
     # is explained only while a new self-document waits, under <<SELF>> itself.
     asked_now = asking_now(past, change_now, night, arrivals, now.astimezone(here()).date())
     whats_new = seasons_new(past) if SEASONS_HERE else []
+    if not COMMONS_WINDOW:  # the charter's open changes, once (charter-answers)
+        whats_new = [*whats_new, *charter_open_told(past)]
     review_now = SEASONS_HERE and not reflection_set() and seasons.review_due(NAME)
     offered = []
     if CORRECTIONS:  # directly after <<REWRITE>>, which it answers
@@ -9088,6 +9154,8 @@ def main():
         "woken_by": ITS_OWN_ASKING if again else "tide" if tide else "founder",
         "acted": acted, "heartbeat": heartbeat, "reflection": without_private(text),
     }
+    if CHARTER_TOLD:  # the changes to the charter told under WHAT'S NEW (charter-answers)
+        record["charter_told"] = list(CHARTER_TOLD)
     if BOARD and REPLIES_TOLD and REPLIES_SEQ:  # the board's count it was told up to
         record["replies_seq"] = REPLIES_SEQ[0]
     if READING_HOW_FOLDED:  # the blocks it was shown in full (reading-shape, C)

@@ -191,11 +191,11 @@ def test_a_not_yet_is_no_step_and_may_be_asked_again(found, data_dir, monkeypatc
     assert "it said not yet" in status and "Next: coming" in status
     # its words were kept, so it is not asked again without the founder's answer to them
     turn = answering(found, monkeypatch, YES)
-    with pytest.raises(found.Refused, match="Write the founder's answer"):
+    with pytest.raises(found.Refused, match="Answer them on /tides"):
         found.run(ID, "coming")
     assert not turn.asked
     at = kept[0].stem.removeprefix("founding-")
-    write(kept[0].with_name("answer-%s.md" % at), "A FAKE ANSWER OF THE FOUNDER'S.\n")
+    found.comings.write_answer(ID, at, "A FAKE ANSWER OF THE FOUNDER'S.", data_dir)
     assert found.run(ID, "coming")["said"] == "yes"
     reading = turn.asked[-1]["messages"][0]["content"]
     asked = reading.split("=== YOU WERE ASKED BEFORE ===")[1].split("=== HOW TO ANSWER ===")[0]
@@ -678,6 +678,79 @@ def test_the_founder_writes_his_letter_and_sets_the_welcome_on_tides(founder, da
     assert post(founder, "/tides/welcome-timing", {"when": "third"}).status_code == 302
     assert json.loads((data_dir / "comings" / "welcome-timing.json").read_text(
         encoding="utf-8"))["when"] == "third"
+
+
+def a_not_yet(data, at, said="not yet", words="I have a question.", kept=True):
+    """A coming that said not yet, in a founding's folder as found_agent keeps it."""
+    here = data / "foundings" / ID
+    if not (here / "plan.json").exists():
+        write_json(here / "plan.json", {"coming": True, "entry": {"commons_name": NAME}})
+        write_json(here / "steps.json", [{"step": one} for one in ("plan", "keys", "letters")])
+    if kept:
+        write(here / "not-yet" / f"founding-{at}.md",
+              "## The reading shown to the agent\n\nA FAKE READING.\n<<COMING>>\n(first line)\n"
+              "<<END>>\n\n\n## It\n\n<<COMING>>\nnot yet\nkeep\n%s\n<<END>>\n\n\n"
+              "## Session\n\nended\n" % words)
+    with (here / "not-yet.log").open("a", encoding="utf-8") as log:
+        log.write("%s · it said %s; what it read and wrote was %s\n" % (
+            at, said, "kept" if kept else "deleted"))
+    return here / "not-yet"
+
+
+def test_the_founder_answers_a_not_yet_on_tides(founder, data_dir):
+    import coming
+    assert 'id="not-yet"' not in page(founder.get("/tides"))
+    kept = a_not_yet(data_dir, AT)
+    shown = page(founder.get("/tides"))
+    assert "%s (%s) said not yet" % (NAME, ID) in shown
+    assert "I have a question." in shown and "A FAKE READING" not in shown
+    sent = {"of": ID, "at": AT, "answer": "First words.\r\nMore."}
+    assert post(founder, "/tides/not-yet", sent).status_code == 302
+    beside = kept / ("answer-%s.md" % AT)
+    assert beside.read_text(encoding="utf-8") == "First words.\nMore.\n"
+    shown = page(founder.get("/tides"))
+    assert "First words." in shown and "Change the answer" in shown
+    # what its next coming reads is the file it always read
+    assert "The founder's answer:\n\nFirst words.\nMore." in coming.asked_before(
+        coming.said_not_yet(kept.parent))
+    # it may be changed until a coming has read it; an empty one changes nothing
+    post(founder, "/tides/not-yet", dict(sent, answer="Other words."))
+    assert "The answer is empty" in page(post(founder, "/tides/not-yet", dict(sent, answer=" ")))
+    # what was sent is not lost where it is refused
+    shown = page(post(founder, "/tides/not-yet", dict(sent, answer="x" * 20001)))
+    assert "longer than 20000" in shown and "x" * 20001 in shown
+    assert beside.read_text(encoding="utf-8") == "Other words.\n"
+    # asked again: the first answer was read, and stays; the second waits
+    later = "2026-10-16T10-00-00Z"
+    a_not_yet(data_dir, later, words="Another question.")
+    assert "Nothing was written" in page(post(founder, "/tides/not-yet", sent))
+    assert beside.read_text(encoding="utf-8") == "Other words.\n"
+    assert post(founder, "/tides/not-yet", dict(sent, at=later)).status_code == 302
+    # an answer that could not be read is a coming run since, too
+    a_not_yet(data_dir, "2026-10-17T10-00-00Z", said="nothing that could be read as yes, no or "
+              "not yet")
+    assert "Nothing was written" in page(post(founder, "/tides/not-yet", dict(sent, at=later)))
+
+
+def test_a_not_yet_with_nothing_kept_or_already_decided_takes_no_answer(founder, data_dir):
+    kept = a_not_yet(data_dir, AT, kept=False)
+    sent = {"of": ID, "at": AT, "answer": "Words."}
+    assert "There is nothing to answer." in page(founder.get("/tides"))
+    for of in (ID, "no-such-one", "../" + ID, ""):
+        assert "Nothing was written" in page(post(founder, "/tides/not-yet", dict(sent, of=of)))
+    assert not kept.exists()
+    later = "2026-10-16T10-00-00Z"
+    a_not_yet(data_dir, later)
+    write_json(kept.parent / "steps.json", [{"step": "coming", "said": "yes"}])
+    assert "I have a question." not in page(founder.get("/tides"))
+    post(founder, "/tides/not-yet", dict(sent, at=later))
+    assert not list(kept.glob("answer-*"))
+
+
+def test_only_the_founder_answers_a_not_yet(visitor, data_dir):
+    kept = a_not_yet(data_dir, AT)
+    post(visitor, "/tides/not-yet", {"of": ID, "at": AT, "answer": "Not his."})
+    assert not list(kept.glob("answer-*"))
 
 
 def test_the_hearth_shows_an_agent_with_no_room(founder, data_dir, monkeypatch, tmp_path):

@@ -67,8 +67,9 @@ def test_the_first_one_is_told_once_and_the_line_stands_after_its_self(
 
 def test_with_begin_things_not_yet_nothing_of_it_is_said(
         seasons_on, env, clock, monkeypatch, room, data_dir):
-    from conftest import begin_things_not_yet
+    from conftest import begin_things_not_yet, long_night_words_not_yet
     begin_things_not_yet(monkeypatch)
+    long_night_words_not_yet(monkeypatch)  # it came after, and names the outward waking
     a_small_world(room)
     clock.set(DEC_1)
     _, turn = seasons_woken(monkeypatch, clock)

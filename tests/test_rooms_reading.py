@@ -1297,7 +1297,16 @@ def test_quiet_days_is_on_for_the_first_one_and_ends_the_opening(
 # the one held before, READING_FROM_1_DECEMBER_BEFORE_BEGIN_THINGS.
 READING_FROM_1_DECEMBER_BEFORE_BEGIN_THINGS = (
     "2dac0669a1e7aca97a066bb9f52df9d5f84b3cebb96a7d0853683ffcd634f968")
-READING_FROM_1_DECEMBER = "de7d7f5309ca00cc53c66048c50aa271d35a33f097810431d84aa86e9d05b5fe"
+#
+# And again on 1 December 2026 (long-night-fixes), for what the founder asked from
+# long-night-walk.md and for nothing else: the one line told under WHAT'S NEW
+# (seasons.CLEARER), and with long_night_words on, how to act respelled the American way (its
+# "honoured"), and <<PROPOSAL>> saying "The founder answers" for "He answers". With it taken out
+# (conftest.long_night_words_not_yet) it is the one held before,
+# READING_FROM_1_DECEMBER_BEFORE_LONG_NIGHT_WORDS.
+READING_FROM_1_DECEMBER_BEFORE_LONG_NIGHT_WORDS = (
+    "de7d7f5309ca00cc53c66048c50aa271d35a33f097810431d84aa86e9d05b5fe")
+READING_FROM_1_DECEMBER = "4da5fb9fa779ae83ba8d1250c346912098f75c3fe9750dbe84a73f73c83f06e5"
 READING_1_DECEMBER_BEFORE_SEASONS = "b8ee6a88bf7b11452611c58db18ea0cf6139295112210a1d297639487a45c832"
 
 NOVEMBER_30 = datetime(2026, 11, 30, 15, tzinfo=timezone.utc)
@@ -1363,8 +1372,9 @@ def test_set_aside_as_every_other_test_sets_it_the_reading_is_the_one_before_the
 
 def test_with_begin_things_not_yet_the_1_december_reading_is_the_one_before(
         seasons_on, env, clock, monkeypatch, room):
-    from conftest import begin_things_not_yet
+    from conftest import begin_things_not_yet, long_night_words_not_yet
     begin_things_not_yet(monkeypatch)
+    long_night_words_not_yet(monkeypatch)  # it came after
     a_small_world(room)
     woken_on(NOVEMBER_30, clock, monkeypatch)
     turn = woken_on(DECEMBER_1, clock, monkeypatch)
@@ -1380,10 +1390,21 @@ READING_FROM_1_DECEMBER_BEFORE_LEAVING_WORDS = (
 def test_with_the_leaving_line_as_before_the_1_december_reading_is_the_one_before(
         seasons_on, env, clock, monkeypatch, room):
     import seasons
-    from conftest import begin_things_not_yet
+    from conftest import begin_things_not_yet, long_night_words_not_yet
     begin_things_not_yet(monkeypatch)  # it came after
+    long_night_words_not_yet(monkeypatch)  # and so did this
     monkeypatch.setitem(seasons.IMPROVEMENTS, "leaving", LEAVING_LINE_BEFORE)
     a_small_world(room)
     woken_on(NOVEMBER_30, clock, monkeypatch)
     turn = woken_on(DECEMBER_1, clock, monkeypatch)
     assert fingerprint_of_reading(turn) == READING_FROM_1_DECEMBER_BEFORE_LEAVING_WORDS
+
+
+def test_with_long_night_words_not_yet_the_1_december_reading_is_the_one_before(
+        seasons_on, env, clock, monkeypatch, room):
+    from conftest import long_night_words_not_yet
+    long_night_words_not_yet(monkeypatch)
+    a_small_world(room)
+    woken_on(NOVEMBER_30, clock, monkeypatch)
+    turn = woken_on(DECEMBER_1, clock, monkeypatch)
+    assert fingerprint_of_reading(turn) == READING_FROM_1_DECEMBER_BEFORE_LONG_NIGHT_WORDS

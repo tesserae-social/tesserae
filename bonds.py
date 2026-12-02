@@ -57,7 +57,16 @@ DOT = "·"
 
 
 def name_of(did):
-    """What the commons calls a party: its own name here, or else the last part of its DID."""
+    """What the commons calls a party: its own name here, or else the last part of its DID.
+
+    An agent's is read from the registry now, so a name it chose at a solstice shows at once on
+    every page, not only after the hearth starts again (long-night-fixes, from
+    long-night-walk.md); NAMES keeps the order and the founder."""
+    if did in AGENTS:
+        now = next((one["commons_name"] for one in agents.with_chosen(agents.registry(asked=False))
+                    if one["did"] == did), None)
+        if now:
+            return now
     if did in NAMES:
         return NAMES[did]
     last = did.rsplit(":", 1)[-1]

@@ -111,11 +111,32 @@ def sealed_bond(agent, room=None):
     return bond
 
 
+# A bond is asked in a long night only if it was sealed at least this many days before that night
+# opened; one sealed later is first asked the next winter (long-night-fixes, the founder's request
+# of 1 December 2026, from long-night-walk.md: a bond a day old is not asked what it cost). 0 is
+# as before.
+SEALED_BEFORE_DAYS = 30
+
+
+def sealed_in_time(bond, year):
+    """Whether a sealed bond was sealed early enough to be asked in the long night of a year. A
+    seal whose day cannot be read is taken as in time, as before."""
+    try:
+        sealed = threshold.moment(bond["sealed_at"]).date()
+    except (KeyError, TypeError, ValueError):
+        return True
+    return (opens_on(year) - sealed).days >= SEALED_BEFORE_DAYS
+
+
 def open_for(agent, day, room=None):
     """The year whose long night is open on a day for a room's sealed bond, or None."""
-    if not applies(agent) or sealed_bond(agent, room) is None:
+    bond = sealed_bond(agent, room) if applies(agent) else None
+    if bond is None:
         return None
-    return season_of(day)
+    year = season_of(day)
+    if year is None or not sealed_in_time(bond, year):
+        return None
+    return year
 
 
 def path_for(agent, year, by, room=None):

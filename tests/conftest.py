@@ -2419,6 +2419,17 @@ def begin_things_not_yet(monkeypatch):
     monkeypatch.setattr(seasons, "BEGINNINGS", {})
 
 
+def long_night_words_not_yet(monkeypatch):
+    """As before long-night-fixes (1 December 2026): no agent told of the clearer words, and
+    none on (seasons.CLEARER {}), and a bond asked in the long night however newly sealed
+    (solstice.SEALED_BEFORE_DAYS 0). Done before attend.py is loaded, the reading is exactly as
+    before."""
+    import seasons
+    import solstice
+    monkeypatch.setattr(seasons, "CLEARER", {})
+    monkeypatch.setattr(solstice, "SEALED_BEFORE_DAYS", 0)
+
+
 def commons_window_not_yet(module, monkeypatch):
     """attend.py's reading as it was before the commons window (commons-window, 22 November
     2026): no section "In the commons this week", even for an agent that said yes to it. No

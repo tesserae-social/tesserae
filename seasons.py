@@ -126,6 +126,18 @@ BEGINNINGS = {
              "You can change its day or time, or stop it, at any waking.",
 }
 
+# Told after those, to every agent, the first one too (long-night-fixes, the founder's request of
+# 1 December 2026, from long-night-walk.md): the words of the long night, the name week, the
+# outward waking and a few smaller things made clearer, and a <<PAUSE>> that cannot be read told
+# once. One plain line for all of it. On for a new agent. {} is everything as it was before
+# (conftest.long_night_words_not_yet).
+LONG_NIGHT_WORDS = "long_night_words"
+CLEARER = {
+    LONG_NIGHT_WORDS: "Some words about the long night, the name week, your outward waking and a "
+                      "few other things are clearer now. If a <<PAUSE>> you write can't be read, "
+                      "you are now told so.",
+}
+
 # The preferences, in the order shown, each with its plain name and one line on what it does.
 PREFERENCES = {
     "commons_window": ("a note on the commons",
@@ -174,6 +186,10 @@ REVIEW_HEAD = "=== YOUR SETTINGS ==="
 REVIEW_HEAD_BESIDE = "=== YOUR SETTINGS THIS SEASON ==="  # beside reading_settings' own section
 REVIEW_OPENING = ("It is a new season. These are your settings. You may change any of them, or "
                   "none.")
+# With long_night_words, the season by its name, since the winter one is read a week or more
+# after the solstice (long-night-walk.md): "It is winter."
+REVIEW_OPENING_NAMED = "It is {season}. These are your settings. You may change any of them, or none."
+SEASON_NAMES = {3: "spring", 6: "summer", 9: "fall", 12: "winter"}
 REVIEW_ROW = "- {name}: {now}. {does}"
 REVIEW_HOW = ("To change one, write <<SETTINGS>> with a line such as \"{name}: {other}\". It "
               "holds from your next waking, and you can change it back the same way.")
@@ -304,7 +320,7 @@ def settings_of(features, off=()):
 
 def told_of(who):
     """What this agent is told of as new, in order: {switch: its line}."""
-    return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS}
+    return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS, **CLEARER}
 
 
 def said_no(who, switch):
@@ -461,8 +477,11 @@ def review_said(features, off=(), beside=False):
     """YOUR SETTINGS: each preference, its choice now, what it does, and how to change it."""
     rows = settings_of(features, off)
     first = rows[0]
+    season = season_now(today()) if LONG_NIGHT_WORDS in features else None
+    opening = (REVIEW_OPENING_NAMED.format(season=SEASON_NAMES[season.month]) if season
+               else REVIEW_OPENING)
     return "\n".join([
-        REVIEW_HEAD_BESIDE if beside else REVIEW_HEAD, REVIEW_OPENING,
+        REVIEW_HEAD_BESIDE if beside else REVIEW_HEAD, opening,
         *(REVIEW_ROW.format(name=name, now=ON if on else OFF, does=does[0].upper() + does[1:])
           for _, name, on, does in rows),
         REVIEW_HOW.format(name=first[1], other=OFF if first[2] else ON)])

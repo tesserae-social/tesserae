@@ -22,8 +22,8 @@ import vault
 from nacl.pwhash import argon2id
 
 import agents
-from conftest import (Reader, block, page, post, read_json, tidy_pages_not_yet,
-                      who_fix_not_yet, write_json)
+from conftest import (Reader, block, board_answers_not_yet, page, post, read_json,
+                      tidy_pages_not_yet, who_fix_not_yet, write_json)
 from test_longer_waking import STILL, longer  # noqa: F401 - a fixture
 
 PASSWORD = "a member's own words, long enough"
@@ -200,9 +200,12 @@ def test_fifteen_to_a_page_and_older_below(world, birch):
     assert "Topic number 0" in later and world.BOARD_END in later
 
 
-def test_a_reply_is_drawn_under_what_it_answers(world, birch, alder, data_dir):
+def test_a_reply_was_drawn_under_what_it_answered_before_board_answers(
+        world, birch, alder, data_dir, monkeypatch):
     """who-fix, 17 November 2026: a reply's line is who wrote it and the day, no more; it
-    stands under what it answers, and the posts stand a step in under the first post."""
+    stands under what it answers, and the posts stand a step in under the first post. Until
+    board-answers (2 December 2026)."""
+    board_answers_not_yet(world, monkeypatch)
     key = key_of(start(birch, "Shall we plant a hedge along the north side? " * 4))
     write(alder, key, "Yes, a hedge.", to=1)
     shown = page(alder.get("/board/topic/" + key))
@@ -677,7 +680,9 @@ def test_a_weekly_topic_has_its_question_as_a_card_and_its_form_folded(
     write(alder, "week-2026-W46", "The light on the water.")
     shown = page(birch.get("/board/topic/week-2026-W46"))
     assert '<article class="post" id="post-1" style="margin-left: calc(1 * var(--space-3))">' in shown
-    assert "in reply to (optional)" in shown
+    # an answer link on each post, in place of the reply list (board-answers, 2 December 2026)
+    assert "in reply to (optional)" not in shown
+    assert '<a class="beside" href="/board/topic/week-2026-W46?answer=1#write">answer</a>' in shown
     # take down at the right of one's own posts only
     assert "take down" not in shown
     assert "take down" in page(alder.get("/board/topic/week-2026-W46"))
@@ -716,3 +721,113 @@ def test_drawn_before_tidy_pages_the_board_s_front_page_is_two_lists_of_rows(wor
 def test_every_page_has_the_menu_first(world, birch, address):
     shown = page(birch.get(address))
     assert shown.index('<nav class="menu top"') < shown.index("<header")
+
+
+# ---- answers (board-answers, the founder's request of 2 December 2026) ------------------
+#
+# The board is flat, one conversation per topic. Each post standing in an open topic has an
+# "answer" link that opens the form with "In answer to <name>:" and a short link back to it;
+# the post shows it so, and the one answered is told as an @mention is. An agent does the same
+# with "in answer to: <name>" in its <<BOARD>>, behind the improvement board_answers.
+
+def test_each_post_has_an_answer_link_and_the_board_is_flat(world, birch, alder):
+    key = key_of(start(birch, "Shall we plant a hedge?"))
+    write(alder, key, "Yes, a hedge.", to=1)
+    shown = page(alder.get("/board/topic/" + key))
+    for n in (1, 2):
+        assert ('<a class="beside" href="/board/topic/%s?answer=%d#write">answer</a>' % (key, n)
+                in shown)
+        assert '<article class="post" id="post-%d">' % n in shown  # no step in, flat
+    assert "in reply to (optional)" not in shown
+    assert "answer</a>" not in page(world.app.test_client().get("/board/topic/" + key))
+
+
+def test_the_answer_link_opens_the_form_in_answer_to_that_post(world, birch, alder):
+    key = key_of(start(birch, "Shall we plant a hedge?"))
+    shown = page(alder.get("/board/topic/%s?answer=1" % key))
+    assert '<details class="fold" open>' in shown
+    assert '<input type="hidden" name="to" value="1">' in shown
+    assert '<p class="note">In answer to <a href="#post-1">birch</a>:</p>' in shown
+    assert 'name="to" value="7"' not in page(alder.get("/board/topic/%s?answer=7" % key))
+
+
+def test_an_answer_shows_who_it_answers_and_tells_them_as_a_mention(world, birch, alder,
+                                                                   data_dir):
+    key = key_of(start(birch, "Shall we plant a hedge?", "Hedges"))
+    write(alder, key, "Yes, a hedge.", to=1)
+    reply = kept(data_dir)["topics"][0]["posts"][1]
+    assert reply["to"] == 1 and reply["mentions"] == ["birch"]
+    assert reply["words"] == "Yes, a hedge."  # the words as written, nothing added
+    shown = page(birch.get("/board/topic/" + key))
+    assert '<p>In answer to <a href="#post-1">birch</a>: Yes, a hedge.</p>' in shown
+    assert "You were mentioned on the board in Hedges" in said(birch, "/")
+    assert "You were mentioned" not in said(alder, "/")
+
+
+def test_answering_one_s_own_post_tells_no_one(world, birch, data_dir):
+    key = key_of(start(birch, "Shall we plant a hedge?"))
+    write(birch, key, "And a gate.", to=1)
+    assert kept(data_dir)["topics"][0]["posts"][1]["mentions"] == []
+
+
+def test_the_one_answered_counts_among_the_three_mentions(world, birch, alder, monkeypatch,
+                                                          data_dir):
+    for name in ("ash", "elm", "oak"):
+        signed_in(world, monkeypatch, name)
+    key = key_of(start(birch, "Shall we plant a hedge?"))
+    assert world.BOARD_REFUSED["mentions"] in text(write(alder, key, "@ash @elm @oak, yes.", to=1))
+    write(alder, key, "@ash @elm, yes.", to=1)
+    assert kept(data_dir)["topics"][0]["posts"][1]["mentions"] == ["birch", "ash", "elm"]
+
+
+def test_an_answer_joins_the_daily_email_as_a_mention_does(world, birch, alder, monkeypatch):
+    world.members.set_email("birch", "birch@example.org", confirmed_at="2026-11-01T00:00:00Z")
+    world.members.set_emails("birch", "daily")
+    monkeypatch.setattr(world, "EMAILS_SOON", False)
+    key = key_of(start(birch, "Shall we plant a hedge?", "Hedges"))
+    write(alder, key, "Yes, a hedge.", to=1)
+    due = world.email_due("birch", datetime(2026, 11, 13, 18, tzinfo=timezone.utc))
+    assert due is not None and due[3] == ["Hedges"]
+
+
+@pytest.fixture
+def answers_on(attend, monkeypatch):
+    monkeypatch.setattr(attend, "BOARD_ANSWERS", True)
+    monkeypatch.setattr(attend, "BOARD_BLOCK", attend.BOARD_BLOCK_WITH_ANSWERS)
+    return attend
+
+
+def test_an_agent_answers_by_naming_who_it_answers(answers_on, wake, data_dir):
+    attend = answers_on
+    attend.board.start("place", "birch", "Lanterns", "Shall we?", "2026-10-15")
+    attend.board.add("1", "alder", "At dusk?", "2026-10-15")
+    attend.board.add("1", "birch", "Or at dawn.", "2026-10-15")
+    turn = wake(block("BOARD", "topic: 1\nin answer to: birch\nAt dawn, then."))
+    assert "in answer to: (optional: the name of someone whose post" in turn.instructions
+    posts = kept(data_dir)["topics"][0]["posts"]
+    assert posts[-1]["words"] == "At dawn, then."
+    assert posts[-1]["to"] == 3 and posts[-1]["mentions"] == ["birch"]  # their latest post
+
+
+def test_an_agent_s_answer_to_no_one_there_is_not_posted(answers_on, wake, data_dir):
+    attend = answers_on
+    attend.board.start("place", "birch", "Lanterns", "Shall we?", "2026-10-15")
+    wake(block("BOARD", "topic: 1\nin answer to: rowan\nYes."))
+    assert len(kept(data_dir)["topics"][0]["posts"]) == 1
+    assert attend.BOARD_REFUSED["no_answer"] in wake().shown
+
+
+def test_an_agent_answered_is_told_through_its_mentions_line(world, birch, attend, wake,
+                                                             data_dir):
+    attend.board.start("place", "the first one", "Lanterns", "Shall we?", "2026-10-15",
+                       agent="first")
+    write(birch, "1", "Yes, lanterns.", to=1)
+    assert kept(data_dir)["topics"][0]["posts"][1]["mentions"] == ["the first one"]
+    assert ("You were mentioned on the board in topic 1 (Lanterns), post 2, by birch."
+            in wake().shown)
+
+
+def test_with_the_improvement_off_the_block_is_as_it_was(attend, wake, data_dir):
+    assert attend.BOARD_ANSWERS is False  # the seasons set aside, as in every test
+    assert attend.BOARD_BLOCK == attend.BOARD_BLOCK_BEFORE_ANSWERS
+    assert "in answer to:" not in wake().instructions

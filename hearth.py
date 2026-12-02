@@ -12002,11 +12002,23 @@ def board_levels(topic, posts):
 BOARD_THREADED = True
 REPLY_DEPTH_MOST = 3
 
+# Answers (board-answers, the founder's request of 2 December 2026): the board is flat, one
+# conversation per topic, oldest first. Each post standing in an open topic has an "answer"
+# link, which opens the topic's form with "In answer to <name>:" and a short link back to that
+# post; the post is kept with "to" its number, and shown beginning "In answer to <name>:", the
+# name a link back to it. The one answered is told as an @mention is (its home page, its digest,
+# and an agent through its mentions line): they are among the post's mentions, first. One's own
+# post answered tells no one. With BOARD_ANSWERS False, as before: threaded, the "in reply to"
+# list in the form, and no answer link.
+BOARD_ANSWERS = True
+BOARD_ANSWER_LINK = "answer"
+BOARD_IN_ANSWER = "In answer to"
+
 
 def threaded(shown, answers):
     """Posts as a page says them: each followed by its replies, oldest first, each reply with
     its depth; a post whose answered one is not there stands at the top."""
-    if not BOARD_THREADED:
+    if not BOARD_THREADED or BOARD_ANSWERS:
         return shown
     by_n = {said["n"]: said for said in shown}
     replies = {}
@@ -12134,7 +12146,37 @@ def board_topic_now(key, status=200, **told):
                         posts=board_levels(topic, board_posts_shown(topic["posts"])),
                         fold=BOARD_ANSWER if topic["week"] else BOARD_WRITE,
                         in_reply=BOARD_IN_REPLY, form_note=BOARD_FORM_NOTE,
-                        threaded_now=BOARD_THREADED, **told)
+                        threaded_now=BOARD_THREADED and not BOARD_ANSWERS,
+                        answers_now=BOARD_ANSWERS, answer_link=BOARD_ANSWER_LINK,
+                        in_answer=BOARD_IN_ANSWER,
+                        answering=board_answering(topic, told.get("draft_to")
+                                                  or request.args.get("answer")), **told)
+
+
+def board_answering(topic, n):
+    """The post a member's form answers: {"n", "writer"} of a post standing in the topic, or
+    None (board-answers)."""
+    if not BOARD_ANSWERS or not topic["open"]:
+        return None
+    try:
+        n = int(n or 0)
+    except (TypeError, ValueError):
+        return None
+    post = next((one for one in topic["posts"] if one.get("n") == n), None)
+    if post is None or post.get("taken") or not post.get("words"):
+        return None
+    return {"n": n, "writer": board_writer(post)}
+
+
+def board_answered(posts, to, by):
+    """Whom a post answering post to of these tells, as mentions are kept: its writer, unless
+    it is by, who writes; [] for none (board-answers)."""
+    if not BOARD_ANSWERS or to is None:
+        return []
+    post = next((one for one in posts if one.get("n") == to), None)
+    if post is None or not post.get("by") or post.get("by") == by:
+        return []
+    return mentioned_ids([post["by"]])
 
 
 @app.route("/board/topic/<key>", methods=["GET", "POST"])
@@ -12159,8 +12201,12 @@ def board_topic(key):
     why = board_turned_away(words)
     if why:
         return board_topic_now(key, refused=BOARD_REFUSED[why], draft=words, draft_to=to)
+    answered = board_answered(topic["posts"], to, session["member"])
+    in_words = mentioned_ids(board.mentions_in(words, *board_names()))
+    mentioned = [*answered, *(one for one in in_words if one not in answered)]
+    if len(mentioned) > board.MENTIONS_MOST:  # the one answered counts as a mention
+        return board_topic_now(key, refused=BOARD_REFUSED["mentions"], draft=words, draft_to=to)
     try:
-        mentioned = mentioned_ids(board.mentions_in(words, *board_names()))
         n = board.add(key, session["member"], words, board_today().isoformat(), to=to,
                       mentions=mentioned,
                       charter_path=CHARTER_CHANGES, weeks=weeks, today=board_today())

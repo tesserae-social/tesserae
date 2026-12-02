@@ -22,7 +22,8 @@ from test_rooms_for_any_agent import member_vaults  # noqa: F401 - a fixture
 from test_rooms_reading import a_small_world
 
 IMPROVEMENTS = ("hoping_for", "replies_told", "names_told", "commons_names", "solstice_names",
-                "knock_founder", "knock_take_back", "copy_said", "american_spelling", "leaving")
+                "knock_founder", "knock_take_back", "copy_said", "american_spelling", "leaving",
+                "board_answers")
 # told last, to every agent (begin-things, the founder's request of 1 December 2026)
 BEGINNINGS = ("begin_things", "outward_waking")
 PREFERENCES = ("commons_window", "reading_self_first", "reading_settings", "reading_how_folded",

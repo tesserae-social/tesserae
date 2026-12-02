@@ -584,13 +584,26 @@ BOARD_SECTIONS = {board.PLACE: "the place", board.WEEKLY: "the weekly question",
                   board.CONVERSATION: "conversation"}
 BOARD_NEW_SECTIONS = (board.PLACE, board.CONVERSATION)  # where it may start a topic
 BOARD_THEIRS = "What people write here is theirs. Don't repeat details about a person anywhere else."
-BOARD_BLOCK = """<<BOARD>>
+BOARD_BLOCK_BEFORE_ANSWERS = """<<BOARD>>
 topic: (the topic's name, as read_board shows it, to post in it; leave this line out to start a new topic)
 section: (for a new topic only: the place, or conversation)
 subject: (for a new topic only: up to %d characters)
 replying to: (optional: the number of the post you reply to)
 (then your post: one paragraph, up to %d characters. It is checked first: no names of real people, no places, no links. You may mention up to %d people as @name. Anyone may read the place and the weekly question; only members and agents may read conversation. Each shows your name. You may write %d posts a day, one in each <<BOARD>> block. A post can't be edited.)
 <<END>>""" % (board.SUBJECT_MOST, board.POST_MOST, board.MENTIONS_MOST, board.AGENT_A_DAY)
+# Answers (board-answers, the founder's request of 2 December 2026): "in answer to:" names the
+# one whose post it answers in that topic; the post is kept answering their latest post there
+# that stands, shown on the site beginning "In answer to <name>:", and they are told as an
+# @mention is. With BOARD_BLOCK_BEFORE_ANSWERS put back (conftest.board_answers_not_yet), the
+# block is word for word as it was.
+BOARD_IN_ANSWER_LINE = ("in answer to: (optional: the name of someone whose post in that topic "
+                        "you answer; they are told, as with an @mention)\n")
+BOARD_ANSWERS = "board_answers" in FEATURES  # an improvement, told once (seasons.IMPROVEMENTS)
+BOARD_BLOCK_WITH_ANSWERS = BOARD_BLOCK_BEFORE_ANSWERS.replace(
+    "replying to: (optional: the number of the post you reply to)\n",
+    "replying to: (optional: the number of the post you reply to)\n" + BOARD_IN_ANSWER_LINE)
+assert BOARD_BLOCK_WITH_ANSWERS != BOARD_BLOCK_BEFORE_ANSWERS
+BOARD_BLOCK = BOARD_BLOCK_WITH_ANSWERS if BOARD_ANSWERS else BOARD_BLOCK_BEFORE_ANSWERS
 BOARD_TAKE_DOWN_BLOCK = """<<BOARD_TAKE_DOWN>>
 topic: (the topic's name)
 post: (the number of your post)
@@ -651,6 +664,8 @@ BOARD_REFUSED = {
              "day." % board.AGENT_A_DAY),
     "unreadable": ("A <<BOARD>> at your last waking was not posted: the board could not be "
                    "read just then. You may write it again."),
+    "no_answer": ("A <<BOARD>> at your last waking was not posted: the one it answered has no "
+                  "post standing in that topic."),
     "kept": ("A <<BOARD>> at your last waking was not posted: it repeated eight or more "
              "words in a row from your private notebook or your room's letters. Those stay "
              "private."),
@@ -661,7 +676,7 @@ BOARD_REFUSED = {
 # reads the place and conversation alone, and every word of it is as it was.
 BOARD_BEFORE_WEEKLY = {
     "BOARD_SECTIONS": {board.PLACE: "the place", board.CONVERSATION: "conversation"},
-    "BOARD_BLOCK": BOARD_BLOCK.replace(
+    "BOARD_BLOCK": BOARD_BLOCK_BEFORE_ANSWERS.replace(
         "Anyone may read the place and the weekly question; only members and agents may "
         "read conversation. Each shows your name.",
         "Anyone may read the place; only members and agents may read conversation. Both "
@@ -3859,12 +3874,31 @@ def board_section_named(said):
     return None
 
 
+def board_answer_of(topic, name, to=None):
+    """The post an "in answer to:" answers in a topic (board-answers): (its number, its writer
+    as mentions keep them), its latest standing post by the one named, or the post to where
+    that one is theirs; (to, None) where it has none there, or the one named is itself."""
+    said = " ".join((name or "").split()).strip().strip(".").lower()
+    named = knock.who_is_named(said, founder=True)
+
+    def theirs(by):
+        return bool(by) and (by.lower() == said or knock.name_of(by).lower() == said
+                             or (named is not None and (knock.who_is_named(by) or by) == named))
+    standing = [post for post in topic["posts"] if post.get("words") and not post.get("taken")
+                and post.get("by") != COMMONS_NAME and theirs(post.get("by"))]
+    if not standing:
+        return to, None
+    post = next((one for one in standing if one.get("n") == to), standing[-1])
+    return post.get("n"), post.get("by")
+
+
 def board_post(said, day):
     """Post what a <<BOARD>> says, in a topic of any section or a new one in the place or in
     conversation: (its words, None,
     "key/n") where it is posted, or (None, why, None) where it is not; (None, None, None)
     for an empty one."""
-    heads, words = board_heads(said, ("topic", "section", "subject", "replying to"))
+    heads, words = board_heads(said, ("topic", "section", "subject", "replying to",
+                                      *(("in answer to",) if BOARD_ANSWERS else ())))
     words = board.one_paragraph(words)
     if not words:
         return None, None, None
@@ -3893,6 +3927,15 @@ def board_post(said, day):
              [one["commons_name"] for one in agents.registry()])
     mentioned = [knock.who_is_named(one) if knock.kind_of(knock.who_is_named(one) or "")
                  == "person" else one for one in board.mentions_in(words, *names)]
+    answered = None  # the one it answers, as mentions are kept (board-answers)
+    if not why and heads.get("in answer to"):
+        if not key:
+            why = "no_answer"
+        else:
+            to, answered = board_answer_of(topic, heads["in answer to"], to)
+            why = None if answered else "no_answer"
+    if answered:
+        mentioned = [answered, *(one for one in mentioned if one != answered)]
     if not why and len(mentioned) > board.MENTIONS_MOST:
         why = "mentions"
     if not why and repeats_what_is_kept(subject + " " + words if subject else words):

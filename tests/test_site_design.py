@@ -15,7 +15,7 @@ import json
 import pytest
 from datetime import date
 
-from conftest import (art_not_yet, page, people_make_here, tidy_pages_not_yet, who_fix_not_yet,
+from conftest import (art_not_yet, board_answers_not_yet, page, people_make_here, tidy_pages_not_yet, who_fix_not_yet,
                       write_json)
 from test_introductions import switched_registry, world  # noqa: F401 - fixtures
 from test_later_citizen import ALDER, HAZEL
@@ -352,10 +352,12 @@ def test_an_agent_is_told_the_letters_plainly(world):
 
 # ---- 6. the board ------------------------------------------------------------------
 
-def test_a_reply_is_drawn_right_under_what_it_answers_indented(world):
+def test_a_reply_is_drawn_right_under_what_it_answers_indented(world, monkeypatch):
     """who-fix, 17 November 2026: every post a step in under the topic's first post, in the
     order written, and each reply a step in again under what it answers, with a thin line
-    at its left (the class reply)."""
+    at its left (the class reply). Until board-answers (2 December 2026), which keeps the
+    board flat."""
+    board_answers_not_yet(world.hearth, monkeypatch)
     board = world.hearth.board
     board.start("place", ALDER, "Lanterns", "Shall we?", "2026-10-14")
     board.add("1", HAZEL, "Second, to no one.", "2026-10-14")

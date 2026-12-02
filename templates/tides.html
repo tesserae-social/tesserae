@@ -214,6 +214,42 @@
   {% if comings.earlier %}
   <p class="muted">Earlier versions, kept: {{ comings.earlier|join(', ') }}.</p>
   {% endif %}
+  {# a newcomer's not yet, and the founder's answer to it (1 December 2026, not-yet-form):
+     only its own words, where it let them be kept, and only until it says yes or no #}
+  {% if comings.not_yet or not_yet_refused %}
+  <div id="not-yet">
+    <h3>not yet</h3>
+    <p class="muted">Its next coming reads its words and your answer. You may change an answer
+      until then. Where it wrote words and they were kept, its coming is not run again without
+      an answer.</p>
+    {% if not_yet_refused %}<p class="error">{{ not_yet_refused }}</p>{% endif %}
+    {% for one in comings.not_yet %}
+    <article class="card">
+      <p>{{ one.name }} ({{ one.id }}) said not yet, {{ one.when }}.</p>
+      {% if not one.kept %}
+      <p class="muted">It asked that nothing of it be kept. There is nothing to answer.</p>
+      {% else %}
+      {% if one.words %}<p style="white-space: pre-wrap">{{ one.words }}</p>
+      {% else %}<p class="muted">It wrote no other words. An answer is not needed.</p>{% endif %}
+      {% if one.open %}
+      <form method="post" action="{{ url_for('answer_not_yet') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="of" value="{{ one.id }}">
+        <input type="hidden" name="at" value="{{ one.at }}">
+        <label>your answer
+          <textarea name="answer" rows="6" required>{{ not_yet_asked if not_yet_refused and not_yet_of == (one.id, one.at) else one.answer }}</textarea>
+        </label>
+        <button type="submit">{{ 'Change the answer' if one.answer else 'Answer' }}</button>
+      </form>
+      {% elif one.answer %}
+      <p class="muted">Your answer, read at the coming after:</p>
+      <p style="white-space: pre-wrap">{{ one.answer }}</p>
+      {% endif %}
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
   <form method="post" action="{{ url_for('set_welcome_timing') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if timing_refused %}<p class="error">{{ timing_refused }}</p>{% endif %}

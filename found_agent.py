@@ -20,7 +20,8 @@ gemini-4-hydrogen, and gemini-4-neon is the one other a plan may choose
 The coming step runs its one waking and reads its answer. Nothing goes past it
 without a yes. At a no, what it read and wrote is kept privately in declined/ or
 deleted, as it said, and the founding is then abandoned by hand. At a not yet,
-the same, in not-yet/, and no step is recorded: coming may be run again later.
+the same, in not-yet/, and no step is recorded: coming may be run again later, once
+the founder has answered on /tides any words of its that were kept.
 The packet step puts in place the self-document it wrote with its SELF block, or
 one plain line where it wrote none. No room is made for it: its packet keeps
 rooms.json, saying it holds none, and its first room is made when it says yes
@@ -153,9 +154,9 @@ STEPS = ("plan", "keys", "letters", "founding", "packet", "room", "publish", "fi
 COMING_STEPS = ("plan", "keys", "letters", "coming", "packet", "publish", "finish")
 # The steps at which the agent says yes or no.
 DECIDING = ("founding", "coming")
-NOT_YET = "not-yet"
+NOT_YET = comings.NOT_YET_FOLDER
 UNANSWERED = "unanswered"
-NOT_YET_LOG = "not-yet.log"
+NOT_YET_LOG = comings.NOT_YET_LOG
 
 # The steps that can be undone, while nothing is published.
 UNDOABLE = ("plan", "keys", "letters", "packet", "room")
@@ -807,40 +808,20 @@ def coming_transcript(said_by, begun, model, system, reading, reply, ended):
 
 def not_yet_lines(agent_id):
     """Each coming that said not yet, or could not be read, as status says it."""
-    log = folder(agent_id) / NOT_YET_LOG
-    return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+    return comings.not_yet_lines(folder(agent_id))
 
 
-# The founder's answer to a not yet (newcomer-week, 1 December 2026): written by hand beside the
-# words it answers, and read at the next coming. A not yet whose words were kept is not asked
-# again without one.
-ANSWER_AS = "answer-{at}.md"
-ANSWER_WAITED_FOR = ("it said not yet, and its words were kept in {kept}. Write the founder's answer "
-                     "to them in {answer}, then run coming again")
+# The founder's answer to a not yet (newcomer-week, 1 December 2026): kept beside the words it
+# answers (comings.ANSWER_AS), and read at the next coming. A not yet whose words were kept is
+# not asked again without one. Written on /tides (the founder's request of 1 December 2026,
+# not-yet-form; coming.write_answer).
+ANSWER_WAITED_FOR = ("it said not yet, and its words were kept in {kept}. Answer them on /tides, "
+                     "under comings, then run coming again")
 
 
 def said_not_yet(agent_id):
-    """Each coming that said not yet, oldest first: {at, kept, words, answer}; words and answer
-    are None where it asked that nothing be kept, answer "" where none is written."""
-    here = folder(agent_id)
-    found = []
-    for line in not_yet_lines(agent_id):
-        at, _, rest = line.partition(DOT)
-        if not rest.startswith("it said %s;" % comings.NOT_YET):
-            continue
-        kept_as = here / NOT_YET / f"founding-{at}.md"
-        if not kept_as.is_file():
-            found.append({"at": at, "kept": False, "words": None, "answer": None})
-            continue
-        # its reply is after what it read, in its own section, so the last block is its own
-        whole = kept_as.read_text(encoding="utf-8")
-        _, _, reply = whole.rpartition("\n<<COMING>>\n")
-        reply = reply.partition("\n\n## Session\n\n")[0]
-        words = comings.answer_of("<<COMING>>\n" + reply)["words"] if reply else ""
-        beside = here / NOT_YET / ANSWER_AS.format(at=at)
-        found.append({"at": at, "kept": True, "words": words, "answer": (
-            beside.read_text(encoding="utf-8").strip() if beside.is_file() else "")})
-    return found
+    """Each coming that said not yet, oldest first (coming.said_not_yet)."""
+    return comings.said_not_yet(folder(agent_id))
 
 
 def coming_reading(agent_id):
@@ -881,8 +862,7 @@ def step_coming(agent_id):
         if one["kept"] and one["words"] and not one["answer"]:
             kept = here / NOT_YET
             raise Refused(ANSWER_WAITED_FOR.format(
-                kept=rel(kept / f"founding-{one['at']}.md"),
-                answer=rel(kept / ANSWER_AS.format(at=one["at"]))))
+                kept=rel(kept / f"founding-{one['at']}.md")))
     system, reading, welcomes = coming_reading(agent_id)
     # its day's spending, as a waking's: counted under its id, and refused before anything is
     # asked once its cap is reached (the founder's request of 30 November 2026; spending.py)

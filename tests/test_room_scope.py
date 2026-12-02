@@ -227,3 +227,33 @@ def test_an_errand_is_shown_and_answered_only_in_its_own_room(world):
     assert (world.home / "errands" / ERRAND).exists()
     shown = world.wake().shown
     assert HAZELS_ERRAND not in shown  # the second one's reading has its first room's alone
+
+
+# ---- letters -------------------------------------------------------------------------------
+
+def test_a_letter_shows_only_in_the_room_it_went_to_whatever_the_reflection_setting(world):
+    reflection = "\n".join([
+        "I WROTE TWO LETTERS TODAY.",
+        "<<LETTER>>", "to: alder", "A LETTER FOR ALDER ALONE.", "<<END>>",
+        "<<LETTER>>", "to: hazel", "A LETTER FOR HAZEL ALONE.", "<<END>>",
+        "<<LETTER>>", "A LETTER WITH NO TO, FOR THE FIRST ROOM.", "<<END>>"])
+    write_json(world.data / "packets" / "second" / "attendances"
+               / "attendance-2026-10-14T09-00-00Z.json",
+               {"at": "2026-10-14T09-00-00Z", "heartbeat": "attended", "acted": [],
+                "reflection": reflection})
+    assert read_json(world.data / "packets" / "second" / "preferences.json")[
+        "reflection"] == "open"
+    alders = (alders_room(world), page(world.client.get("/agents/second/attendances")))
+    hazels = (hazels_room(world), page(world.hazel.get("/agents/second/attendances")))
+    for said in alders:
+        assert "A LETTER FOR ALDER ALONE." in said and "FOR THE FIRST ROOM." in said
+        assert "A LETTER FOR HAZEL ALONE." not in said
+        assert "I WROTE TWO LETTERS TODAY." in said
+    for said in hazels:
+        assert "A LETTER FOR HAZEL ALONE." in said
+        assert "A LETTER FOR ALDER ALONE." not in said and "FOR THE FIRST ROOM." not in said
+        assert "(wrote a letter to another of its rooms: private)" in said
+    # its own record keeps every word
+    kept = read_json(world.data / "packets" / "second" / "attendances"
+                     / "attendance-2026-10-14T09-00-00Z.json")
+    assert kept["reflection"] == reflection

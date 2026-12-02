@@ -974,11 +974,63 @@ FIRST_ROOM_ACTS = (the_waking.ERRAND_ACT, the_waking.ASK_ACT, the_waking.SEAL_AC
                    "answered a bond proposal", "released the bond")
 
 
-def attendance_records(prefs, agent=None, elsewhere=False):
+# A letter it wrote is its room's (room-scope, the founder's request of 1 December 2026): in
+# a reflection shown anywhere, a <<LETTER>> block stands whole only where it went - its first
+# line "to:" naming that room as attend.letters_to_rooms reads it, or, with no "to:", its
+# first room - and is one quiet line in every other room's page and wakings, whatever its
+# reflection setting. Its own record, on disk, keeps every word.
+LETTER_ELSEWHERE = "(wrote a letter to another of its rooms: private)"
+
+
+def letter_names(agent, room_ids):
+    """Every way the agent's "to:" may name one of these rooms, lowercased."""
+    names = set()
+    for view in rooms.of(agent["id"]):
+        if view.id not in room_ids:
+            continue
+        names |= {view.other.lower(), view.id.lower()}
+        if view.parties[0] == knock.FOUNDER_ADDRESS:
+            names |= {knock.FOUNDER_ADDRESS, knock.FOUNDER_NAME}
+    return names
+
+
+def letters_only_to(reflection, agent, room_ids):
+    """A reflection with each <<LETTER>> to a room not among room_ids as one quiet line."""
+    names = letter_names(agent, room_ids)
+    first_room = agent.get("room") in room_ids
+    shown, held = [], None
+    for line in reflection.split("\n"):
+        said = line.strip()
+        if held is None:
+            if said == "<<LETTER>>":
+                held = [line]
+            else:
+                shown.append(line)
+            continue
+        held.append(line)
+        if said != "<<END>>":
+            continue
+        opening = next((one.strip() for one in held[1:-1] if one.strip()), "")
+        if opening.lower().startswith("to:"):
+            named = opening[3:].strip().strip(".").strip().lower()
+            ours = named in names
+        else:
+            ours = first_room
+        shown.extend(held if ours else [LETTER_ELSEWHERE])
+        held = None
+    if held is not None:  # a letter never closed: kept back unless it is plainly ours
+        shown.append(LETTER_ELSEWHERE)
+    return "\n".join(shown)
+
+
+def attendance_records(prefs, agent=None, elsewhere=False, room_ids=None):
     """Every attendance log of an agent's, the first one's where none is named, newest
     first, ready to be shown: a reflection withheld, or empty, as None. elsewhere, for a
-    reader who is not a party to its first room: nothing of that room's own (ELSEWHERE_QUIETLY)."""
+    reader who is not a party to its first room: nothing of that room's own (ELSEWHERE_QUIETLY).
+    room_ids: the rooms whose letters may be shown (letters_only_to); its first room's alone
+    where none are named."""
     agent = agent or agents.first()
+    room_ids = set(room_ids) if room_ids is not None else {agent["room"]}
     records = []
     for path in newest_first(packet_of(agent["id"]) / ATTENDANCES.name, "*.json"):
         log = json.loads(read_text(path))
@@ -997,7 +1049,8 @@ def attendance_records(prefs, agent=None, elsewhere=False):
             "heartbeat": log.get("heartbeat", ""),
             "acted": acted,
             "reflection": (None if hidden or not log.get("reflection")
-                           else as_prose(without_kept_blocks(log["reflection"], quietly))),
+                           else as_prose(without_kept_blocks(
+                               letters_only_to(log["reflection"], agent, room_ids), quietly))),
         })
     return records
 
@@ -7759,7 +7812,8 @@ def room_wakings(room):
     prefs = preferences(agent)
     return {"room_agent": agent,
             "room_wakings": attendance_records(prefs, agent,
-                                               elsewhere=agent.get("room") != room.id),
+                                               elsewhere=agent.get("room") != room.id,
+                                               room_ids=[room.id]),
             "wakings_shown": WAKINGS_SHOWN, "room_rhythm": rhythm_note(agent["id"]),
             "room_reflections": None if is_first_room(room) else reflection_note(prefs)}
 
@@ -8671,11 +8725,14 @@ def attendances_page(agent=None, **told):
     """
     # the founder's own /attendances is the first one's, his room's: never another room's
     elsewhere = agent is not None and not in_its_first_room(agent)
+    agent_named = agent is not None
     agent = agent or agents.first()
     prefs = preferences(agent)
     return render_template("attendances.html", agent=agent,
                            keeping=agent["id"] == rooms.FIRST,
-                           records=attendance_records(prefs, agent, elsewhere=elsewhere),
+                           records=attendance_records(
+                               prefs, agent, elsewhere=elsewhere,
+                               room_ids=rooms_shared(agent) if agent_named else None),
                            shown=WAKINGS_SHOWN,
                            reflection_note=reflection_note(prefs),
                            rhythm_note=rhythm_note(agent["id"]), pause=pause_shown(agent["id"]),

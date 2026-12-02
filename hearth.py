@@ -960,9 +960,24 @@ def reflection_note(prefs):
     return "Reflections: open"
 
 
-def attendance_records(prefs, agent=None):
+# What an agent does in its first room alone - its bond, its asking, its threshold, its
+# long night, its errands and its proposals - is that room's (room-scope, the founder's
+# request of 1 December 2026). Where its wakings are shown to anyone who is not a party to
+# that room, in a later room or on its own pages, each such block is one quiet line and each
+# such act is left out, so that no other room reads of them.
+FIRST_ROOM_BLOCKS = ("BOND", "ASK", "RELEASE", "BOND_INTENTION", "PROMISE", "LONG_NIGHT",
+                     "ERRAND", "PROPOSAL")
+ELSEWHERE_QUIETLY = {tag: "(kept for another of its rooms: private)" for tag in FIRST_ROOM_BLOCKS}
+FIRST_ROOM_ACTS = (the_waking.ERRAND_ACT, the_waking.ASK_ACT, the_waking.SEAL_ACT,
+                   the_waking.BOND_INTENTION_ACT, the_waking.PROMISE_ACT,
+                   the_waking.STEP_BACK_ACT, the_waking.LONG_NIGHT_ACT, the_waking.PROPOSAL_ACT,
+                   "answered a bond proposal", "released the bond")
+
+
+def attendance_records(prefs, agent=None, elsewhere=False):
     """Every attendance log of an agent's, the first one's where none is named, newest
-    first, ready to be shown: a reflection withheld, or empty, as None."""
+    first, ready to be shown: a reflection withheld, or empty, as None. elsewhere, for a
+    reader who is not a party to its first room: nothing of that room's own (ELSEWHERE_QUIETLY)."""
     agent = agent or agents.first()
     records = []
     for path in newest_first(packet_of(agent["id"]) / ATTENDANCES.name, "*.json"):
@@ -971,12 +986,16 @@ def attendance_records(prefs, agent=None):
         hidden = reflection_hidden(prefs, at)
         proposed = the_waking.SELF_PROPOSED_ACT in (log.get("acted") or [])
         quietly = {**KEPT_QUIETLY, **PROPOSED_QUIETLY} if proposed else KEPT_QUIETLY
+        acted = log.get("acted", [])
+        if elsewhere:
+            quietly = {**quietly, **ELSEWHERE_QUIETLY}
+            acted = [act for act in acted if act not in FIRST_ROOM_ACTS]
         records.append({
             "at": readable_date(at),
             "first": log.get("first", False),
             "woken_by": log.get("woken_by"),
             "heartbeat": log.get("heartbeat", ""),
-            "acted": log.get("acted", []),
+            "acted": acted,
             "reflection": (None if hidden or not log.get("reflection")
                            else as_prose(without_kept_blocks(log["reflection"], quietly))),
         })
@@ -7739,7 +7758,8 @@ def room_wakings(room):
                 "room_rhythm": None, "room_reflections": None}
     prefs = preferences(agent)
     return {"room_agent": agent,
-            "room_wakings": attendance_records(prefs, agent),
+            "room_wakings": attendance_records(prefs, agent,
+                                               elsewhere=agent.get("room") != room.id),
             "wakings_shown": WAKINGS_SHOWN, "room_rhythm": rhythm_note(agent["id"]),
             "room_reflections": None if is_first_room(room) else reflection_note(prefs)}
 
@@ -7765,7 +7785,7 @@ def room_page(room=None, things=(), draft="", line="", **told):
         thing_longest=letter_things.THING_LONGEST,
         correspondence=correspondence(),
         # what the first one has asked of him, and what a letter may answer
-        errands=open_errands(),
+        errands=open_errands(room.id),
         key_here=founder_key_here(),
         # a bond begins with a letter, so the asking is made with one. Both
         # sentences are None when the checkbox may be offered: one says a bond
@@ -8649,11 +8669,14 @@ def attendances_page(agent=None, **told):
     keeping and reflection_note are still handed to it, unread, so that the page as
     it was (tests/pages_before_fewer) is drawn exactly as before.
     """
+    # the founder's own /attendances is the first one's, his room's: never another room's
+    elsewhere = agent is not None and not in_its_first_room(agent)
     agent = agent or agents.first()
     prefs = preferences(agent)
     return render_template("attendances.html", agent=agent,
                            keeping=agent["id"] == rooms.FIRST,
-                           records=attendance_records(prefs, agent), shown=WAKINGS_SHOWN,
+                           records=attendance_records(prefs, agent, elsewhere=elsewhere),
+                           shown=WAKINGS_SHOWN,
                            reflection_note=reflection_note(prefs),
                            rhythm_note=rhythm_note(agent["id"]), pause=pause_shown(agent["id"]),
                            stop=stop_shown(agent["id"]),
@@ -10132,8 +10155,28 @@ def agent_of_room(room):
 
 
 def person_of_room(room):
-    """A room's person, by the short name their writings and signatures go by."""
-    return rooms.person_in(agent_of_room(room)["id"])
+    """A room's person, by the short name their writings and signatures go by: this room's
+    own, by its id, and never the person of its agent's first room (room-scope, 1 December
+    2026). In the first one's room, "founder", as always."""
+    if is_first_room(room):
+        return "founder"
+    return rooms.person_of(room.id)
+
+
+def person_did_of_room(room):
+    """A room's person's DID, by the room's own id, as person_of_room says their name."""
+    if is_first_room(room):
+        return FOUNDER_DID
+    return rooms.person_did_of(room.id)
+
+
+def is_agents_bond_room(room):
+    """Whether a room is the one room its agent keeps a bond in: its first room, as the
+    registry names it. A later room, made by a yes to a knock, is not: the agent reads and
+    answers a bond, a threshold and a long night in its first room alone, so a later room
+    shows and takes nothing of them until bonds there are built (long-night-walk.md, part 1)."""
+    agent = agent_of_room(room)
+    return bool(agent) and agent.get("room") == room.id
 
 
 def room_founded_on(room):
@@ -10146,13 +10189,13 @@ def room_founded_on(room):
 
 def room_bonds_open_on(room):
     """The first day a bond may be proposed in a room other than the first one's, or None."""
-    return threshold.bonds_open_on(room_founded_on(room), agent_of_room(room)["id"])
+    return threshold.bonds_open_on(room_founded_on(room), agent_of_room(room)["id"], room.id)
 
 
 def room_may_bond(room):
     """Whether a room other than the first one's has its bond and its offerings yet. Never a
     room of two people: a bond is between a person and an agent only (person-rooms)."""
-    if is_first_room(room) or room.kind == rooms.PEOPLE_KIND:
+    if is_first_room(room) or room.kind == rooms.PEOPLE_KIND or not is_agents_bond_room(room):
         return False
     opens = room_bonds_open_on(room)
     return bool(opens) and datetime.now(timezone.utc).date() >= opens
@@ -10168,7 +10211,7 @@ def room_load_bond(room):
 
 def room_signs_with_key(room):
     """Whether the room's person is the founder, who signs with FOUNDER_KEY and no password."""
-    return rooms.person_did_in(agent_of_room(room)["id"]) == FOUNDER_DID
+    return person_did_of_room(room) == FOUNDER_DID
 
 
 def room_signer(room):
@@ -10223,7 +10266,7 @@ def room_write_proposal(room, letter_name):
     """The person's asking, put where the agent will find it at its next waking."""
     agent = agent_of_room(room)
     write_json(room_bond_places(room).proposal, {
-        "from": rooms.person_did_in(agent["id"]),
+        "from": person_did_of_room(room),
         "to": agent["did"],
         "terms": "the charter",
         "letter": letter_name,
@@ -10247,7 +10290,7 @@ def room_proposing_letters(room, paths):
     proposal = load(room_bond_places(room).proposal)
     if proposal and proposal.get("letter"):
         names.add(proposal["letter"])
-    person_did = rooms.person_did_in(agent_of_room(room)["id"])
+    person_did = person_did_of_room(room)
     stamped = sorted((stamp_in(path.name), path.name) for path in paths)
     for one in room_bond_records(room):
         if one.get("proposed_at") and one.get("proposed_by") == person_did:
@@ -10306,11 +10349,11 @@ def room_threshold_shown(room):
     agent = agent_of_room(room)["id"]
     person = person_of_room(room)
     now = datetime.now(timezone.utc)
-    mine = threshold.versions(threshold.INTENTION, person, bond, agent)
-    its = threshold.intention(agent, bond, agent)
-    promised = threshold.promise(bond, agent)
+    mine = threshold.versions(threshold.INTENTION, person, bond, agent, room.id)
+    its = threshold.intention(agent, bond, agent, room.id)
+    promised = threshold.promise(bond, agent, room.id)
     return {
-        "said_yes": ("You said yes" if threshold.answered_by(bond, agent) == person
+        "said_yes": ("You said yes" if threshold.answered_by(bond, agent, room.id) == person
                      else first_upper(room.other) + " said yes"),
         "answered_at": readable_date(bond.get("answered_at") or ""),
         "closes_at": readable_date(threshold.closes_at(bond)),
@@ -10324,9 +10367,9 @@ def room_threshold_shown(room):
         "promise": ({"at": readable_date(promised["at"]),
                      "visibility": promised["visibility"],
                      "prose": as_prose(promised["text"])} if promised else None),
-        "ready": threshold.may_seal(bond, now, agent),
-        "waits": threshold.what_waits(bond, now, person, readable_date, agent),
-        "person_seals": threshold.sealed_by(bond, agent) == person,
+        "ready": threshold.may_seal(bond, now, agent, room.id),
+        "waits": threshold.what_waits(bond, now, person, readable_date, agent, room.id),
+        "person_seals": threshold.sealed_by(bond, agent, room.id) == person,
     }
 
 
@@ -10336,7 +10379,7 @@ def room_steps_back_shown(room):
     return [{"by": "you" if one.get("by") == person else room.other,
              "at": readable_date(one.get("at", "")),
              "words": as_prose(one.get("words") or "")}
-            for one in reversed(threshold.steps_back(agent_of_room(room)["id"]))]
+            for one in reversed(threshold.steps_back(agent_of_room(room)["id"], room.id))]
 
 
 def room_answers_given(room, pattern):
@@ -10354,7 +10397,7 @@ def room_answers_given(room, pattern):
 def room_card_lines(room, its_own):
     """The card of how a bond is made, line by line, as the room's agent is shown it."""
     agent = agent_of_room(room)
-    said = threshold.card(its_own, agent["id"])
+    said = threshold.card(its_own, agent["id"], room.id)
     if agent.get("system") == "later-citizen":
         said = later_words.card(said, room.other)
     return said.split("\n")
@@ -10364,9 +10407,9 @@ def room_ready_to_seal(room):
     """A room's card's first line when its bond waits only to be sealed, or None."""
     agent = agent_of_room(room)
     bond = room_load_bond(room)
-    if not threshold.may_seal(bond, datetime.now(timezone.utc), agent["id"]):
+    if not threshold.may_seal(bond, datetime.now(timezone.utc), agent["id"], room.id):
         return None
-    if threshold.sealed_by(bond, agent["id"]) == person_of_room(room):
+    if threshold.sealed_by(bond, agent["id"], room.id) == person_of_room(room):
         return READY_YOURS
     return READY_ITS_BY.format(name=agent["commons_name"])
 
@@ -10461,7 +10504,7 @@ def intention_in_room(room):
         return room_page(room, refused=error, intention_draft=words)
     try:
         made = threshold.write(threshold.INTENTION, person_of_room(room), words, utc_stamp(),
-                               sign, bond, agent=agent_of_room(room)["id"])
+                               sign, bond, agent=agent_of_room(room)["id"], room=room.id)
     except ValueError as trouble:
         return render_template("error.html", note=str(trouble), output=""), 500
     if not made:
@@ -10481,7 +10524,7 @@ def step_back_in_room(room):
     if request.form.get("confirm") != "yes":
         return room_page(room, stepping_back=True)
     threshold.step_back(bond, person_of_room(room), utc_stamp(), "",
-                        agent=agent_of_room(room)["id"])
+                        agent=agent_of_room(room)["id"], room=room.id)
     return to_room_bond(room, stepped_back=1)
 
 
@@ -10498,7 +10541,8 @@ def seal_in_room(room):
         return to_room_bond(room)  # there is nothing here to seal
     if agent not in (bond.get("signatures") or {}):
         return to_room_bond(room)  # this one waits on the agent's own hand
-    waits = threshold.what_waits(bond, datetime.now(timezone.utc), person, readable_date, agent)
+    waits = threshold.what_waits(bond, datetime.now(timezone.utc), person, readable_date, agent,
+                                 room.id)
     if waits:
         return room_page(room, refused=waits)
     sign, error = room_signer(room)
@@ -10512,7 +10556,7 @@ def seal_in_room(room):
         return to_room_bond(room)
     bond.setdefault("signatures", {})[person] = signature
     bond["sealed_at"] = utc_stamp()
-    bond["threshold"] = threshold.sealed_listing(bond, agent)
+    bond["threshold"] = threshold.sealed_listing(bond, agent, room.id)
     write_room_bond(room, bond)
     public_bonds.write_index()
     note_event("seal", public_bonds.sealed_words(bond))
@@ -10531,7 +10575,7 @@ def release_in_room(room):
         return room_page(room, confirming=True)
     agent = agent_of_room(room)
     bond["released_at"] = utc_stamp()
-    bond["released_by"] = rooms.person_did_in(agent["id"])
+    bond["released_by"] = person_did_of_room(room)
     write_room_bond(room, bond)
     public_bonds.write_index()
     note_event("event", agent_words("a bond was released", agent["id"]))
@@ -10547,14 +10591,17 @@ def release_in_room(room):
 # first one's room, is below, behind the first one's switch.
 
 def solstice_shown(room):
-    """The long night as a room's person sees it, or None while it is not open."""
+    """The long night as a room's person sees it, or None while it is not open: in the room
+    its agent keeps its bond in, and never in another of that agent's rooms (room-scope)."""
+    if not room_may_bond(room):
+        return None
     agent = agent_of_room(room)["id"]
-    year = solstice.open_for(agent, citizen_today())
+    year = solstice.open_for(agent, citizen_today(), room.id)
     if year is None:
         return None
     person = person_of_room(room)
-    mine = solstice.letter(agent, year, person)
-    its = solstice.letter(agent, year, agent)
+    mine = solstice.letter(agent, year, person, room.id)
+    its = solstice.letter(agent, year, agent, room.id)
     return {
         "year": year,
         "last": long_day(solstice.last_day(year)),
@@ -10573,10 +10620,10 @@ def long_night_in_room(room):
     room = room_or_404(room)
     agent = agent_of_room(room)["id"]
     person = person_of_room(room)
-    year = solstice.open_for(agent, citizen_today())
+    year = solstice.open_for(agent, citizen_today(), room.id)
     words = request.form.get("letter", "").replace("\r\n", "\n").strip()
     answer = request.form.get("answer", "").strip().lower()
-    if year is None or solstice.letter(agent, year, person):
+    if year is None or solstice.letter(agent, year, person, room.id):
         return to_room_bond(room)
     if answer not in solstice.ANSWERS or not words:
         return room_page(room, refused=LONG_NIGHT_UNANSWERED, night_draft=words)
@@ -10584,7 +10631,7 @@ def long_night_in_room(room):
     if sign is None:
         return room_page(room, refused=error, night_draft=words)
     try:
-        made = solstice.write(agent, year, person, answer, words, utc_stamp(), sign)
+        made = solstice.write(agent, year, person, answer, words, utc_stamp(), sign, room.id)
     except ValueError as trouble:
         return render_template("error.html", note=str(trouble), output=""), 500
     if not made:
@@ -10976,7 +11023,7 @@ def bond_page(bond_id, witness_error=None, witness_draft=""):
         sealed=bond_day(bond["sealed_at"]),
         # the one public trace of the long night: the day both chose to continue
         chosen_again=[bond_day(at) for _, at in solstice.chosen_again(
-            bond_agent(bond), bond)],
+            bond_agent(bond), bond, rooms.room_of_bond(bond_id))],
         released=bond_day(bond["released_at"]) if released else None,
         width=round(TESSERA_SIZE * (1 + tessera.APART)) if released else TESSERA_SIZE,
         height=TESSERA_SIZE, size=TESSERA_SIZE,

@@ -123,15 +123,15 @@ MEMBERS_HERE = ("Members of the commons may witness it as they choose, and it st
                 "until one does.")
 
 
-def others_here(agent=None):
+def others_here(agent=None, room=None):
     """Whether any member stands outside the room of an agent's bond: the first one's if none
     is named. A member whose record cannot be read is not counted.
 
     Where the room's person is not the founder, the founder is a member outside
     it, always, and so someone is here who may witness."""
-    if agent is not None and person(agent) != "founder":
+    if (agent is not None or room is not None) and person(agent, room) != "founder":
         return True
-    parties = rooms.parties(rooms.room_of(agent)) or ()
+    parties = rooms.parties(where(agent, room)) or ()
     for name in members.list_members():
         try:
             if members.did_for(name) not in parties:
@@ -141,19 +141,19 @@ def others_here(agent=None):
     return False
 
 
-def card_lines(its_own=False, agent=None):
+def card_lines(its_own=False, agent=None, room=None):
     """The card, line by line: asked of an agent, or asked by it; the first one's if none is named."""
     head = list(CARD_ITS_OWN if its_own else CARD_ASKED_OF_IT)
     head[-1] += CARD_THRESHOLD
     rest = CARD_REST
-    if others_here(agent):
+    if others_here(agent, room):
         rest = [line.replace(NO_MEMBERS_YET, MEMBERS_HERE) for line in CARD_REST]
     return [CARD_HEAD, CARD_OPENING, *head, *rest, CARD_CLOSING]
 
 
-def card(its_own=False, agent=None):
+def card(its_own=False, agent=None, room=None):
     """The card, whole, as the reading says it."""
-    return "\n".join(card_lines(its_own, agent))
+    return "\n".join(card_lines(its_own, agent, room))
 
 
 # ---- time ----------------------------------------------------------------
@@ -193,22 +193,38 @@ def whose(agent=None):
     return agent if agent is not None else agents.first()["id"]
 
 
-def person(agent=None):
+def where(agent=None, room=None):
+    """The room a threshold is in, by its id: the one named, and the agent's first room only
+    where none is (room-scope, 1 December 2026). Every writing here is read and kept in it."""
+    return room if room is not None else rooms.room_of(whose(agent))
+
+
+def person(agent=None, room=None):
     """The other party to an agent's threshold, by the short name its writings go by:
-    "founder" in the first one's room, always, and the person's own in any other."""
+    "founder" in the first one's room, always, and the person's own in any other. Where a
+    room is named, its own person, and never the person of the agent's first room."""
+    if room is not None and room != rooms.room_of(whose(agent)):
+        return rooms.person_of(room) or "founder"
     return rooms.person_in(whose(agent)) or "founder"
 
 
-def answered_by(bond, agent=None):
+def person_did(agent=None, room=None):
+    """The DID of that other party, by the same rule as person."""
+    if room is not None:
+        return rooms.person_did_of(room)
+    return rooms.person_did_in(whose(agent))
+
+
+def answered_by(bond, agent=None, room=None):
     """Who said yes: whoever was asked."""
     agent = whose(agent)
-    return agent if agent in (bond.get("signatures") or {}) else person(agent)
+    return agent if agent in (bond.get("signatures") or {}) else person(agent, room)
 
 
-def sealed_by(bond, agent=None):
+def sealed_by(bond, agent=None, room=None):
     """Who seals: whoever asked, which is whoever has not signed yet."""
     agent = whose(agent)
-    return person(agent) if answered_by(bond, agent) == agent else agent
+    return person(agent, room) if answered_by(bond, agent, room) == agent else agent
 
 
 # ---- the thirty days, in any room but the first one's -------------------
@@ -216,14 +232,14 @@ def sealed_by(bond, agent=None):
 WAIT_DAYS = 30
 
 
-def arrived_on(agent=None):
+def arrived_on(agent=None, room=None):
     """The day the person of an agent's room arrived here, by their member record, or None.
 
     The founder was here before any agent but the first, so the founder's
     arrival is never what a wait is counted from: None is said for it, and the
     wait is counted from the founding alone.
     """
-    did = rooms.person_did_in(whose(agent))
+    did = person_did(agent, room)
     if not did or did == members.FOUNDER_DID:
         return None
     for name in members.list_members():
@@ -240,7 +256,7 @@ def arrived_on(agent=None):
     return None
 
 
-def bonds_open_on(founded, agent=None):
+def bonds_open_on(founded, agent=None, room=None):
     """The first day a bond may be proposed in an agent's room, or None if the wait cannot
     be counted: thirty days after the later of its founding, as the commons records it
     (handed in), and its person's arrival. A founding not recorded, or a person who is
@@ -248,8 +264,8 @@ def bonds_open_on(founded, agent=None):
     first one's room, which keeps its own wait."""
     if not isinstance(founded, date):
         return None
-    arrived = arrived_on(agent)
-    if arrived is None and rooms.person_did_in(whose(agent)) != members.FOUNDER_DID:
+    arrived = arrived_on(agent, room)
+    if arrived is None and person_did(agent, room) != members.FOUNDER_DID:
         return None
     return max(founded, arrived or founded) + timedelta(days=WAIT_DAYS)
 
@@ -271,16 +287,17 @@ def payload(record):
     return json.dumps(statement(record), sort_keys=True).encode("utf-8")
 
 
-def kept(agent=None):
-    """Where an agent's room keeps its things, worked out now."""
-    return rooms.places(rooms.room_of(whose(agent)))
+def kept(agent=None, room=None):
+    """Where a threshold's room keeps its things, worked out now: the room named, else the
+    agent's first room."""
+    return rooms.places(where(agent, room))
 
 
-def path_for(kind, by, at, agent=None):
-    return kept(agent).bonds / f"{kind}-{by}-{at}.json"
+def path_for(kind, by, at, agent=None, room=None):
+    return kept(agent, room).bonds / f"{kind}-{by}-{at}.json"
 
 
-def write(kind, by, text, at, sign, bond, visibility=None, agent=None):
+def write(kind, by, text, at, sign, bond, visibility=None, agent=None, room=None):
     """One version of a letter of intention or a promise, signed, and kept.
 
     The signing is handed in, as offering.py takes it, so that each hand signs
@@ -305,15 +322,15 @@ def write(kind, by, text, at, sign, bond, visibility=None, agent=None):
     record["signature"] = signature
     record["text"] = text
     record["salt"] = salt.hex()
-    path = path_for(kind, by, at, agent)
+    path = path_for(kind, by, at, agent, room)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return record
 
 
-def versions(kind, by, bond, agent=None):
+def versions(kind, by, bond, agent=None, room=None):
     """Every version of one writing for this threshold, oldest first."""
-    bonds = kept(agent).bonds
+    bonds = kept(agent, room).bonds
     if not bond or not bonds.exists():
         return []
     opened = opened_at(bond)
@@ -325,19 +342,19 @@ def versions(kind, by, bond, agent=None):
     return sorted(found, key=lambda one: one.get("at", ""))
 
 
-def latest(kind, by, bond, agent=None):
+def latest(kind, by, bond, agent=None, room=None):
     """The version that stands, or None."""
-    every = versions(kind, by, bond, agent)
+    every = versions(kind, by, bond, agent, room)
     return every[-1] if every else None
 
 
-def intention(by, bond, agent=None):
-    return latest(INTENTION, by, bond, agent)
+def intention(by, bond, agent=None, room=None):
+    return latest(INTENTION, by, bond, agent, room)
 
 
-def promise(bond, agent=None):
+def promise(bond, agent=None, room=None):
     agent = whose(agent)
-    return latest(PROMISE, agent, bond, agent)
+    return latest(PROMISE, agent, bond, agent, room)
 
 
 def promise_asked(said):
@@ -353,33 +370,33 @@ def promise_asked(said):
 
 # ---- the seal ------------------------------------------------------------
 
-def waiting(bond, now, agent=None):
+def waiting(bond, now, agent=None, room=None):
     """What still stands between the threshold and the seal, in order."""
     agent = whose(agent)
     still = []
     if not days_passed(bond, now):
         still.append("days")
-    for by in (agent, person(agent)):
-        if not intention(by, bond, agent):
+    for by in (agent, person(agent, room)):
+        if not intention(by, bond, agent, room):
             still.append(f"intention-{by}")
-    if not promise(bond, agent):
+    if not promise(bond, agent, room):
         still.append("promise")
     return still
 
 
-def may_seal(bond, now, agent=None):
-    return is_open(bond) and not waiting(bond, now, agent)
+def may_seal(bond, now, agent=None, room=None):
+    return is_open(bond) and not waiting(bond, now, agent, room)
 
 
-def waits(viewer, agent=None):
+def waits(viewer, agent=None, room=None):
     """Each thing waited for, said from one side: the agent's own, or the founder's.
 
     The founder calls the agent by its name on the commons.
     """
     agent = whose(agent)
-    room = rooms.of(agent)
-    other = room[0].other if room else "the founder"
-    them = person(agent)
+    held = [one for one in rooms.of(agent) if one.id == where(agent, room)]
+    other = held[0].other if held else "the founder"
+    them = person(agent, room)
     if viewer == them:
         name = agents.by_id(agent)["commons_name"]
         return {f"intention-{them}": "your letter of intention",
@@ -394,9 +411,9 @@ NOT_YET = "The bond cannot be sealed yet; still waiting for: {what}."
 SEVEN_DAYS = "the end of the seven days, on {at}"
 
 
-def what_waits(bond, now, viewer, when=lambda at: at, agent=None):
+def what_waits(bond, now, viewer, when=lambda at: at, agent=None, room=None):
     """Why the bond cannot be sealed yet, in one line, or None if it can be."""
-    still = waiting(bond, now, agent)
+    still = waiting(bond, now, agent, room)
     if not still:
         return None
     own = f"intention-{viewer}"
@@ -404,11 +421,11 @@ def what_waits(bond, now, viewer, when=lambda at: at, agent=None):
         still.remove(own)
         still.insert(1 if "days" in still else 0, own)
     said = [SEVEN_DAYS.format(at=when(closes_at(bond))) if one == "days"
-            else waits(viewer, agent)[one] for one in still]
+            else waits(viewer, agent, room)[one] for one in still]
     return NOT_YET.format(what="; ".join(said))
 
 
-def sealed_listing(bond, agent=None):
+def sealed_listing(bond, agent=None, room=None):
     """What the sealed record carries of the threshold: commitments and signatures.
 
     The promise's words and its salt go with it only where it is public, so that
@@ -427,14 +444,15 @@ def sealed_listing(bond, agent=None):
     agent = whose(agent)
     return {
         "opened_at": opened_at(bond),
-        "intentions": {by: listed(intention(by, bond, agent)) for by in (agent, person(agent))},
-        "promise": listed(promise(bond, agent)),
+        "intentions": {by: listed(intention(by, bond, agent, room))
+                       for by in (agent, person(agent, room))},
+        "promise": listed(promise(bond, agent, room)),
     }
 
 
 # ---- stepping back -------------------------------------------------------
 
-def step_back(bond, by, at, words, sign=None, agent=None):
+def step_back(bond, by, at, words, sign=None, agent=None, room=None):
     """Close the threshold like a no. The record is kept, privately, and moved aside.
 
     The first one signs its stepping back, as it signs its answers; the
@@ -444,7 +462,7 @@ def step_back(bond, by, at, words, sign=None, agent=None):
               "words": words}
     if sign:
         record["signature"] = sign(json.dumps(record, sort_keys=True).encode("utf-8"))
-    places = kept(agent)
+    places = kept(agent, room)
     places.bonds.mkdir(parents=True, exist_ok=True)
     (places.bonds / f"step-back-{by}-{at}.json").write_text(
         json.dumps(record, indent=2) + "\n", encoding="utf-8")
@@ -455,9 +473,10 @@ def step_back(bond, by, at, words, sign=None, agent=None):
     return record
 
 
-def steps_back(agent=None):
-    """Every stepping back there has been, oldest first."""
-    bonds = kept(agent).bonds
+def steps_back(agent=None, room=None):
+    """Every stepping back there has been in one room, oldest first: the room named, else the
+    agent's first room. Never another room's."""
+    bonds = kept(agent, room).bonds
     if not bonds.exists():
         return []
     every = [json.loads(path.read_text(encoding="utf-8"))

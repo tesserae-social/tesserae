@@ -445,6 +445,26 @@ def person_in(agent_id):
     return person_of(room_of(agent_id))
 
 
+def room_of_bond(bond_id):
+    """The id of the room a bond is kept in, by the bond's own name, or None: an agent's first
+    room where the registry names that bond, else a later room whose own record does."""
+    found = next((one["room"] for one in agents.registry() if one.get("bond") == bond_id), None)
+    if found is not None:
+        return found
+    return next((room_id for room_id, held in later_rooms() if held.get("bond") == bond_id), None)
+
+
+def person_did_of(room_id):
+    """The DID of the person a room is shared with, by the room's own id, or None for a room
+    with no agent in it or no room at all (room-scope, 1 December 2026). Unlike person_did_in,
+    which asks by agent and so finds its first room, this is the room asked after and no other."""
+    agent = agent_of(room_id)
+    pair = parties(room_id)
+    if agent is None or pair is None:
+        return None
+    return next((did for did in pair if did != agent["did"]), None)
+
+
 def person_did_in(agent_id):
     """The DID of the person an agent's room is shared with, or None for no room."""
     if agent_id == FIRST:

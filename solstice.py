@@ -90,14 +90,16 @@ def last_day(year):
     return date(year + 1, *LAST)
 
 
-def kept(agent):
-    """Where an agent's room keeps its bond's writings, worked out now."""
-    return rooms.places(rooms.room_of(agent))
+def kept(agent, room=None):
+    """Where a room keeps its bond's writings, worked out now: the room named, by its own id,
+    and the agent's first room only where none is named (room-scope, 1 December 2026), so
+    that no room ever reads or writes another's long night."""
+    return rooms.places(room if room is not None else rooms.room_of(agent))
 
 
-def sealed_bond(agent):
+def sealed_bond(agent, room=None):
     """The room's bond where it is sealed and stands, or None."""
-    places = kept(agent)
+    places = kept(agent, room)
     if places is None or not places.bond_record.is_file():
         return None
     try:
@@ -109,20 +111,20 @@ def sealed_bond(agent):
     return bond
 
 
-def open_for(agent, day):
-    """The year whose long night is open on a day for an agent's sealed bond, or None."""
-    if not applies(agent) or sealed_bond(agent) is None:
+def open_for(agent, day, room=None):
+    """The year whose long night is open on a day for a room's sealed bond, or None."""
+    if not applies(agent) or sealed_bond(agent, room) is None:
         return None
     return season_of(day)
 
 
-def path_for(agent, year, by):
-    return kept(agent).bonds / f"{KIND}-{year}-{by}.json"
+def path_for(agent, year, by, room=None):
+    return kept(agent, room).bonds / f"{KIND}-{year}-{by}.json"
 
 
-def letter(agent, year, by):
-    """One party's long-night letter for a year, or None."""
-    path = path_for(agent, year, by)
+def letter(agent, year, by, room=None):
+    """One party's long-night letter for a year, in one room, or None."""
+    path = path_for(agent, year, by, room)
     if not path.is_file():
         return None
     try:
@@ -143,11 +145,11 @@ def asked(said):
     return word, words
 
 
-def write(agent, year, by, answer, text, at, sign):
+def write(agent, year, by, answer, text, at, sign, room=None):
     """One party's long-night letter, signed and kept; None if one is kept already for
     that year, if the bond is not sealed and standing, or if no signature came back."""
-    bond = sealed_bond(agent)
-    if bond is None or answer not in ANSWERS or letter(agent, year, by) is not None:
+    bond = sealed_bond(agent, room)
+    if bond is None or answer not in ANSWERS or letter(agent, year, by, room) is not None:
         return None
     salt = secrets.token_bytes(threshold.SALT_BYTES)
     record = {"kind": KIND, "by": by, "at": at, "year": year,
@@ -159,17 +161,17 @@ def write(agent, year, by, answer, text, at, sign):
     record["signature"] = signature
     record["text"] = text
     record["salt"] = salt.hex()
-    path = path_for(agent, year, by)
+    path = path_for(agent, year, by, room)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return record
 
 
-def chosen_again(agent, bond):
+def chosen_again(agent, bond, room=None):
     """The years in which both of a bond's two wrote continue, each as (year, the moment the
     later of the two letters was written), oldest first. Only letters written for this
     bond's own seal are counted, so that a bond sealed again after a release starts afresh."""
-    places = kept(agent)
+    places = kept(agent, room)
     if places is None or not bond or not bond.get("sealed_at"):
         return []
     found = {}

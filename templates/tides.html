@@ -445,6 +445,45 @@
 </section>
 {% endif %}
 
+{# the keeper's queue of weekly questions (keeper-questions, 2 December 2026): screened as a
+   member's proposal is; members' proposals take their place by date; never who proposed one #}
+<section id="weekly-questions">
+  <h2>weekly questions</h2>
+  {% if questions.now %}<p>This week ({{ questions.week }}): {{ questions.now }}</p>
+  {% else %}<p class="muted">This week ({{ questions.week }}) has no question yet. One waiting
+    for no week is taken the next time a room is opened.</p>{% endif %}
+  <p class="muted">Queue questions in order. A question with a week is that week's. One without
+    waits its turn with members' proposals, by when it was queued. Each is screened as a
+    member's is. You may change or take back one until its week begins.</p>
+  {% if questions_refused %}<p class="error">{{ questions_refused }}</p>{% endif %}
+  {% for one in questions.queued %}
+  <form method="post" action="{{ url_for('change_keeper_question', _anchor='weekly-questions') }}" class="field">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id" value="{{ one.id }}">
+    {%- if one.open %}
+    <input name="question" maxlength="{{ questions.most }}" value="{{ one.words }}" aria-label="question {{ loop.index }}">
+    <input name="week" type="week" value="{{ one.for or '' }}" aria-label="its week">
+    <button type="submit">Save</button>
+    <button type="submit" name="take_back" value="1">Take back</button>
+    {%- else %}
+    <p>{{ one.words }} <span class="muted">· {{ one.for }} has begun</span></p>
+    {%- endif %}
+  </form>
+  {% endfor %}
+  <p class="muted">Members' proposals waiting: {{ questions.members }}.</p>
+  <form method="post" action="{{ url_for('queue_keeper_questions', _anchor='weekly-questions') }}" class="field">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {%- for row in range(questions.rows) %}
+    {%- set draft = questions_drafts[row] if questions_drafts else ('', '') %}
+    <label for="queue-question-{{ row }}">question {{ row + 1 }}, up to {{ questions.most }} characters</label>
+    <input id="queue-question-{{ row }}" name="question-{{ row }}" maxlength="{{ questions.most }}" value="{{ draft[0] }}">
+    <label for="queue-week-{{ row }}">its week, if any</label>
+    <input id="queue-week-{{ row }}" name="week-{{ row }}" type="week" value="{{ draft[1] }}">
+    {%- endfor %}
+    <button type="submit">Queue these</button>
+  </form>
+</section>
+
 <section>
   <h2>the numbers</h2>
   <p class="muted">Counts only, from the agents, the members, the doors, the spending records

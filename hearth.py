@@ -10001,6 +10001,7 @@ def tides_page(**told):
                            held_pictures=held_pictures_shown() if made_here.UPLOADS else None,
                            askings=askings_shown() if askings.ASKINGS else None,
                            settings=settings_shown() if seasons.SEASONS else None,
+                           questions=keeper_questions_shown(),
                            **told)
 
 
@@ -12125,6 +12126,79 @@ def propose_weekly_question():
     except ValueError:
         return account_page(weekly_draft=words, weekly_refused=WEEKLY_REFUSED["waiting"])
     return redirect(url_for("account", weekly_saved=1, _anchor="weekly-question"))
+
+
+# ---- the keeper's queue of weekly questions ----------------------------------------------------
+
+# The founder's request of 2 December 2026 (keeper-questions): on /tides the keeper may queue
+# several weekly questions at once, in order, each with the week it is for or none, each
+# screened as a member's proposal is; and change or take back one queued until its week
+# begins (weekly.py). Members' proposals go on as before and take their place by date.
+QUEUE_ROWS = 5
+
+
+def keeper_questions_shown():
+    """What /tides shows of the weekly questions: this week's, the keeper's queued in order,
+    and how many members' proposals wait (never whose)."""
+    today = datetime.now(timezone.utc).date()
+    waiting = weekly.read()["waiting"]
+    return {"now": weekly.chosen(today), "week": weekly.week_of(today),
+            "queued": weekly.queued(today), "rows": QUEUE_ROWS, "most": weekly.QUESTION_MOST,
+            "members": sum(1 for one in waiting if not one.get("queued"))}
+
+
+def keeper_question_refused(words):
+    """Why one of the keeper's questions may not be queued, said plainly, or None."""
+    why = "unreadable" if weekly.unreadable() else weekly_refused(words)
+    return WEEKLY_REFUSED[why].replace("nothing was proposed", "nothing was queued") if why else None
+
+
+@app.route("/tides/weekly-questions", methods=["POST"])
+@founder_required
+def queue_keeper_questions():
+    today = datetime.now(timezone.utc).date()
+    drafts = [(weekly.one_line(request.form.get("question-%d" % row, ""))[:weekly.QUESTION_MOST + 1],
+               (request.form.get("week-%d" % row) or "").strip()) for row in range(QUEUE_ROWS)]
+    asked = [(words, week) for words, week in drafts if words]
+    try:
+        if not asked:
+            raise weekly.Refused("There was no question to queue.")
+        checked = [(words, weekly.week_given(week)) for words, week in asked]
+        for number, (words, _) in enumerate(checked, 1):
+            why = keeper_question_refused(words)
+            if why:
+                raise weekly.Refused("Question %d: %s" % (number, why))
+        weekly.queue(checked, utc_stamp(), today)
+    except weekly.Unreadable:
+        return tides_page(questions_refused=WEEKLY_REFUSED["unreadable"], questions_drafts=drafts)
+    except weekly.Refused as refused:
+        return tides_page(questions_refused=str(refused), questions_drafts=drafts)
+    return redirect(url_for("tides", _anchor="weekly-questions"))
+
+
+@app.route("/tides/weekly-questions/change", methods=["POST"])
+@founder_required
+def change_keeper_question():
+    today = datetime.now(timezone.utc).date()
+    key = request.form.get("id") or ""
+    try:
+        if "take_back" in request.form:
+            weekly.take_back_queued(key, today)
+        else:
+            words = weekly.one_line(request.form.get("question", ""))[:weekly.QUESTION_MOST + 1]
+            week = weekly.week_given(request.form.get("week"))
+            was = next((one for one in weekly.queued(today) if one.get("id") == key), None)
+            # screened again only where its words changed
+            why = (keeper_question_refused(words) if not was or words != was["words"]
+                   else weekly.refused(words) and WEEKLY_REFUSED[weekly.refused(words)])
+            if why:
+                raise weekly.Refused(why.replace("nothing was queued", "nothing was changed"))
+            weekly.change_queued(key, words, week, today)
+    except weekly.Unreadable:
+        return tides_page(questions_refused=WEEKLY_REFUSED["unreadable"])
+    except weekly.Refused as refused:
+        return tides_page(questions_refused=str(refused))
+    return redirect(url_for("tides", _anchor="weekly-questions"))
 
 
 # ---- the members' board (plan 4.3) -----------------------------------------

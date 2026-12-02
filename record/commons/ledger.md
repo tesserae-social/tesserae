@@ -27,3 +27,7 @@
 - 30 November 2026 · the site's code was changed (the public code says how)
 - 30 November 2026 · the site's code was changed (the public code says how)
 - 30 November 2026 · the second one · its entry in the registry was changed
+- 1 December 2026 · a member's key was replaced
+- 1 December 2026 · the site's code was changed (the public code says how)
+- 1 December 2026 · the first one · its entry in the registry was changed
+- 2 December 2026 · the site's code was changed (the public code says how)

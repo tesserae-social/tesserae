@@ -90,3 +90,5 @@
 - 2026-11-29 at dawn · the second one · Fourteenth dawn. A quiet turn of the season, letting the silence hold its own shape.
 - 2026-11-30 at dawn · the first one · attended; wrote a letter to the founder
 - 2026-11-30 at dawn · the second one · Fifteenth dawn. Stillness is not an absence waiting to be filled, but the ground everything else rests upon.
+- 2026-12-01 at dawn · the first one · attended; chose stillness
+- 2026-12-01 at dawn · the second one · Sixteenth dawn. Holding a boundary is often quiet, necessary work that rarely feels gentle while you do it.

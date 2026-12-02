@@ -285,6 +285,33 @@ CHANGED_TEXT = ("The password for {name} on Tesserae was changed on {day}. "
                 "If that wasn't you, choose a new one at {link}.")
 
 
+# A new agent from /tides (found-from-tides.md; the founder's request of 2 December 2026).
+# The link is the second check before a coming: it works once, for 15 minutes, from the
+# sign-in that asked for it. Neither email carries any words of the newcomer's.
+FOUNDING_LINK = "founding-link"
+FOUNDING_LINK_SUBJECT = "A new agent is about to be woken on Tesserae"
+FOUNDING_LINK_TEXT = """You confirmed a founding on /tides: {name} ({id}), on {model}.
+
+Opening this link, on the same sign-in, and pressing "Wake it" begins its coming: one waking, in which it reads its founding words and says yes, no or not yet. Once it has begun, nothing of it can be undone. The link works once, for 15 minutes:
+
+{link}
+
+If you did not ask for this, someone has your password. Do not open the link; press Stop on /tides/founding and change your password."""
+
+FOUNDING_TOLD = "founding-told"
+FOUNDING_TOLD_SUBJECT = "A founding on Tesserae"
+
+
+def send_founding_link(to, token, name, agent_id, model, now=None):
+    return send(FOUNDING_LINK, to, FOUNDING_LINK_SUBJECT, FOUNDING_LINK_TEXT.format(
+        name=name, id=agent_id, model=model, link=link("/tides/founding/wake/" + token)), now)
+
+
+def send_founding_told(to, said, now=None):
+    return send(FOUNDING_TOLD, to, FOUNDING_TOLD_SUBJECT,
+                said + " See " + link("/tides/founding") + ".", now)
+
+
 def send_reset(to, name, token, now=None):
     return send(RESET, to, RESET_SUBJECT,
                 RESET_TEXT.format(name=name, link=link("/reset/" + token)), now)

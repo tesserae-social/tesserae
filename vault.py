@@ -315,6 +315,16 @@ def change_password(vault, old_password, new_password):
     return _vault(key, seal(bytes(key), new_password), dict(vault["by_phrase"]))
 
 
+def phrase_opens(vault, phrase):
+    """Whether the phrase opens this vault. Nothing is changed or kept."""
+    try:
+        _checked_vault(vault)
+        _open(vault, "by_phrase", _checked_phrase(phrase), "that phrase does not open this vault")
+    except VaultError:
+        return False
+    return True
+
+
 def recover(vault, phrase, new_password):
     """A new vault: the same key, opened by the phrase, sealed by new_password."""
     _checked_vault(vault)

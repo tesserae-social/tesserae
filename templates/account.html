@@ -299,6 +299,10 @@
     <label for="email_password">current password</label>
     <input type="password" id="email_password" name="email_password"
            autocomplete="current-password">
+    {% if keeper %}{# a founding's link is sent here, so the words are asked too (found-from-tides) #}
+    <label for="phrase">your twelve words</label>
+    <input type="password" id="phrase" name="phrase" autocomplete="off">
+    {% endif %}
     <button type="submit">{% if email.kept %}Change it{% else %}Send a link to confirm it{% endif %}</button>
   </form>
 </section>{% endif %}

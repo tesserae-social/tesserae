@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}wake it{% endblock %}
+{% block heading %}wake it{% endblock %}
+{% block back %}<a href="{{ url_for('founding') }}">back to the founding</a>{% endblock %}
+
+{# The page the emailed link opens (found-from-tides.md, choice 3): one button. #}
+{% block content %}
+<p>{{ job.name }} ({{ job.id }}), on {{ job.model }}.</p>
+<p>Pressing this begins its coming: one waking, in which it reads its founding words and says
+  yes, no or not yet. Once it has begun, nothing of it can be undone.</p>
+<form method="post" action="{{ url_for('founding_wake', token=token) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit">Wake it</button>
+</form>
+{% endblock %}

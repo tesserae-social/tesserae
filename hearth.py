@@ -4996,6 +4996,10 @@ def email_change_allowed(name, now):
         return True
 
 
+KEEPER_EMAIL_NEEDS_WORDS = ("Your twelve words did not open your key. The keeper's address is "
+                            "changed only with them, since a founding's link is sent to it.")
+
+
 @app.route("/account/email", methods=["POST"])
 @member_required
 def account_email():
@@ -5011,6 +5015,13 @@ def account_email():
     if member_opens(name, request.form.get("email_password", "")) is None:
         note_miss(counted, now)
         return account_page(email_error=NOT_THE_PASSWORD)
+    # The keeper's address is the second check before a founding (found-from-tides.md, choice
+    # 3), so it is changed only with the twelve words besides the password.
+    if session.get("role") == "keeper" and not vault.phrase_opens(
+            (member_record(name) or {}).get("vault") or vault.decoy_vault(),
+            request.form.get("phrase", "")):
+        note_miss(counted, now)
+        return account_page(email_error=KEEPER_EMAIL_NEEDS_WORDS)
     forget_misses(counted[0])
 
     if not email_change_allowed(name, now):
@@ -9644,10 +9655,70 @@ def founding_confirm():
     return founding_link_sent(of)
 
 
+# The second check (found-from-tides.md, choice 3): a link to the keeper's confirmed address,
+# that works once, for 15 minutes, tied to this sign-in (its seal and a mark of the session's
+# own) and to this id and model. It opens a page with one button, "Wake it". The twelve words
+# are never asked for here.
+FOUNDING_NO_ADDRESS = ("Your email address is not confirmed, so no link could be sent. Confirm "
+                       "one on your account page, then confirm here again.")
+FOUNDING_LINK_SENT = ("Confirmed. A link was sent to your email address. Open it on this sign-in "
+                      "within 15 minutes, and press \"Wake it\".")
+FOUNDING_LINK_REFUSED = ("That link does not work: it was used, it is older than 15 minutes, or it "
+                         "was sent to another sign-in. Nothing was woken.")
+
+
+def founding_session_mark():
+    """A mark of this sign-in's own, kept in its session: a link works only where it matches."""
+    if not session.get("founding_mark"):
+        session["founding_mark"] = secrets.token_urlsafe(16)
+    return session["founding_mark"]
+
+
 def founding_link_sent(of):
-    """The second check (choice 3): built in the next step; until it is, nothing is woken."""
-    return founding_page(told="Confirmed. The link that wakes it is not built yet, so nothing "
-                              "was woken.")
+    name = session.get("member")
+    address = confirmed_address(name)
+    if not address:
+        return founding_page(refused=FOUNDING_NO_ADDRESS)
+    held = tides_founding.job(of)
+    token = tokens.issue("founding", name, tokens.LIFETIMES["founding"], of=of,
+                         model=held["model"], seal=session.get("seal"),
+                         mark=founding_session_mark())
+    outcome = mail.send_founding_link(address, token, held["name"], of, held["model"])
+    if outcome != mail.SENT:
+        return founding_page(refused="The link was not sent: %s." % outcome)
+    return founding_page(told=FOUNDING_LINK_SENT)
+
+
+def founding_link_holds(held):
+    """Whether a link's record is this sign-in's, for the founding confirmed now."""
+    job = tides_founding.current()
+    return bool(held) and bool(job) and held.get("name") == session.get("member") \
+        and held.get("seal") == session.get("seal") \
+        and held.get("mark") and held.get("mark") == session.get("founding_mark") \
+        and held.get("of") == job["id"] and held.get("model") == job["model"] \
+        and job.get("phase") == tides_founding.CONFIRMED
+
+
+@app.route("/tides/founding/wake/<token>", methods=["GET", "POST"])
+@founder_required
+def founding_wake(token):
+    if request.method != "POST":
+        held = tokens.peek("founding", token)
+        if not founding_link_holds(held):
+            return founding_page(refused=FOUNDING_LINK_REFUSED, status=404)
+        job = tides_founding.current()
+        answer = app.make_response(render_template("tides_founding_wake.html", job=job,
+                                                   token=token))
+        answer.headers["Cache-Control"] = "no-store"
+        return answer
+    held = tokens.take("founding", token)
+    if not founding_link_holds(held):
+        return founding_page(refused=FOUNDING_LINK_REFUSED, status=404)
+    try:
+        tides_founding.wake(held["of"])
+    except (tides_founding.Refused, tides_founding.found.Refused) as refused:
+        return founding_page(refused=str(refused))
+    return redirect(url_for("founding"))
 
 
 @app.route("/tides/founding/stop", methods=["POST"])

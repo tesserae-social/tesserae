@@ -805,9 +805,13 @@ def founder_vault():
     held = vault.OPSLIMIT, vault.MEMLIMIT
     vault.OPSLIMIT, vault.MEMLIMIT = argon2id.OPSLIMIT_MIN, argon2id.MEMLIMIT_MIN
     try:
-        sealed, _, _ = vault.make_vault(PASSWORD)
+        sealed, phrase, _ = vault.make_vault(PASSWORD)
     finally:
         vault.OPSLIMIT, vault.MEMLIMIT = held
+    # its twelve words, kept for the tests that change the keeper's address, which asks for
+    # them (found-from-tides, 2 December 2026)
+    global FOUNDER_PHRASE
+    FOUNDER_PHRASE = phrase
     return sealed
 
 

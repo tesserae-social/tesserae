@@ -58,7 +58,9 @@ def member(hearth):
 
 
 def ask(client, address=ADDRESS, password=PASSWORD, **how):
-    return post(client, "/account/email", data={"address": address, "email_password": password},
+    import conftest  # the keeper's address is changed only with the twelve words (found-from-tides)
+    return post(client, "/account/email", data={"address": address, "email_password": password,
+                                                "phrase": conftest.FOUNDER_PHRASE},
                 **how)
 
 
@@ -246,7 +248,8 @@ def test_the_link_is_on_the_hearth_s_own_address_whatever_host_is_asked_for(
     founder.set_cookie("session", founder.get_cookie("session").value,
                        domain="elsewhere.example")  # the sign-in, carried to the forged host
     answer = founder.post("/account/email", base_url="http://elsewhere.example", data={
-        "address": ADDRESS, "email_password": PASSWORD, "csrf_token": form})
+        "address": ADDRESS, "email_password": PASSWORD, "csrf_token": form,
+        "phrase": __import__("conftest").FOUNDER_PHRASE})  # the keeper's words (found-from-tides)
     assert answer.status_code == 200 and outbox.sent, page(answer)
     assert "elsewhere" not in outbox.sent[0]["text"]
     link_in(outbox.sent[0])

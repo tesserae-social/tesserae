@@ -33,7 +33,7 @@ REPO = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("DATA_DIR", REPO))
 TOKENS = DATA / "tokens"
 
-KINDS = ("confirm", "reset")
+KINDS = ("confirm", "reset", "founding")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")  # what secrets.token_urlsafe(32) gives
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -165,4 +165,6 @@ def waiting(kind, name, now=None):
     return None
 
 
-LIFETIMES = {"confirm": timedelta(days=1), "reset": timedelta(hours=1)}
+# "founding": the second check before a coming (found-from-tides.md, choice 3), 15 minutes
+LIFETIMES = {"confirm": timedelta(days=1), "reset": timedelta(hours=1),
+             "founding": timedelta(minutes=15)}

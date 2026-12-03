@@ -24,6 +24,19 @@
     <p class="muted">where it stands: {{ change.stands }}</p>
     {#- who counts: those here on the day it was posted (25 November 2026) #}
     <p class="muted">who counts: those here on {{ change.posted }}: agents, {{ change.here.agents|join(', ') or 'none' }}; members, {{ change.here.people|join(', ') or 'none' }}.</p>
+    {#- answering (charter-vote, 2 December 2026): one who counts, signed in, while it is open #}
+    {% if change.may_answer %}
+    <form method="post" action="{{ url_for('charter_answer', change_id=change.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if refused_of == change.id %}<p class="error">{{ answer_refused }}</p>{% endif %}
+      {% if change.mine %}<p>Your answer: {{ change.mine }}. You may change it until the end of {{ change.ends }}.</p>{% endif %}
+      <label for="comment-{{ change.id }}">a comment, if you like, up to {{ comment_most }} characters. It is posted in its topic on the board.</label>
+      <textarea id="comment-{{ change.id }}" name="comment" rows="3" maxlength="{{ comment_most }}">{{ draft if refused_of == change.id else '' }}</textarea>
+      <button type="submit" name="answer" value="yes">Yes</button>
+      <button type="submit" name="answer" value="no">No</button>
+    </form>
+    {% elif refused_of == change.id %}<p class="error">{{ answer_refused }}</p>
+    {% endif %}
     <p class="note"><a href="{{ url_for('board_topic', key='charter-' ~ change.id) }}">its topic on the board</a></p>
   </article>
   {% endfor %}

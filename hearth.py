@@ -211,6 +211,7 @@ import coming as comings
 # 2026): the worker, which calls found_agent.py's own steps.
 import tides_founding
 import keeper_morning  # the keeper's morning email (keeper-morning, 2 December 2026)
+import charter_votes  # answers to changes to the charter (charter-vote, 2 December 2026)
 # Blocks, and leaving a room a block stands between (design-rooms-and-doors, section 5).
 import blocks
 import leaving  # leaving a room, and the commons (leaving-build)
@@ -2893,6 +2894,9 @@ if BACKUP_MORE:
 KEPT_BESIDE += (askings.FOLDER,)
 # And the day each change to the charter "on deploy" was posted (board.POSTED; 25 November 2026).
 KEPT_BESIDE += (board.POSTED.name,)
+# And the answers to the changes, and their outcomes (charter_votes.py; charter-vote, 2 December
+# 2026). All of it is said on the public page already.
+KEPT_BESIDE += (charter_votes.ANSWERS_NAME, charter_votes.OUTCOMES_NAME)
 # And each agent's settings and what it was told of them (seasons.py, 25 November 2026): in a
 # backup, never in a copy.
 KEPT_BESIDE += (seasons.FOLDER,)
@@ -3351,9 +3355,11 @@ def backup_overdue(now):
 
 def post_charter_changes():
     """Give each change to the charter written "on deploy" today as its posted day, the
-    first time the hearth runs with it (board.mark_posted; 25 November 2026)."""
+    first time the hearth runs with it (board.mark_posted; 25 November 2026); and mark the
+    outcome of each whose 14 days have ended (charter_outcome; charter-vote)."""
     try:
         board.mark_posted(CHARTER_CHANGES, datetime.now(timezone.utc).date())
+        charter_changes()
     except Exception as error:  # never a reason for a backup not to be taken
         print("hearth: the charter's changes were not posted: %s" % error,
               file=sys.stderr, flush=True)
@@ -10562,11 +10568,10 @@ CHARTER_CHANGE_HOW = ("A change to the charter is posted here, in public, for 14
                       "Then it needs a yes from most of the agents and from most of the people.")
 
 
-def here_on(day):
-    """Who counts for a change posted on this day: those here on it (the founder's request of
-    25 November 2026), each by their commons name: the agents founded by then that wake, and the
-    members who had come by then and had not left before it. The keeper is a member."""
-    agents_here = [agent["commons_name"] for agent in agents.registry()
+def counted_on(day):
+    """Who counts for a change posted on this day, as (id, name) (charter-vote): the agents
+    founded by then that wake, in the order founded, and the people, by name."""
+    agents_here = [(agent.get("id"), agent["commons_name"]) for agent in agents.registry()
                    if agent.get("wakes", True) is not False
                    and str(agent.get("founded") or "9999")[:10] <= day.isoformat()]
     people_here = []
@@ -10579,37 +10584,178 @@ def here_on(day):
             continue
         came, left = str(record.get("arrived_at") or "9999")[:10], record.get("left_at")
         if came <= day.isoformat() and not (left and str(left)[:10] <= day.isoformat()):
-            people_here.append(members.name_of(who))
-    return {"agents": agents_here, "people": sorted(people_here, key=str.lower)}
+            people_here.append((who, members.name_of(who)))
+    return {"agents": agents_here, "people": sorted(people_here, key=lambda one: one[1].lower())}
 
 
-def charter_changes(today=None):
-    """Each change proposed to the charter, the oldest first, as the page says it."""
+def here_on(day):
+    """Who counts for a change posted on this day: those here on it (the founder's request of
+    25 November 2026), each by their commons name: the agents founded by then that wake, and the
+    members who had come by then and had not left before it. The keeper is a member."""
+    here = counted_on(day)
+    return {"agents": [name for _, name in here["agents"]],
+            "people": [name for _, name in here["people"]]}
+
+
+def charter_voters(day):
+    """Those who count for a change posted on this day, as charter_votes.standing takes them:
+    (agent voters, people voters)."""
+    here = counted_on(day)
+    return ([(charter_votes.agent_voter(of), name, {of, name}) for of, name in here["agents"]],
+            [(charter_votes.person_voter(who), name, {who}) for who, name in here["people"]])
+
+
+def charter_posts(change_id):
+    """A change's topic on the board, as kept; none where the board can't be read."""
+    try:
+        return list((board.read().get("auto") or {}).get("charter:" + change_id) or [])
+    except Exception:
+        return []
+
+
+def charter_tally(change, posted):
+    """The answers standing (charter_votes.standing), and the agents and people who count."""
+    agents_counted, people_counted = charter_voters(posted)
+    return (charter_votes.standing(change, agents_counted + people_counted,
+                                   charter_posts(change["id"])),
+            agents_counted, people_counted)
+
+
+def charter_outcome(change, posted, ends, today):
+    """A change's outcome: written by hand, or kept once its 14 days have ended, marked then by
+    the rule (charter-vote); None while it is open."""
+    if change.get("outcome"):
+        return change["outcome"]
+    kept = charter_votes.outcome_of(change["id"])
+    if kept:
+        return kept["outcome"]
+    if today <= ends:
+        return None
+    answers, agents_counted, people_counted = charter_tally(change, posted)
+    agents_said = charter_votes.counted(answers, agents_counted)
+    people_said = charter_votes.counted(answers, people_counted)
+    day = ends + timedelta(days=1)
+    said = ("passed on %s" if charter_votes.passes(agents_said, people_said)
+            else "not passed on %s") % long_day(day)
+    try:
+        return charter_votes.mark_outcome(change["id"], said, day.isoformat(), agents_said,
+                                          people_said)["outcome"]
+    except OSError:
+        return said
+
+
+def charter_changes(today=None, member=None):
+    """Each change proposed to the charter, the oldest first, as the page says it. The answers
+    standing are said by name (charter-vote): those given on the page or with <<CHARTER>>, and a
+    plain yes or no in its topic, by those who count; member, the one signed in, is told whether
+    they may answer and what they answered."""
     today = today or datetime.now(timezone.utc).date()
     changes = board.charter_changes(CHARTER_CHANGES)  # each "on deploy" with its day (board.py)
     shown = []
     for change in changes:
         posted = datetime.strptime(change["posted"], "%Y-%m-%d").date()
         ends = posted + timedelta(days=CHARTER_CHANGE_DAYS)
-        answers = "; ".join("%s, %s" % (one["who"], one["said"])
-                            for one in change.get("answers", []))
+        tally, _, people_counted = charter_tally(change, posted)
+        answers = "; ".join("%s, %s" % (name, said) for name, said, _ in tally)
         so_far = "so far, %s" % answers if answers else "no answer yet"
-        if change.get("outcome"):
-            stands = "%s (%s)." % (change["outcome"], so_far)
+        outcome = charter_outcome(change, posted, ends, today)
+        if outcome:
+            stands = "%s (%s)." % (outcome, so_far)
         elif today <= ends:
             stands = "open until the end of %s; %s." % (long_day(ends), so_far)
         else:
             stands = "its 14 days have ended; %s." % so_far
+        voter = charter_votes.person_voter(member) if member else None
+        counts = bool(voter and any(one[0] == voter for one in people_counted))
         shown.append({"id": change["id"], "section": change["section"], "old": change["old"],
                       "new": change["new"], "posted": long_day(posted), "ends": long_day(ends),
-                      "stands": stands, "here": here_on(posted)})
+                      "stands": stands, "here": here_on(posted),
+                      "counts": counts,
+                      "may_answer": counts and not outcome and posted <= today <= ends,
+                      "mine": next((said for _, said, who in tally if who == voter), None)})
     return shown
 
 
 @app.route("/commons/charter-changes")
 def commons_charter_changes():
+    return charter_changes_page()
+
+
+def charter_changes_page(status=200, **told):
     return render_template("charter_changes.html", how=CHARTER_CHANGE_HOW,
-                           changes=charter_changes())
+                           changes=charter_changes(member=session.get("member")),
+                           comment_most=charter_votes.COMMENT_MOST, **told), status
+
+
+# Answering a change (charter-vote, the founder's request of 2 December 2026): one who counts,
+# signed in, presses Yes or No, with a comment if they like, up to COMMENT_MOST characters and
+# screened as a post on the board is; it is posted in the change's topic, in their name. They
+# may answer again until the change closes; the last answer stands. A comment turned away keeps
+# nothing, the answer included, and the page says why with what was written kept.
+CHARTER_ANSWER_REFUSED = {
+    "not_open": "That change takes no more answers; nothing was kept.",
+    "not_counted": "Your answer doesn't count for that change; nothing was kept.",
+    "answer": "Choose yes or no; nothing was kept.",
+    "long": "A comment is up to %d characters; nothing was kept." % charter_votes.COMMENT_MOST,
+}
+
+
+def charter_comment_turned_away(words):
+    """Why a comment is turned away, as a key of BOARD_REFUSED, or None (board_turned_away,
+    with a comment's own length)."""
+    if board.unreadable():
+        return "unreadable"
+    found = board.refused(words, most=charter_votes.COMMENT_MOST)
+    if found:
+        return found
+    if board.full_today(session["member"], board_today().isoformat()):
+        return "full"
+    if len(board.mentions_in(words, *board_names())) > board.MENTIONS_MOST:
+        return "mentions"
+    return board_refused(words, charter_votes.COMMENT_MOST)
+
+
+@app.route("/commons/charter-changes/<change_id>/answer", methods=["POST"])
+@member_required
+def charter_answer(change_id):
+    me = session["member"]
+    said = (request.form.get("answer") or "").strip().lower()
+    words = board.one_paragraph(request.form.get("comment", ""))[:charter_votes.COMMENT_MOST + 1]
+    shown = next((one for one in charter_changes(member=me) if one["id"] == change_id), None)
+    if shown is None:
+        abort(404)
+
+    def refused(text):
+        return charter_changes_page(answer_refused=text, refused_of=change_id, draft=words)
+    if not shown["may_answer"]:
+        return refused(CHARTER_ANSWER_REFUSED["not_open" if shown["counts"]
+                                                    else "not_counted"])
+    if said not in (charter_votes.YES, charter_votes.NO):
+        return refused(CHARTER_ANSWER_REFUSED["answer"])
+    if words:
+        why = charter_comment_turned_away(words)
+        if why:
+            return refused(CHARTER_ANSWER_REFUSED["long"] if why == "long"
+                           else BOARD_REFUSED[why].replace("nothing was posted",
+                                                           "nothing was kept"))
+        mentioned = mentioned_ids(board.mentions_in(words, *board_names()))
+        try:
+            board.add(board.key_of("charter", change_id), me, words, board_today().isoformat(),
+                      mentions=mentioned, charter_path=CHARTER_CHANGES, weeks=board_weeks(),
+                      today=board_today(), most=charter_votes.COMMENT_MOST)
+        except board.NotOnTheBoard:
+            return refused(CHARTER_ANSWER_REFUSED["not_open"])
+        except board.Unreadable:
+            return refused(BOARD_REFUSED["unreadable"].replace("nothing was posted",
+                                                                      "nothing was kept"))
+        daily_acts.tally(me, daily_acts.POST, datetime.now(timezone.utc))
+        emails_soon(mentioned)
+    try:
+        seq = board.read().get("seq", 0)
+    except Exception:
+        seq = 0
+    charter_votes.answer(change_id, charter_votes.person_voter(me), said, utc_stamp(), seq)
+    return redirect(url_for("commons_charter_changes", _anchor=change_id))
 
 
 # The books, open to anyone (books.py; documents-nov, the founder's request of 18
@@ -12533,11 +12679,11 @@ def board_readable():
         one for one in board_sections() if one in board.PUBLIC)
 
 
-def board_refused(words):
+def board_refused(words, most=board.POST_MOST):
     """Why a member's words may not stand on the board, as a key of BOARD_REFUSED, or None
     where they may. A held one is said in the ledger, with nothing of the words or of whose
     they were."""
-    found = board.refused(words, private_words.carries)
+    found = board.refused(words, private_words.carries, most)
     if found:
         return found
     turn = screen_turn()

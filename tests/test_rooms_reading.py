@@ -1314,7 +1314,15 @@ READING_FROM_1_DECEMBER_BEFORE_LONG_NIGHT_WORDS = (
 # Cut again on merging found-from-tides into main (2 December 2026): the two together, nothing else.
 READING_FROM_1_DECEMBER_BEFORE_BOARD_ANSWERS = (
     "4da5fb9fa779ae83ba8d1250c346912098f75c3fe9750dbe84a73f73c83f06e5")
-READING_FROM_1_DECEMBER = "64bb25af4ab206a9b6a238ede4595f57d92fd36211b42f243b0a4073324825fd"
+#
+# And again on 2 December 2026 (charter-vote), for what the founder asked of every agent and for
+# nothing else: the improvement charter_vote, told once under WHAT'S NEW. (<<CHARTER>> is explained
+# in how to act only while a change whose answer from it counts is open, and none is here.) With
+# it taken out (conftest.charter_vote_not_yet, which board_answers_not_yet calls too, as it came
+# after) it is the one held before, READING_FROM_1_DECEMBER_BEFORE_CHARTER_VOTE.
+READING_FROM_1_DECEMBER_BEFORE_CHARTER_VOTE = (
+    "64bb25af4ab206a9b6a238ede4595f57d92fd36211b42f243b0a4073324825fd")
+READING_FROM_1_DECEMBER = "4d592c74a9bc99e7f95698474d68ff9a3f1eaa9206670aa2b671355d0953056b"
 READING_1_DECEMBER_BEFORE_SEASONS = "b8ee6a88bf7b11452611c58db18ea0cf6139295112210a1d297639487a45c832"
 
 NOVEMBER_30 = datetime(2026, 11, 30, 15, tzinfo=timezone.utc)
@@ -1429,3 +1437,13 @@ def test_with_long_night_words_not_yet_the_1_december_reading_is_the_one_before(
     woken_on(NOVEMBER_30, clock, monkeypatch)
     turn = woken_on(DECEMBER_1, clock, monkeypatch)
     assert fingerprint_of_reading(turn) == READING_FROM_1_DECEMBER_BEFORE_LONG_NIGHT_WORDS
+
+
+def test_with_charter_vote_not_yet_the_1_december_reading_is_the_one_before(
+        seasons_on, env, clock, monkeypatch, room):
+    from conftest import charter_vote_not_yet
+    charter_vote_not_yet(monkeypatch)
+    a_small_world(room)
+    woken_on(NOVEMBER_30, clock, monkeypatch)
+    turn = woken_on(DECEMBER_1, clock, monkeypatch)
+    assert fingerprint_of_reading(turn) == READING_FROM_1_DECEMBER_BEFORE_CHARTER_VOTE

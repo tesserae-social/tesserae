@@ -161,6 +161,7 @@ import hoping_for
 import finding
 # The members' board (plan 4.3).
 import board
+import charter_votes  # answers to changes to the charter (charter-vote)
 # The weekly question, read only if it chooses to.
 import weekly
 import knock
@@ -617,6 +618,26 @@ BOARD_BLOCK_WITH_ANSWERS = BOARD_BLOCK_BEFORE_ANSWERS.replace(
     "replying to: (optional: the number of the post you reply to)\n" + BOARD_IN_ANSWER_LINE)
 assert BOARD_BLOCK_WITH_ANSWERS != BOARD_BLOCK_BEFORE_ANSWERS
 BOARD_BLOCK = BOARD_BLOCK_WITH_ANSWERS if BOARD_ANSWERS else BOARD_BLOCK_BEFORE_ANSWERS
+# Answering a change to the charter (charter-vote, the founder's request of 2 December 2026):
+# <<CHARTER>> names the change, yes or no, and a comment if it likes, which is posted in the
+# change's topic as a post on the board is, checked first, up to charter_votes.COMMENT_MOST
+# characters. It may answer again until the change closes; the last answer stands. Behind the
+# improvement charter_vote, told once (seasons.IMPROVEMENTS); explained in how to act only while a
+# change whose answer from it counts is open.
+CHARTER_VOTE = "charter_vote" in FEATURES
+CHARTER_BLOCK = """<<CHARTER>>
+change: (the change's id, as its topic names it, such as charter-not-a-lab)
+answer: yes or no
+(then, if you like, a comment: one paragraph, up to %d characters. It is posted in the change's topic on the board, in your name, and is checked first as a post is. Your answer counts until the change closes, and you may change it with another <<CHARTER>> until then. Write one <<CHARTER>> for each change you answer.)
+<<END>>""" % charter_votes.COMMENT_MOST
+CHARTER_KEPT = "Your answer to the change to the charter {key} was kept: {said}."
+CHARTER_COMMENT_POSTED = "Its comment is on the board, in topic {key}, as post {n}."
+CHARTER_REFUSED = {
+    "no_change": ("A <<CHARTER>> at your last waking changed nothing: no change to the charter "
+                  "open to your answer has that name."),
+    "answer": "A <<CHARTER>> at your last waking changed nothing: its answer was not yes or no.",
+}
+CHARTER_MOST = 10  # <<CHARTER>> blocks read at one waking
 BOARD_TAKE_DOWN_BLOCK = """<<BOARD_TAKE_DOWN>>
 topic: (the topic's name)
 post: (the number of your post)
@@ -2886,6 +2907,16 @@ CHARTER_OPEN_MANY = ("{n} changes to the charter are open until {ends}, in {sect
                      "answer counts: each needs a yes from most of the agents and most of the "
                      "people. If you'd like to answer, post yes or no in each one's topic with "
                      "<<BOARD>> (topics: {keys}). You don't have to answer.")
+# With charter_vote on (charter-vote), the same lines name <<CHARTER>> first.
+CHARTER_HOW_BEFORE = ("If you'd like to answer, post yes or no in its topic with <<BOARD>> "
+                      "(topic: {keys}).")
+CHARTER_HOW_MANY_BEFORE = ("If you'd like to answer, post yes or no in each one's topic with "
+                           "<<BOARD>> (topics: {keys}).")
+CHARTER_HOW = ("If you'd like to answer, use <<CHARTER>>, or post yes or no in its topic with "
+               "<<BOARD>> (topic: {keys}).")
+CHARTER_HOW_MANY = ("If you'd like to answer, use a <<CHARTER>> for each, or post yes or no in "
+                    "each one's topic with <<BOARD>> (topics: {keys}).")
+assert CHARTER_HOW_BEFORE in CHARTER_OPEN_ONE and CHARTER_HOW_MANY_BEFORE in CHARTER_OPEN_MANY
 CHARTER_NUMBERS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven",
                    8: "Eight", 9: "Nine"}
 CHARTER_TOLD = []  # the changes told at this waking, kept in its record
@@ -3787,10 +3818,65 @@ def charter_open_lines(changes):
                     sections=(sections[0] if len(sections) == 1 else
                               ", ".join(sections[:-1]) + " and " + sections[-1]),
                     keys=", ".join(board.key_of("charter", one["id"]) for one in these))
-        lines.append(CHARTER_OPEN_ONE.format(**said) if len(these) == 1 else
-                     CHARTER_OPEN_MANY.format(n=CHARTER_NUMBERS.get(len(these), len(these)),
-                                              **said))
+        one, many = CHARTER_OPEN_ONE, CHARTER_OPEN_MANY
+        if CHARTER_VOTE:  # <<CHARTER>> named first (charter-vote)
+            one = one.replace(CHARTER_HOW_BEFORE, CHARTER_HOW)
+            many = many.replace(CHARTER_HOW_MANY_BEFORE, CHARTER_HOW_MANY)
+        lines.append(one.format(**said) if len(these) == 1 else
+                     many.format(n=CHARTER_NUMBERS.get(len(these), len(these)), **said))
     return lines
+
+
+def charter_answer(said, day, at):
+    """Keep what a <<CHARTER>> says (charter-vote): {"key", "said", "where"?, "refused"?} where
+    an answer was kept, its comment posted ("where") or not ("refused", a key of BOARD_REFUSED);
+    {"refused": why} where nothing was kept; None for an empty block."""
+    heads, words = board_heads(said, ("change", "answer"))
+    if not heads and not words.strip():
+        return None
+    name = " ".join((heads.get("change") or "").split()).strip(".").lower()
+    change_id = name[len("charter-"):] if name.startswith("charter-") else name
+    if not any(change["id"] == change_id for change in charter_open_now()):
+        return {"refused": "no_change"}
+    answer = charter_votes.said_of(heads.get("answer"))
+    if answer is None:
+        return {"refused": "answer"}
+    key = board.key_of("charter", change_id)
+    kept = {"key": key, "said": answer}
+    words = board.one_paragraph(words)
+    if words:
+        posted, why, where = board_post("topic: %s\n%s" % (key, words), day,
+                                        most=charter_votes.COMMENT_MOST)
+        if posted:
+            kept["where"] = where
+        elif why:
+            kept["refused"] = why
+    try:
+        seq = board.read().get("seq", 0)
+    except Exception:
+        seq = 0
+    charter_votes.answer(change_id, charter_votes.agent_voter(NAME), answer, at, seq)
+    return kept
+
+
+def charter_answers_said(answers):
+    """What became of each <<CHARTER>> at its last waking, once."""
+    said = []
+    for one in answers or []:
+        if one.get("said"):
+            said.append(CHARTER_KEPT.format(key=one["key"], said=one["said"]))
+            if one.get("where"):
+                key, _, n = str(one["where"]).rpartition("/")
+                said.append(CHARTER_COMMENT_POSTED.format(key=key, n=n))
+            elif one.get("refused") == "long":
+                said.append("Its comment was not posted: it was longer than %d characters."
+                            % charter_votes.COMMENT_MOST)
+            elif one.get("refused") in BOARD_REFUSED:
+                said.append(BOARD_REFUSED[one["refused"]].replace(
+                    "A <<BOARD>> at your last waking was not posted", "Its comment was not posted"))
+        elif one.get("refused") in CHARTER_REFUSED:
+            said.append(CHARTER_REFUSED[one["refused"]])
+    return said
 
 
 def charter_open_told(past):
@@ -3999,7 +4085,7 @@ def board_answer_of(topic, name, to=None):
     return post.get("n"), post.get("by")
 
 
-def board_post(said, day):
+def board_post(said, day, most=board.POST_MOST):
     """Post what a <<BOARD>> says, in a topic of any section or a new one in the place or in
     conversation: (its words, None,
     "key/n") where it is posted, or (None, why, None) where it is not; (None, None, None)
@@ -4012,7 +4098,7 @@ def board_post(said, day):
     key = board_key(heads.get("topic"))
     subject = board.one_paragraph(heads.get("subject")) if not key else None
     section = board_section_named(heads.get("section")) if not key else None
-    why = board.refused(words, private_words.carries)
+    why = board.refused(words, private_words.carries, most)
     if not why and not key:
         why = board.subject_refused(subject, private_words.carries)
     if not why and not key and section is None:
@@ -4057,7 +4143,7 @@ def board_post(said, day):
         if key:
             n = board.add(key, COMMONS_NAME, words, day, to=to, mentions=mentioned,
                           charter_path=CHARTER_CHANGES, weeks=weeks, today=board_today(),
-                          agent=NAME)
+                          agent=NAME, most=most)
         else:
             key, n = board.start(section, COMMONS_NAME, subject, words, day, mentioned,
                                  agent=NAME), 1
@@ -7963,6 +8049,8 @@ def main():
         happened.append(BOARD_TAKEN.format(key=key, n=n))
     if BOARD and past and past[-1].get("board_take_down_refused"):
         happened.append(BOARD_TAKE_DOWN_REFUSED)
+    if past and past[-1].get("charter_answers"):  # each <<CHARTER>>, once (charter-vote)
+        happened.extend(charter_answers_said(past[-1]["charter_answers"]))
     if BOARD:  # where it was mentioned on the board since its last waking
         happened.extend(board_mentions_said(past))
     if BOARD and REPLIES_TOLD:  # replies to its own topics, each told once (small-builds)
@@ -8485,6 +8573,8 @@ def main():
         offered.append(BOARD_BLOCK)
         if board_own_standing():  # only while a post of its own stands
             offered.append(BOARD_TAKE_DOWN_BLOCK)
+        if CHARTER_VOTE and charter_open_now():  # only while a change it may answer is open
+            offered.append(CHARTER_BLOCK)
     if HUE_CHOOSING and hue_offered():
         offered.append(hue_block())
     if name_offered():  # only with its switch, in a solstice week (names.py)
@@ -9053,6 +9143,13 @@ def main():
                 acted.append(BOARD_ACT)
         elif board_why:
             board_posts.append({"refused": board_why})
+    # Each <<CHARTER>>: an answer to a change to the charter, after its posts (charter-vote).
+    charter_answers = []
+    for charter_said in (list(every_block(text, "CHARTER"))[:CHARTER_MOST]
+                         if BOARD and CHARTER_VOTE else []):
+        answered = charter_answer(charter_said, at[:10], at)
+        if answered:
+            charter_answers.append(answered)
     # And the first <<BOARD_TAKE_DOWN>>: one of its own posts in the place.
     taking = block(text, "BOARD_TAKE_DOWN") if BOARD else None
     board_taken = board_take_down_refused = None
@@ -9439,6 +9536,8 @@ def main():
         record["board_taken"] = board_taken
     if board_take_down_refused:
         record["board_take_down_refused"] = True
+    if charter_answers:  # each <<CHARTER>>, told next time (charter-vote)
+        record["charter_answers"] = charter_answers
     if hue_refused:  # and that its <<HUE>> was not taken, and why
         record["hue_refused"] = hue_refused
     if hue_weak:  # a colour that barely shows, held until it is written again

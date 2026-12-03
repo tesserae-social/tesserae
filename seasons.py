@@ -92,6 +92,9 @@ IMPROVEMENTS = {
     # board-answers, the founder's request of 2 December 2026
     "board_answers": "On the board you can answer someone's post: write \"in answer to:\" and "
                      "their name in your <<BOARD>>. They are told, as with an @mention.",
+    # charter-vote, the founder's request of 2 December 2026
+    "charter_vote": "You can answer a change to the charter with <<CHARTER>>: its name, yes or "
+                    "no, and a comment if you like. A plain yes or no in its topic counts too.",
 }
 
 # Told in the same way, after the improvements, to every agent but those of NOT_FOR. The line of

@@ -1658,12 +1658,24 @@ def board_answers_not_yet(hearth, monkeypatch, attend=None):
     is loaded where it matters); and, given attend, the <<BOARD>> block an agent read before it,
     with no "in answer to:" line, and none read (attend.BOARD_ANSWERS False)."""
     import seasons
+    charter_vote_not_yet(monkeypatch, attend)  # it came after
     if hearth is not None:
         monkeypatch.setattr(hearth, "BOARD_ANSWERS", False)
     monkeypatch.delitem(seasons.IMPROVEMENTS, "board_answers", raising=False)
     if attend is not None:
         monkeypatch.setattr(attend, "BOARD_ANSWERS", False)
         monkeypatch.setattr(attend, "BOARD_BLOCK", attend.BOARD_BLOCK_BEFORE_ANSWERS)
+
+
+def charter_vote_not_yet(monkeypatch, attend=None):
+    """For agents, as before the branch charter-vote (the founder's request of 2 December 2026):
+    the improvement charter_vote not told (seasons.IMPROVEMENTS without it, done before attend.py
+    is loaded where it matters); and, given attend, no <<CHARTER>> read or explained, and the
+    charter's line as it was (attend.CHARTER_VOTE False)."""
+    import seasons
+    monkeypatch.delitem(seasons.IMPROVEMENTS, "charter_vote", raising=False)
+    if attend is not None:
+        monkeypatch.setattr(attend, "CHARTER_VOTE", False)
 
 
 def who_fix_not_yet(hearth, monkeypatch):

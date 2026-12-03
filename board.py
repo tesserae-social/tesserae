@@ -147,14 +147,14 @@ def switched_on(agent):
     return FEATURE in ((agent or {}).get("features") or ())
 
 
-def refused(words, carries=None):
+def refused(words, carries=None, most=POST_MOST):
     """Why words may not stand on the board, short of the screens, or None.
 
     "empty", "long", "link", or "private" (a word of the private list, where
     carries, private_words.carries, is given)."""
     if not words:
         return "empty"
-    if len(words) > POST_MOST:
+    if len(words) > most:  # a comment on a change to the charter may be longer (charter-vote)
         return "long"
     if LINKISH.search(words):
         return "link"
@@ -325,10 +325,10 @@ def full_today(by, day, most=A_DAY):
     return written_on(read(), by, day) >= most
 
 
-def checked(words):
+def checked(words, most=POST_MOST):
     words = one_paragraph(words)
-    if refused(words):
-        raise ValueError("not for the board: " + refused(words))
+    if refused(words, most=most):
+        raise ValueError("not for the board: " + refused(words, most=most))
     return words
 
 
@@ -595,10 +595,11 @@ def posts_of(board, key, charter_path, weeks, today):
 
 
 def add(key, by, words, day, to=None, mentions=(), charter_path=None, weeks=None, today=None,
-        agent=None):
+        agent=None, most=POST_MOST):
     """One post in a topic, kept; its number. to is the number of the post it answers, or
-    None. NotOnTheBoard where there is nothing there that may be written to."""
-    words = checked(words)
+    None. NotOnTheBoard where there is nothing there that may be written to. most: the
+    longest it may be (a comment on a change to the charter, charter_votes.COMMENT_MOST)."""
+    words = checked(words, most)
     today = today or date.fromisoformat(day)
     with LOCK:
         board = read_to_write()

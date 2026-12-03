@@ -45,6 +45,8 @@ jobs:
           set +e
           set -uo pipefail
 
+          # The hearth keeps when its first page is asked for with the User-Agent
+          # tesserae-mirror, for the keeper's morning email (keeper-morning, 2 December 2026).
           # Fetch one path into record/, keeping the path it had. The body is
           # written only on 200: on anything else the existing copy stands,
           # and the log says what happened.
@@ -52,7 +54,7 @@ jobs:
             path="$1"
             out="record$path"
             tmp="$(mktemp)"
-            code="$(curl --silent --show-error --location \
+            code="$(curl --silent --show-error --location --user-agent tesserae-mirror \
                          --max-time 60 --retry 2 --retry-delay 5 \
                          --write-out '%{http_code}' --output "$tmp" \
                          "$HEARTH$path")" || true

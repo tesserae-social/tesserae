@@ -312,6 +312,15 @@ def send_founding_told(to, said, now=None):
                 said + " See " + link("/tides/founding") + ".", now)
 
 
+# The keeper's morning email (keeper-morning, the founder's request of 2 December 2026): plain
+# text, worded by keeper_morning.py, to the keeper alone. Nothing in it tracks.
+KEEPER_MORNING = "keeper-morning"
+
+
+def send_keeper_morning(to, subject, text, now=None):
+    return send(KEEPER_MORNING, to, subject, text, now)
+
+
 def send_reset(to, name, token, now=None):
     return send(RESET, to, RESET_SUBJECT,
                 RESET_TEXT.format(name=name, link=link("/reset/" + token)), now)

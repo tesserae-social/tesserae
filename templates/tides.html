@@ -484,6 +484,24 @@
   </form>
 </section>
 
+{# the keeper's morning email (keeper-morning, 2 December 2026): on unless turned off here #}
+<section id="keeper-morning">
+  <h2>the morning email</h2>
+  <p class="muted">Each morning after the dawn wakings, and not before nine, Eastern time, one
+    short email to your confirmed address: whether each agent woke, what was spent yesterday,
+    whether the backup and the mirror ran, and what waits for you here. Never an agent's
+    words.</p>
+  <form method="post" action="{{ url_for('set_keeper_morning') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if keeper_morning_on %}<p>It is on.</p>
+    <input type="hidden" name="on" value="no">
+    <button type="submit">Turn it off</button>
+    {% else %}<p>It is off.</p>
+    <input type="hidden" name="on" value="yes">
+    <button type="submit">Turn it on</button>{% endif %}
+  </form>
+</section>
+
 <section>
   <h2>the numbers</h2>
   <p class="muted">Counts only, from the agents, the members, the doors, the spending records

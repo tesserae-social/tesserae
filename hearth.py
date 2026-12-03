@@ -210,6 +210,7 @@ import coming as comings
 # Founding a new agent from /tides (found-from-tides.md; the founder's request of 2 December
 # 2026): the worker, which calls found_agent.py's own steps.
 import tides_founding
+import keeper_morning  # the keeper's morning email (keeper-morning, 2 December 2026)
 # Blocks, and leaving a room a block stands between (design-rooms-and-doors, section 5).
 import blocks
 import leaving  # leaving a room, and the commons (leaving-build)
@@ -5614,6 +5615,221 @@ def digesting():
         time.sleep(DIGEST_CHUNK)
 
 
+# ---- the keeper's morning email ------------------------------------------------
+
+# keeper-morning (the founder's request of 2 December 2026): once an Eastern day, not before
+# KEEPER_MORNING_FROM (nine o'clock Eastern) and only once the morning's wakings are over
+# (wakings_finished, as the digest), one plain email to the keeper's confirmed address: each
+# waking agent's morning from its tide.log, yesterday's spending, the night's backup and mirror,
+# and what waits on /tides (keeper_morning.py words it). Never a word an agent wrote: an error is
+# said by its kind alone. On by default; the keeper turns it off or on on /tides. The day it
+# last went and the keeper's choice are kept in KEEPER_MORNING_FILE, so a deploy does not send
+# it twice. The thread looks every DIGEST_CHUNK seconds; nothing is sent after a waking itself.
+#
+# The mirror: .github/workflows/mirror.yml asks for the commons with the User-Agent
+# MIRROR_AGENT, and the hearth keeps the moment of its first page (MIRROR_SEEN). Until that
+# workflow is on main, the email says the mirror was not seen.
+KEEPER_MORNING_FROM = 9  # Eastern hour
+KEEPER_MORNING_FILE = DATA / "keeper-morning.json"  # {"off": bool, "day": the last Eastern day}
+MIRROR_AGENT = "tesserae-mirror"
+MIRROR_FIRST_PAGE = "/commons/heartbeats.md"  # the first page each mirror run takes down
+MIRROR_SEEN = DATA / "mirror-seen.json"
+NIGHT = timedelta(hours=24)  # a backup or a mirror run within this before the email is "last night's"
+
+
+@app.before_request
+def mirror_seen():
+    """Keep the moment the mirror took down its first page. Never refuses a page."""
+    if (request.path == MIRROR_FIRST_PAGE and request.method == "GET"
+            and (request.headers.get("User-Agent") or "").startswith(MIRROR_AGENT)):
+        try:
+            write_json(MIRROR_SEEN, {"at": utc_stamp()})
+        except OSError:
+            pass
+    return None
+
+
+def keeper_morning_kept():
+    try:
+        held = load(KEEPER_MORNING_FILE)
+    except (OSError, ValueError):
+        held = None
+    return held if isinstance(held, dict) else {}
+
+
+def keeper_morning_on():
+    """Whether the keeper's morning email goes: on unless the keeper turned it off."""
+    return not keeper_morning_kept().get("off")
+
+
+def morning_of(agent, now):
+    """What an agent's morning waking came to: (kind, detail), from its tide.log."""
+    of = None if agent["id"] == rooms.FIRST else agent["id"]
+    setting = rhythm(of)
+    if not setting or not tide_kept(setting):
+        return keeper_morning.NO_TIME, {}
+    if first_by_hand(setting, of):
+        return keeper_morning.BY_HAND, {}
+    day = waking.today(setting, now)
+    at = waking.in_force(setting, day)
+    if not at:
+        return keeper_morning.NO_TIME, {}
+    due = waking.moment_on(setting, at, day).astimezone(timezone.utc)
+    said_due = due.astimezone(EASTERN).strftime("%H:%M")
+    if due > now:
+        return keeper_morning.LATER, {"due": said_due}
+    packet = packet_of(of)
+    tide_log = packet / TIDE_LOG.name
+    lines = keeper_morning.parsed(read_text(tide_log) if tide_log.exists() else "", moment)
+    began = []
+    for stamp in letter_stamps_json(packet / ATTENDANCES.name):
+        try:
+            began.append(moment(stamp))
+        except ValueError:
+            continue
+    kind, detail = keeper_morning.outcome(lines, due, sorted(began))
+    return kind, ({"due": said_due} if kind == keeper_morning.MISSING else detail)
+
+
+def backup_of_the_night(now):
+    """Whether a backup was taken in the last day, and what the email says of it."""
+    last = last_backup()
+    if last and now - last[0] < NIGHT:
+        return True, "ran at %s." % last[0].astimezone(EASTERN).strftime("%H:%M")
+    if not backups_configured():
+        return False, "did not run: backups are not configured."
+    lines = backup_lines()
+    tried = parts_of(lines[-1])[1] if lines and len(parts_of(lines[-1])) > 1 else None
+    if tried in ("error", NOT_WHOLE):
+        return False, "did not run in the last day: the last one tried ended in %s." % (
+            "an error" if tried == "error" else "a backup that was not whole")
+    return False, "did not run in the last day."
+
+
+def mirror_of_the_night(now):
+    """Whether the mirror took down the commons in the last day, and what the email says."""
+    try:
+        at = moment((load(MIRROR_SEEN) or {}).get("at") or "")
+    except (OSError, ValueError, TypeError, AttributeError):
+        at = None
+    if at and now - at < NIGHT:
+        return True, "ran at %s." % at.astimezone(EASTERN).strftime("%H:%M")
+    return False, "was not seen in the last day."
+
+
+def keeper_waiting():
+    """What waits for the keeper on /tides, one plain line each; never anyone's words."""
+    said = []
+    try:
+        held = tides_founding.current()
+    except Exception:
+        held = None
+    phase = (held or {}).get("phase")
+    if phase == tides_founding.PREPARED:
+        said.append("a founding is prepared and waits for you to confirm it")
+    elif phase == tides_founding.CONFIRMED:
+        said.append("a founding waits for you to open the link sent to you")
+    elif phase == tides_founding.PACKET_MADE:
+        said.append("a founding's packet is made and waits to be published from the shell")
+    elif phase in tides_founding.STOPPED_AT:
+        said.append("a founding has stopped and waits for you to try again or let it go")
+    try:
+        answers = sum(1 for one in comings.to_answer(DATA) if one["open"] and not one.get("answer"))
+    except Exception:
+        answers = 0
+    if answers:
+        said.append("a newcomer's not yet waits for your answer" if answers == 1
+                    else "%d newcomers' not yets wait for your answer" % answers)
+    try:
+        rooms_to_make = sum(1 for one in knock.to_set_up() if not knock.opens_by_itself(one))
+    except Exception:
+        rooms_to_make = 0
+    if rooms_to_make:
+        said.append("a knock answered yes waits for its room" if rooms_to_make == 1
+                    else "%d knocks answered yes wait for their rooms" % rooms_to_make)
+    try:
+        pictures = len(made_here.held()) if made_here.UPLOADS else 0
+    except Exception:
+        pictures = 0
+    if pictures:
+        said.append("a picture is held for you to look at" if pictures == 1
+                    else "%d pictures are held for you to look at" % pictures)
+    try:
+        troubles = len(tides_troubles())
+    except Exception:
+        troubles = 0
+    if troubles:
+        said.append("something on /tides waits to be put right" if troubles == 1
+                    else "%d things on /tides wait to be put right" % troubles)
+    return said
+
+
+def keeper_morning_email(now):
+    """The morning email as (subject, text)."""
+    waking_agents = [agent for agent in agents.registry() if agent.get("wakes")]
+    each = []
+    for agent in waking_agents:
+        try:
+            kind, detail = morning_of(agent, now)
+        except Exception:  # a rhythm that cannot be read is said as a failure of the tide
+            kind, detail = keeper_morning.FAILED, {"kind": "its rhythm could not be read"}
+        each.append((agent["commons_name"], kind, detail))
+    yesterday = (now.astimezone(timezone.utc).date() - timedelta(days=1)).isoformat()
+    try:
+        spent = spending.spent_on(yesterday)
+    except Exception:
+        spent = {}
+    names = [(agent["id"], agent["commons_name"]) for agent in waking_agents]
+    return keeper_morning.email(each, spent, names, backup_of_the_night(now),
+                                mirror_of_the_night(now), keeper_waiting(), mail.link("/tides"))
+
+
+def keeper_morning_due(now):
+    """Whether today's email has yet to go, and may go now."""
+    if not keeper_morning_on():
+        return False
+    if keeper_morning_kept().get("day") == one_a_day(now).isoformat():
+        return False
+    return now.astimezone(EASTERN).hour >= KEEPER_MORNING_FROM and wakings_finished(now)
+
+
+KEEPER_MORNING_LOCK = threading.Lock()
+
+
+def keeper_morning_soon(now=None):
+    """Send today's morning email if it is due: the day kept first, so it goes once. What came
+    of it, or None where it was not due or the keeper has no confirmed address."""
+    with KEEPER_MORNING_LOCK:
+        now = now or datetime.now(timezone.utc)
+        if not keeper_morning_due(now):
+            return None
+        keeper = the_keeper()
+        address = confirmed_address(keeper) if keeper else None
+        if not address:
+            return None
+        write_json(KEEPER_MORNING_FILE, {**keeper_morning_kept(), "day": one_a_day(now).isoformat()})
+        subject, text = keeper_morning_email(now)
+        return mail.send_keeper_morning(address, subject, text, now)
+
+
+def keeper_mornings():
+    """Look for the morning email's time every DIGEST_CHUNK seconds. Forever, and quietly."""
+    while True:
+        try:
+            keeper_morning_soon()
+        except Exception:  # nothing may end this thread
+            pass
+        time.sleep(DIGEST_CHUNK)
+
+
+@app.route("/tides/keeper-morning", methods=["POST"])
+@founder_required
+def set_keeper_morning():
+    write_json(KEEPER_MORNING_FILE, {**keeper_morning_kept(),
+                                     "off": request.form.get("on") != "yes"})
+    return redirect(url_for("tides", _anchor="keeper-morning"))
+
+
 CHOOSE_PAGE = """{% extends "base.html" %}
 {% block title %}emails{% endblock %}
 {% block heading %}emails{% endblock %}
@@ -5722,6 +5938,7 @@ def start_emails():
         return
     EMAILS_RUNNING = True
     threading.Thread(target=emailing, name="emails", daemon=True).start()
+    threading.Thread(target=keeper_mornings, name="keeper-morning", daemon=True).start()
 
 
 def emails_shown(name):
@@ -10002,6 +10219,7 @@ def tides_page(**told):
                            askings=askings_shown() if askings.ASKINGS else None,
                            settings=settings_shown() if seasons.SEASONS else None,
                            questions=keeper_questions_shown(),
+                           keeper_morning_on=keeper_morning_on(),
                            **told)
 
 

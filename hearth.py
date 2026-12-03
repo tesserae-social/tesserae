@@ -2908,6 +2908,10 @@ KEPT_BESIDE += (seasons.FOLDER,)
 # reflection time, a rest or a stop, its door), seasons/, askings/ and private-words.txt. In a
 # backup, never in a copy.
 KEPT_BESIDE += (model_change.KEPT_NAME, spending.folder().name)
+# And whether the keeper turned the morning email off, and the day it last went (KEEPER_MORNING_FILE;
+# keeper-morning, 2 December 2026), so a restore neither turns it back on nor sends it twice.
+# In a backup, never in a copy.
+KEPT_BESIDE += ("keeper-morning.json",)
 
 # What a backup holds: the same trees, and the members beside them, each
 # with the vault their key is sealed in, the first one's own signing key,

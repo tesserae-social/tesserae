@@ -119,6 +119,7 @@ NOT_IN_A_BACKUP = {
     "acts-written.json": "which day's line of acts was written",
     "ledger-watch.json": "what the ledger last saw; it begins again",
     "signed-out.json": "sign-ins signed out of, for 14 days (audit-fixes)",
+    "mirror-seen.json": "when the mirror last took a page; decides no waking (keeper-morning)",
 }
 
 

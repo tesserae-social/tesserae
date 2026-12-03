@@ -238,3 +238,7 @@ def test_other_wakings_lines_are_stepped_over():
              (DUE + timedelta(minutes=3), "ran, at its own asking"),
              (DUE + timedelta(minutes=9), "ran")]
     assert keeper_morning.outcome(lines, DUE, []) == (keeper_morning.RAN, {})
+
+
+def test_the_keepers_choice_is_in_a_backup(hearth):
+    assert hearth.KEEPER_MORNING_FILE.name in hearth.KEPT_BESIDE

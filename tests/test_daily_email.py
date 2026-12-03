@@ -262,8 +262,9 @@ def test_the_email_thread_is_set_going_once(hearth, monkeypatch):
     with no_threads() as started:
         hearth.start_emails()
         hearth.start_emails()
-    assert [thread.name for thread in started] == ["emails"]
-    assert started[0].daemon is True
+    # and the keeper's morning email on its own thread, set going with it (keeper-morning)
+    assert [thread.name for thread in started] == ["emails", "keeper-morning"]
+    assert all(thread.daemon for thread in started)
 
 
 # ---- the founder's words and limits of 9 November -----------------------------

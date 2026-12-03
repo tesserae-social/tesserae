@@ -83,7 +83,9 @@ def parsed(text, moment):
 def outcome(lines, due, began):
     """What this morning's waking came to, from tide.log's lines (moment, said) and the moments
     attendances began: (kind, detail). Lines of extra, reflection and outward wakings, and the
-    line a rest's end writes before its waking, are stepped over."""
+    line a rest's end writes before its waking, are stepped over. An error tried again and
+    made up the same morning (hearth.catch_up_at, missed-dawn) is what the try after it came to."""
+    failed = None
     for at, said in lines:
         if at < due - GRACE:
             continue
@@ -101,8 +103,8 @@ def outcome(lines, due, began):
         if said.startswith("not woken: today's spending limit"):
             return CAP, {}
         if said.startswith("error: "):
-            return FAILED, {"kind": error_kind(said[len("error: "):])}
-    return MISSING, {}
+            failed = failed or (FAILED, {"kind": error_kind(said[len("error: "):])})
+    return failed or (MISSING, {})
 
 
 def first_upper(words):

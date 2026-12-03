@@ -711,7 +711,30 @@ def load(name):
         conversations_not_yet(module, None)  # hearth fixture turns conversations on if asked
         people_pages_not_yet(module, None)  # and the people page, likewise (people-pages)
     person_rooms_not_yet(module)  # and notes between people, likewise (person-rooms)
+    missed_before_aside(module)  # and the first one's missed 3 December, likewise (missed-dawn)
     return module
+
+
+# The first one's dawn of 3 December 2026, missed before the hearth kept its tries, is told it
+# once at its next waking (attend.MISSED_BEFORE; missed-dawn). Every reading of the first one cut
+# on a later day of the tests' clock was cut before that line: it is set aside wherever attend.py
+# is loaded, outside the tests that ask for missed_before_on.
+MISSED_BEFORE_ON = False
+
+
+def missed_before_aside(module):
+    module = getattr(module, "the_waking", module)
+    if not MISSED_BEFORE_ON and hasattr(module, "MISSED_BEFORE"):
+        module.MISSED_BEFORE = {}
+
+
+@pytest.fixture
+def missed_before_on():
+    """The first one's missed 3 December told, as on the site (attend.MISSED_BEFORE)."""
+    global MISSED_BEFORE_ON
+    MISSED_BEFORE_ON = True
+    yield
+    MISSED_BEFORE_ON = False
 
 
 @pytest.fixture

@@ -69,7 +69,10 @@ FIRST_ONE_S_BACKUP_TREES = ("packets/first", "commons", "bonds", "rooms", "membe
                             "model-changes.json", "spending",
                             # and since keeper-morning (2 December 2026), whether the keeper
                             # turned the morning email off and the day it last went
-                            "keeper-morning.json")
+                            "keeper-morning.json",
+                            # and since missed-dawn (3 December 2026), each agent's tries at its
+                            # daily waking, by which a day it did not wake is told it once
+                            "daily-tries.json")
 
 # What of the world is the second one's, by the names it has on disk.
 SECOND_S = ("packets/second/", "keys/second/", "transcripts/second/", "rooms/second/",

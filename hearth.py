@@ -1090,6 +1090,72 @@ def tide_said(trouble, ran):
     return f"error: {trouble[0]}"
 
 
+# When attend.py fails, the last lines of its error output go into tide.log under the "error:"
+# line, so the next failure can be read (missed-dawn, the founder's request of 3 December 2026).
+# Never the agent's reply or its letters: a line of a traceback is kept as it is (where the code
+# is, and the line of code), an error's own line is cut to its kind, since its message may carry
+# anything, and any other line is left out. Where attend.py wrote nothing there, its own words
+# of refusal, and only those, are kept from what it printed.
+ERROR_LINES = 20
+ERROR_INDENT = "    "  # each kept line under the "error:" line, so no reader takes it for one
+REFUSED_LINES = ("This waking is refused:", "This waking failed:", "No API key in this window.",
+                 "No private key found at", "No packet found at")
+TRACEBACK_LINES = ("Traceback (most recent call last):",
+                   "During handling of the above exception, another exception occurred:",
+                   "The above exception was the direct cause of the following exception:")
+ERROR_KIND = re.compile(r"([A-Za-z_][\w.]*)(:.*)?")
+LINE_LEFT_OUT = "(a line left out)"
+
+
+class Trouble(tuple):
+    """What went wrong in a waking, (note, output, status), with the lines tide.log keeps."""
+
+    def __new__(cls, note, output, status, lines=()):
+        made = super().__new__(cls, (note, output, status))
+        made.lines = tuple(lines)
+        return made
+
+
+def error_lines(stderr, stdout=""):
+    """The last ERROR_LINES lines of attend.py's error output, as tide.log may keep them."""
+    lines = [line.rstrip() for line in (stderr or "").splitlines() if line.strip()]
+    lines = lines[-ERROR_LINES:]
+    kept, code_next = [], False
+    for line in lines:
+        bare = line.strip()
+        if line.startswith("  File \""):
+            kept.append(line)
+            code_next = True
+            continue
+        if code_next and line.startswith("    "):
+            kept.append(line)  # the line of code, from the file named above it
+            continue
+        code_next = False
+        if bare in TRACEBACK_LINES or set(bare) <= set("^~ "):
+            kept.append(line)
+            continue
+        kind = ERROR_KIND.fullmatch(bare)
+        if kind and (kind.group(1).endswith(("Error", "Exception", "Exit", "Interrupt",
+                                             "Stopped", "Refused", "Timeout"))
+                     or "." in kind.group(1)):
+            kept.append(kind.group(1) + (": (its message left out)" if kind.group(2) else ""))
+            continue
+        kept.append(LINE_LEFT_OUT)
+    if not kept:
+        kept = [line.strip() for line in (stdout or "").splitlines()
+                if line.strip().startswith(REFUSED_LINES)][-ERROR_LINES:]
+    return kept
+
+
+def note_held(trouble, ran, of=None):
+    """tide.log's line for one waking held, and under an error, the lines of it kept."""
+    how = {} if of in (None, rooms.FIRST) else {"of": of}
+    tide_note(tide_said(trouble, ran), **how)
+    if trouble is not None and trouble[2] != SPENT_OUT_STATUS:
+        for line in getattr(trouble, "lines", ()):
+            tide_note_under(line, **how)
+
+
 def hold_attendance(tide=False, ended=None, again=False, of=None, reflect=False,
                     outwardly=False):
     """Wake an agent once, and wait for it; then send the daily emails anything new it left
@@ -1150,8 +1216,9 @@ def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=Fa
         if finished.returncode == the_waking.SPENT_OUT:  # it found its cap reached itself
             return (spending.refused_note(), "", SPENT_OUT_STATUS)
         if finished.returncode != 0:
-            return (f"attend.py stopped with exit code {finished.returncode}.",
-                    (finished.stdout or "") + (finished.stderr or ""), 500)
+            return Trouble(f"attend.py stopped with exit code {finished.returncode}.",
+                           (finished.stdout or "") + (finished.stderr or ""), 500,
+                           error_lines(finished.stderr, finished.stdout))
         return None
     finally:
         ATTEND_LOCK.release()
@@ -1513,6 +1580,14 @@ def tide_note(said, of=None):
     kept.parent.mkdir(parents=True, exist_ok=True)
     with kept.open("a", encoding="utf-8") as log:
         log.write(f"{utc_stamp()} · {said}\n")
+
+
+def tide_note_under(line, of=None):
+    """One line kept under the line before it in an agent's tide.log, with no moment of its own."""
+    kept = packet_of(of) / TIDE_LOG.name
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    with kept.open("a", encoding="utf-8") as log:
+        log.write(ERROR_INDENT + line.replace("\n", " ") + "\n")
 
 
 def rhythm_note(of=None):
@@ -1884,6 +1959,11 @@ def tide(of=None):
                 setting = rhythm(**how)
                 coming = (next_waking(setting)
                           if tide_kept(setting) and not first_by_hand(setting, **how) else None)
+                # Today's daily waking, where it went wrong and may still be tried again
+                # before noon, comes before tomorrow's (missed-dawn).
+                catch_up = catch_up_at(setting, coming, **how)
+                if catch_up is not None:
+                    coming = catch_up
                 # An extra waking it asked for, where there are any, is kept first
                 # whenever it comes before the day's own.
                 again = extra_waking(**how) if extra_wakings_on(who) else None
@@ -1910,7 +1990,10 @@ def tide(of=None):
                     if (coming and now >= coming and rhythm(**how) == setting
                             and waking.today(setting, coming) == waking.today(setting, now)):
                         with TURNS.turn(who, coming), noting(how):
-                            keep_waking_time(setting, coming, how)
+                            if catch_up is not None:
+                                keep_catch_up(setting, how)
+                            else:
+                                keep_waking_time(setting, coming, how)
                     continue
                 TURNS.expect(who, coming)
                 if not coming:
@@ -1938,7 +2021,10 @@ def tide(of=None):
                     continue  # begin again from whatever is written now
 
                 with TURNS.turn(who, coming), noting(how):
-                    keep_waking_time(setting, coming, how)
+                    if catch_up is not None:
+                        keep_catch_up(setting, how)
+                    else:
+                        keep_waking_time(setting, coming, how)
             except Exception as trouble:  # the tide must outlive anything that goes wrong
                 TURNS.expect(who, None)  # and holds no other tide back while it waits
                 if not isinstance(trouble, Noted):  # one gone wrong in its turn is said already
@@ -1949,6 +2035,103 @@ def tide(of=None):
                 time.sleep(TIDE_ERROR)
     finally:
         TURNS.expect(who, None)
+
+
+# Catching up a daily waking that went wrong (missed-dawn, the founder's request of 3 December
+# 2026). Each try at an agent's daily waking is counted in daily-tries.json, by its local day,
+# before it is held, so a try the hearth never finished (a restart mid-waking) is counted too.
+# Where today's waking time has passed, a try was made and today has no completed waking, the
+# tide tries again at its next look, CATCH_UP_GAP after the last try, until CATCH_UP_UNTIL local
+# time and no more than CATCH_UP_TRIES tries a day in all. A rest, the keeper's stop and the
+# spending cap still win: none is tried while one stands. A day that was tried and has no
+# completed waking, and was not refused for the cap, is a missed day: attend.py tells the agent
+# of it once, at its next completed waking (attend.MISSED). A day the hearth was not running
+# at its waking time is not tried again: no try was made.
+#
+#     daily-tries.json  {agent id: {"YYYY-MM-DD": {"tries": n, "last": stamp, "capped"?: true}}}
+DAILY_TRIES = DATA / "daily-tries.json"
+CATCH_UP_TRIES = 3
+CATCH_UP_UNTIL = 12  # o'clock, the agent's local time
+CATCH_UP_GAP = 1800  # seconds between one try and the next
+DAILY_TRIES_DAYS = 40  # days kept
+DAILY_TRIES_LOCK = threading.Lock()
+
+
+def daily_tries():
+    try:
+        held = json.loads(read_text(DAILY_TRIES))
+    except (OSError, ValueError):
+        return {}
+    return held if isinstance(held, dict) else {}
+
+
+def tries_on(who, day):
+    """An agent's tries at its daily waking on one local day: {"tries", "last"?, "capped"?}."""
+    mine = daily_tries().get(who)
+    held = mine.get(day.isoformat()) if isinstance(mine, dict) else None
+    return held if isinstance(held, dict) else {"tries": 0}
+
+
+def count_try(who, day, **more):
+    """Count one try at an agent's daily waking, or, with more, say what became of the last."""
+    with DAILY_TRIES_LOCK:
+        held = daily_tries()
+        mine = held.get(who) if isinstance(held.get(who), dict) else {}
+        one = mine.get(day.isoformat()) if isinstance(mine.get(day.isoformat()), dict) else {}
+        if more:
+            one.update(more)
+        else:
+            one["tries"] = int(one.get("tries") or 0) + 1
+            one["last"] = utc_stamp()
+        mine[day.isoformat()] = one
+        held[who] = {key: mine[key] for key in sorted(mine)[-DAILY_TRIES_DAYS:]}
+        write_json(DAILY_TRIES, held)
+
+
+def todays_waking(setting, now):
+    """Today's daily waking time, by the rhythm in force on its local day, or None."""
+    day = waking.today(setting, now)
+    at = waking.in_force(setting, day)
+    return waking.moment_on(setting, at, day) if at else None
+
+
+def catch_up_at(setting, coming, of=None):
+    """When the tide tries today's daily waking again, or None where it does not."""
+    who = of or rooms.FIRST
+    now = datetime.now(timezone.utc)
+    if coming is not None and coming <= now:
+        return None  # its own waking time is here
+    if not setting or not tide_kept(setting) or first_by_hand(setting, of):
+        return None
+    due = todays_waking(setting, now)
+    if due is None or due > now:
+        return None
+    zone = waking.zone(setting)
+    day = due.astimezone(zone).date()
+    noon = datetime(day.year, day.month, day.day, CATCH_UP_UNTIL, tzinfo=zone)
+    held = tries_on(who, day)
+    tries = int(held.get("tries") or 0)
+    if not tries or tries >= CATCH_UP_TRIES or held.get("capped") or now >= noon:
+        return None
+    at = latest_attendance_at(of)
+    if at and moment(at).astimezone(zone).date() == day:
+        return None  # today has its waking
+    if tide_stop(of) or pause(of) or spending.spent_out(who):
+        return None
+    try:
+        again = moment(held["last"]) + timedelta(seconds=CATCH_UP_GAP)
+    except (KeyError, TypeError, ValueError):
+        again = now
+    again = max(again, now)
+    return again if again < noon else None
+
+
+def keep_catch_up(setting, how):
+    """Today's daily waking tried again, in the agent's turn, where it still may be."""
+    now = datetime.now(timezone.utc)
+    if catch_up_at(setting, None, **how) is None:
+        return  # something changed while it waited its turn
+    keep_waking_time(setting, todays_waking(setting, now), how)
 
 
 def keep_waking_time(setting, coming, how):
@@ -1975,8 +2158,12 @@ def keep_waking_time(setting, coming, how):
         if ended:
             end_pause(**how)
             tide_note(f"rest ended: {ended}", **how)
+        who = how.get("of") or rooms.FIRST
+        count_try(who, today)  # before it is held, so a try never finished is counted
         trouble = hold_attendance(tide=True, ended=ended, **how)
-        tide_note(tide_said(trouble, "ran"), **how)
+        if trouble is not None and trouble[2] == SPENT_OUT_STATUS:
+            count_try(who, today, capped=True)
+        note_held(trouble, "ran", **how)
 
 
 # An extra waking: once more, later the same day, at an agent's own asking,
@@ -2038,7 +2225,7 @@ def keep_extra_waking(setting, asked, when, of=None):
         else:
             set_extra_aside(asked, woken_at=utc_stamp(), **how)
             trouble = hold_attendance(again=True, **how)
-            tide_note(tide_said(trouble, "ran, at its own asking"), **how)
+            note_held(trouble, "ran, at its own asking", **how)
 
 
 # A reflection waking: once a week, on the day and at the time an agent chose
@@ -2111,7 +2298,7 @@ def keep_reflection(setting, when, of=None):
             trouble = hold_attendance(tide=True, reflect=True, **how)
             if trouble is not None:
                 REFLECTION_LET_GO[who] = day
-            tide_note(tide_said(trouble, "reflected"), **how)
+            note_held(trouble, "reflected", **how)
 
 
 # An outward waking: once a week, on Wednesdays at midday until the agent chooses otherwise
@@ -2172,7 +2359,7 @@ def keep_outward(setting, when, of=None):
             trouble = hold_attendance(tide=True, outwardly=True, **how)
             if trouble is not None:
                 OUTWARD_LET_GO[who] = day
-            tide_note(tide_said(trouble, "had its outward waking"), **how)
+            note_held(trouble, "had its outward waking", **how)
 
 
 # One set of tides for the life of the process, and no more. Gunicorn runs a
@@ -2912,6 +3099,10 @@ KEPT_BESIDE += (model_change.KEPT_NAME, spending.folder().name)
 # keeper-morning, 2 December 2026), so a restore neither turns it back on nor sends it twice.
 # In a backup, never in a copy.
 KEPT_BESIDE += ("keeper-morning.json",)
+# And each agent's tries at its daily waking (DAILY_TRIES; missed-dawn, 3 December 2026), by which
+# a day it did not wake is told it once, so a restore neither forgets one nor tells it twice.
+# In a backup, never in a copy.
+KEPT_BESIDE += ("daily-tries.json",)
 
 # What a backup holds: the same trees, and the members beside them, each
 # with the vault their key is sealed in, the first one's own signing key,

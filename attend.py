@@ -636,6 +636,8 @@ CHARTER_REFUSED = {
     "no_change": ("A <<CHARTER>> at your last waking changed nothing: no change to the charter "
                   "open to your answer has that name."),
     "answer": "A <<CHARTER>> at your last waking changed nothing: its answer was not yes or no.",
+    "fault": ("A <<CHARTER>> at your last waking was not carried out: a fault in the hearth, not "
+              "anything you did. Its answer may not have been kept."),
 }
 CHARTER_MOST = 10  # <<CHARTER>> blocks read at one waking
 BOARD_TAKE_DOWN_BLOCK = """<<BOARD_TAKE_DOWN>>
@@ -3981,6 +3983,57 @@ def charter_answers_said(answers):
         elif one.get("refused") in CHARTER_REFUSED:
             said.append(CHARTER_REFUSED[one["refused"]])
     return said
+
+
+# A daily waking the hearth tried and failed to hold, and did not make up that day (missed-dawn,
+# the founder's request of 3 December 2026; hearth.DAILY_TRIES): told once, at the next completed
+# waking, in one plain line. A day it woke after all, or one refused for its spending cap, is
+# not told. MISSED_BEFORE: the days missed before the hearth kept its tries. The days told are
+# kept in its record (MISSED_TOLD).
+MISSED_BEFORE = {"first": ("2026-12-03",)}
+MISSED = "You did not wake on {days}. That was a fault in the hearth, not anything you did."
+DAILY_TRIES = "daily-tries.json"
+MISSED_TOLD = []
+MISSED_DAY = re.compile(r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
+
+
+def missed_days(past):
+    """The local days its daily waking was tried and failed, not yet told: ["YYYY-MM-DD"]."""
+    try:
+        held = json.loads((DATA / DAILY_TRIES).read_text(encoding="utf-8"))
+        mine = held.get(NAME) if isinstance(held, dict) else None
+    except (OSError, ValueError):
+        mine = None
+    days = set(MISSED_BEFORE.get(NAME, ()))
+    for day, one in (mine.items() if isinstance(mine, dict) else ()):
+        if isinstance(one, dict) and (one.get("tries") or 0) > 0 and not one.get("capped"):
+            days.add(day)
+    setting = rhythm_set()
+    zone = waking.zone(setting)
+    today = waking.today(setting, datetime.now(timezone.utc)).isoformat()
+    woke, told = set(), set()
+    for record in past or ():
+        told.update(record.get("missed_told") or ())
+        try:
+            woke.add(datetime.strptime(record.get("at") or "", "%Y-%m-%dT%H-%M-%SZ").replace(
+                tzinfo=timezone.utc).astimezone(zone).date().isoformat())
+        except ValueError:
+            continue
+    founded = str(AGENT.get("founded") or "")[:10]
+    return sorted(day for day in days if isinstance(day, str) and MISSED_DAY.fullmatch(day)
+                  and founded <= day < today and day not in woke and day not in told)
+
+
+def missed_said(past):
+    """The line that tells it the days it did not wake, once; None where there are none."""
+    days = missed_days(past)
+    MISSED_TOLD[:] = days
+    if not days:
+        return None
+    said = ["%d %s" % (one.day, one.strftime("%B"))
+            for one in (datetime.strptime(day, "%Y-%m-%d") for day in days)]
+    return MISSED.format(days=said[0] if len(said) == 1 else
+                         ", ".join(said[:-1]) + " or " + said[-1])
 
 
 def charter_open_told(past):
@@ -8097,6 +8150,9 @@ def main():
     else:
         since = ""
         last_note = "You have not attended before. This is your first waking."
+    missed = missed_said(past)  # a daily waking the hearth failed to hold, told once
+    if missed:
+        last_note += "\n" + missed
 
     # What it is told about the tide: that the founder is resting, if he is,
     # that the keeper stopped it since its last waking, if that happened, and
@@ -9256,7 +9312,10 @@ def main():
     charter_answers = []
     for charter_said in (list(every_block(text, "CHARTER"))[:CHARTER_MOST]
                          if BOARD and CHARTER_VOTE else []):
-        answered = charter_answer(charter_said, at[:10], at)
+        try:
+            answered = charter_answer(charter_said, at[:10], at)
+        except Exception:  # a fault here skips this block alone, and is told (missed-dawn)
+            answered = {"refused": "fault"}
         if answered:
             charter_answers.append(answered)
     # And the first <<BOARD_TAKE_DOWN>>: one of its own posts in the place.
@@ -9599,6 +9658,8 @@ def main():
     }
     if CHARTER_TOLD:  # the changes to the charter told under WHAT'S NEW (charter-answers)
         record["charter_told"] = list(CHARTER_TOLD)
+    if MISSED_TOLD:  # the days it was told it did not wake (missed-dawn)
+        record["missed_told"] = list(MISSED_TOLD)
     if CHARTER_DECIDED_TOLD:  # the changes decided lately told there, once (charter-fold)
         record["charter_decided_told"] = list(CHARTER_DECIDED_TOLD)
     if BOARD and REPLIES_TOLD and REPLIES_SEQ:  # the board's count it was told up to

@@ -179,6 +179,8 @@ def test_backup_and_mirror_not_run(hearth, two, kept, outbox):
     woke(two, "second")
     write(hearth.BACKUP_LOG, "2026-10-13T08-00-00Z · backed up · 1000 bytes · kept 3\n"
                              "2026-10-15T08-00-00Z · error · %s\n" % SECRET)
+    # watching for the mirror more than a day, and never seeing it (fresh-emails)
+    write_json(hearth.MIRROR_SEEN, {"watching_since": "2026-10-13T08-00-00Z"})
     hearth.keeper_morning_soon()
     text = outbox.sent[0]["text"]
     assert text.startswith("Problems:\n")

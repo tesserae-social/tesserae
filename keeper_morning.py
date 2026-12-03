@@ -130,7 +130,8 @@ def email(agents, spent, names, backup, mirror, waiting, tides_link):
     """The morning email as (subject, text).
 
     agents: [(name, kind, detail)]; spent: {who: dollars}; names: [(id, name)] of those who wake;
-    backup and mirror: (ran, what is said of it); waiting: lines of what waits on /tides."""
+    backup and mirror: (ran, what is said of it); waiting: lines of what waits on /tides. The
+    mirror's ran may be None, not known yet (fresh-emails): then it is said, and is no problem."""
     total, each = spent_lines(spent, names)
     all_woke = all(kind in WOKE for _, kind, _ in agents)
     if all_woke and backup[0] and mirror[0]:
@@ -142,7 +143,7 @@ def email(agents, spent, names, backup, mirror, waiting, tides_link):
                 for name, kind, detail in agents if kind in PROBLEMS]
     if not backup[0]:
         problems.append("The backup " + backup[1])
-    if not mirror[0]:
+    if mirror[0] is False:
         problems.append("The mirror " + mirror[1])
     parts = []
     if problems:

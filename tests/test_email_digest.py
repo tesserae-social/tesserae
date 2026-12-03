@@ -100,7 +100,7 @@ def everything_waits_for_hazel(hearth, monkeypatch):
     note from the keeper, a note from the site, and a mention by the keeper on the board."""
     a_knock(hearth, FOUNDER_NAME, "hazel", "2026-10-15T08-00-00Z")
     a_knock(hearth, "hazel", FOUNDER_NAME, "2026-10-10T08-00-00Z", answer="yes",
-            answered_at="2026-10-14T08-00-00Z", reply=REPLY)
+            answered_at="2026-10-15T07-00-00Z", reply=REPLY)  # in the day before
     a_note(hearth, FOUNDER_NAME, "hazel", "2026-10-15T09-00-00Z")
     hearth.site_notes.write_to_member("hazel", SITE_NOTE, "2026-10-15T09-30-00Z")
     monkeypatch.setattr(hearth.board, "mentions_of", lambda name, *how: [] if name != "hazel" else [

@@ -5598,25 +5598,48 @@ def board_who(by):
     return knock.name_of(knock.who_is_named(by or "") or by or "")
 
 
-def waiting_items(name, since):
+def after_since(stamp, since):
+    """Whether a stamp (a filename's or a knock's) is after since; one that cannot be read is
+    taken as after, so nothing is lost for a stamp of an odd shape (fresh-emails)."""
+    at = stamp_moment(stamp_in(stamp or ""))
+    return at is None or at > since
+
+
+def waiting_items(name, since, board_after=None, already=()):
     """What waits for a person, as mail.send_digest takes it, and the things it is, each named
-    by what it is and its stamp or id and nothing else of it: (items, things). since is the
-    moment notes and the board are told from. Each thing its own line (email-now, the
-    founder's request of 26 November 2026): a letter in each room, a room between people as
-    any room; a knock at their door; an answer to their own knock; a room left; a reply to a
-    topic they began; a mention on the board."""
+    by what it is and its stamp or id and nothing else of it: (items, things). Each thing its
+    own line (email-now, the founder's request of 26 November 2026): a letter in each room, a
+    room between people as any room; a knock at their door; an answer to their own knock; a
+    room left; a reply to a topic they began; a mention on the board.
+
+    Only what is fresh (fresh-emails, the founder's request of 3 December 2026): what came
+    after since (the moment of their last email, or a day back), and what they have not dealt
+    with on the site. A letter or an errand is left out once they have opened its room since
+    it came (members.seen); an errand answered is no longer open; an answer to their knock or
+    a room left, once shown to them (answer_told_at, leaving.told); a note from the site once
+    shown (shown_at); a reply or a mention once they have opened its topic since it was posted
+    (members.board_seen). A knock at their door has no read mark: it waits for their answer,
+    and is told once, as it comes. On the board, board_after (the board's count when their
+    last email went) says what came after it, where it is known; else the day of since does,
+    and what that email already told (already) is not told again."""
     items, things = [], set()
+    already = set(already)
     for room in rooms.of(name):
         path = "/rooms/" + room.id
+        seen = members.seen(name, room.id)
         latest = latest_letter(room)
-        if latest and latest["theirs"] and latest["stamp"] > members.seen(name, room.id):
+        if (latest and latest["theirs"] and latest["stamp"] > seen
+                and after_since(latest["stamp"], since)):
             items.append({"kind": "letter", "who": room_who(room), "path": path})
             things.add("letter:%s:%s" % (room.id, latest["stamp"]))
-        errands = open_errands(room.id)
+        errands = [one for one in open_errands(room.id)
+                   if stamp_in(one["name"]) > seen and after_since(one["name"], since)]
         if errands:
             items.append({"kind": "errand", "who": room_who(room), "path": path})
             things |= {"errand:%s:%s" % (room.id, one["name"]) for one in errands}
-    for room_id, _ in leaving.untold(name):
+    for room_id, said in leaving.untold(name):
+        if not after_since(said.get("at"), since):
+            continue
         room = next((one for one in rooms.closed_of(name) if one.id == room_id), None)
         if room is None:
             continue
@@ -5625,11 +5648,13 @@ def waiting_items(name, since):
         things.add("left:%s" % room_id)
     mine = blocks.blocked_by(name)
     for one in knock.waiting_at(name):
-        if one["from"] in mine:
+        if one["from"] in mine or not after_since(one.get("at"), since):
             continue
         items.append({"kind": "knock", "who": knock.name_of(one["from"]), "path": KNOCKS_PATH})
         things.add("knock:%s:%s" % (one["from"], one.get("at")))
     for one in knock.answers_untold(name):
+        if not after_since(one.get("answered_at"), since):
+            continue
         items.append({"kind": "answer", "who": knock.name_of(one["to"]), "path": KNOCKS_PATH})
         things.add("answer:%s:%s" % (one["to"], one.get("answered_at")))
     for other in ([] if knock.PERSON_ROOMS else notes.with_whom(name)):
@@ -5641,17 +5666,31 @@ def waiting_items(name, since):
             items.append({"kind": "note", "who": knock.name_of(other),
                           "path": "/notes/" + knock.address_of(other)})
             things |= {"note:%s:%s" % (other, one["at"]) for one in theirs}
-    from_site = site_notes.waiting_for_member(name)
+    from_site = [one for one in site_notes.waiting_for_member(name)
+                 if after_since(one.get("at"), since)]
     if from_site:
         items.append({"kind": "site-note", "path": HOME_PATH})
         things |= {"site-note:%s" % one.get("at") for one in from_site}
     day = since.astimezone(EASTERN).date().isoformat()
+    read = members.board_seen(name)
+
+    def stale(one, kind):
+        """A post told before, or read on its topic's page since it was posted."""
+        seq = one.get("seq") or 0
+        if board_after is not None and seq <= board_after:
+            return True
+        if "%s:%s:%s" % (kind, one["key"], one["n"]) in already:
+            return True
+        return seq <= read.get(one["key"], 0)
+
     topics, mentioned = set(), set()
     for one in board.mentions_of(name, day, CHARTER_CHANGES, board_weeks(), board_today()):
         if mention_blocked(name, one):  # a mention by one they blocked is not told
             continue
+        mentioned.add((one["key"], one["n"]))  # told as a mention or not at all
+        if stale(one, "mention"):
+            continue
         things.add("mention:%s:%s" % (one["key"], one["n"]))
-        mentioned.add((one["key"], one["n"]))
         if one["key"] in topics:
             continue
         topics.add(one["key"])
@@ -5661,6 +5700,8 @@ def waiting_items(name, since):
     for one in board.replies_to(name, None, day, CHARTER_CHANGES, board_weeks(), board_today()):
         if mention_blocked(name, one) or (one["key"], one["n"]) in mentioned:
             continue  # a reply that mentions them is told once, as a mention
+        if stale(one, "reply"):
+            continue
         things.add("reply:%s:%s" % (one["key"], one["n"]))
         if one["key"] in replied:
             continue
@@ -5706,8 +5747,11 @@ def digest_due(name, now, last_round=None):
     if (every == "weekly" and members.WEEKDAYS[today.weekday()] != day
             and not weekday_missed(day, today, last, last_round)):
         return None
+    # fresh-emails: what came since their last email; where none went yet, a day back for a
+    # daily one, a week for a weekly one, so a weekly one's first email loses nothing
     since = last if last is not None else now - DIGEST_SINCE[every]
-    items, things = waiting_items(name, since)
+    board_after = told.get("board_seq") if isinstance(told.get("board_seq"), int) else None
+    items, things = waiting_items(name, since, board_after, told.get("told", []))
     if not items or not things - set(told.get("told", [])):
         return None
     return held["address"], items, things, every, day
@@ -5769,6 +5813,10 @@ def send_digests(now=None, last_round=None):
     is the Eastern day the round went before this one (weekday_missed)."""
     now = now or datetime.now(timezone.utc)
     went, tiles = 0, None
+    try:  # the board's count before anything is read, so no post falls between two emails
+        board_seq = board.count()
+    except Exception:
+        board_seq = None
     with TELLING:
         for name in members.list_members():
             try:
@@ -5780,7 +5828,7 @@ def send_digests(now=None, last_round=None):
                     tiles = digest_tiles()
                 if mail.send_digest(address, items, every, day, choose_link(name), now,
                                     tiles, today=one_a_day(now)) == mail.SENT:
-                    members.set_told(name, things, now)
+                    members.set_told(name, things, now, board_seq=board_seq)
                     went += 1
             except Exception:  # one person's trouble stops no one else's email
                 continue
@@ -5907,14 +5955,48 @@ def backup_of_the_night(now):
     return False, "did not run in the last day."
 
 
-def mirror_of_the_night(now):
-    """Whether the mirror took down the commons in the last day, and what the email says."""
+def mirror_watched():
+    """Keep when the hearth began watching for the mirror, where it has never seen it
+    (fresh-emails, the founder's request of 3 December 2026): the moment it is first asked,
+    as the hearth starts. The mirror's run on 3 December came before the hearth that watches
+    for it was running, and the email said it was not seen. Never fails the hearth."""
     try:
-        at = moment((load(MIRROR_SEEN) or {}).get("at") or "")
-    except (OSError, ValueError, TypeError, AttributeError):
+        if not MIRROR_SEEN.exists():
+            write_json(MIRROR_SEEN, {"watching_since": utc_stamp()})
+    except Exception:  # it runs as the morning email's thread starts: nothing may end it
+        pass
+
+
+def mirror_of_the_night(now):
+    """Whether the mirror took down the commons in the last day, and what the email says:
+    (True, ...) it was seen; (False, ...) the hearth has watched a whole day and not seen
+    it; (None, ...) not seen yet, the hearth having watched less than a day, so it cannot
+    say (fresh-emails)."""
+    try:
+        held = load(MIRROR_SEEN)
+    except (OSError, ValueError):
+        held = None
+    held = held if isinstance(held, dict) else {}
+    try:
+        at = moment(held.get("at") or "")
+    except (ValueError, TypeError):
         at = None
     if at and now - at < NIGHT:
         return True, "ran at %s." % at.astimezone(EASTERN).strftime("%H:%M")
+    if at is None:
+        try:
+            since = moment(held.get("watching_since") or "")
+        except (ValueError, TypeError):
+            since = None
+        if since is None:  # never written: the hearth begins watching now
+            mirror_watched()
+            since = now
+        if now - since < NIGHT:
+            there = since.astimezone(EASTERN)
+            said = there.strftime("%H:%M") + (
+                "" if there.date() == now.astimezone(EASTERN).date() else " yesterday")
+            return None, ("not seen yet: the hearth has watched for it only since %s, Eastern. "
+                          "The mirror's runs on GitHub say whether it ran before that." % said)
     return False, "was not seen in the last day."
 
 
@@ -6015,6 +6097,7 @@ def keeper_morning_soon(now=None):
 
 def keeper_mornings():
     """Look for the morning email's time every DIGEST_CHUNK seconds. Forever, and quietly."""
+    mirror_watched()
     while True:
         try:
             keeper_morning_soon()
@@ -13308,6 +13391,7 @@ def board_topic_now(key, status=200, **told):
     if topic["section"] not in board_readable():
         return board_render("board_topic.html", 403, topic=None, section=topic["section"],
                             members_read=BOARD_MEMBERS_READ)
+    board_read(key, topic)
     shown = dict(topic, subject=board_subject_shown(topic), by=topic["by"] or BOARD_SITE,
                  writer=board_writer(topic), day=said_day(topic["day"]))
     if topic["change"]:
@@ -13321,6 +13405,18 @@ def board_topic_now(key, status=200, **told):
                         in_answer=BOARD_IN_ANSWER,
                         answering=board_answering(topic, told.get("draft_to")
                                                   or request.args.get("answer")), **told)
+
+
+def board_read(key, topic):
+    """A signed-in member has opened a topic: what is in it is read, for the daily update
+    (fresh-emails). Never stops the page."""
+    if not session.get("member"):
+        return
+    try:
+        members.mark_board_seen(session["member"], key,
+                                max((one.get("seq") or 0 for one in topic["posts"]), default=0))
+    except Exception:
+        pass
 
 
 def board_answering(topic, n):

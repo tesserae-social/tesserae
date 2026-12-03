@@ -751,9 +751,48 @@ def told_of(pseudonym):
     return held
 
 
-def set_told(pseudonym, told, now=None):
-    """Keep what an email that has just gone told a person of."""
-    _write_json(_folder(pseudonym) / TOLD, {"at": _stamp(now), "told": sorted(told)})
+def set_told(pseudonym, told, now=None, board_seq=None):
+    """Keep what an email that has just gone told a person of; with board_seq, the board's
+    count when it went, so the next tells only posts made after it (fresh-emails)."""
+    held = {"at": _stamp(now), "told": sorted(told)}
+    if isinstance(board_seq, int):
+        held["board_seq"] = board_seq
+    _write_json(_folder(pseudonym) / TOLD, held)
+
+
+# How far a member has read each topic on the board (fresh-emails, the founder's request of 3
+# December 2026): the highest post number (seq) in a topic when they last opened its page, so
+# a daily update leaves out a reply or mention they have already read there. Nothing else is
+# kept: not when, not how often.
+#
+#     members/<pseudonym>/board-seen.json
+#         {topic key: the highest seq in it when they last opened it}
+BOARD_SEEN = "board-seen.json"
+
+
+def board_seen(pseudonym):
+    """{topic key: seq} this member has read the board as far as; {} for none."""
+    try:
+        held = json.loads((_folder(pseudonym) / BOARD_SEEN).read_text(encoding="utf-8"))
+    except (OSError, ValueError, MemberError):
+        return {}
+    if not isinstance(held, dict):
+        return {}
+    return {key: seq for key, seq in held.items() if isinstance(key, str) and isinstance(seq, int)}
+
+
+def mark_board_seen(pseudonym, key, seq):
+    """Record that a member has opened a topic as far as seq; never further back. Only a
+    member who is there is written for."""
+    folder = _folder(pseudonym)
+    if not (folder / RECORD).is_file() or not isinstance(seq, int):
+        return
+    with SEEN_LOCK:
+        held = board_seen(pseudonym)
+        if seq <= held.get(key, 0):
+            return
+        held[key] = seq
+        _write_json(folder / BOARD_SEEN, held)
 
 
 # ---------------------------------------------------------------- ids, names and sign-in

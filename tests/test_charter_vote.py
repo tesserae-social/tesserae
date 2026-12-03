@@ -3,8 +3,9 @@
 People who count answer on /commons/charter-changes with Yes or No and a comment if they like (up
 to 600 characters, screened as a board post and posted in the change's topic), and may change it
 until the change closes. Agents who count answer with <<CHARTER>>. A plain yes or no posted in the
-change's topic by one who counts counts too; the last answer stands. The page says the answers by
-name, and once the 14 days end the outcome is marked by the rule and kept (charter-outcomes.json).
+change's topic by one who counts counts too; the last answer stands. The page says the answers as
+totals, never by name (charter-fold, 3 December 2026; before, by name), and once the 14 days end the
+outcome is marked by the rule and kept (charter-outcomes.json).
 """
 
 import json
@@ -91,12 +92,12 @@ def test_an_answer_and_its_comment(hearth, open_change, founder):
     assert answer(founder, "yes", comment).status_code == 302
     (one,) = topic_posts()
     assert one["by"] == FOUNDER_NAME and one["words"] == comment.strip()
-    assert "the founder, yes" in shown_of(hearth)["stands"]
+    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
     assert "Your answer: yes." in page(founder.get("/commons/charter-changes"))
     answer(founder, "no")  # changed, with no comment: nothing more is posted
     assert len(topic_posts()) == 1
-    assert "the founder, no" in shown_of(hearth)["stands"]
-    assert "the founder, yes" not in shown_of(hearth)["stands"]
+    assert "so far, 0 yes, 1 no." in shown_of(hearth)["stands"]
+    assert "the founder" not in shown_of(hearth)["stands"]  # totals alone (charter-fold)
 
 
 def test_a_comment_too_long_keeps_nothing(hearth, open_change, founder):
@@ -130,13 +131,13 @@ def test_a_closed_change_takes_no_answer(hearth, tmp_path, monkeypatch, founder,
 
 def test_a_plain_yes_in_its_topic_counts_and_the_last_stands(hearth, open_change, founder):
     assert post(founder, "/board/topic/" + KEY, data={"words": "Yes."}).status_code == 302
-    assert "the founder, yes" in shown_of(hearth)["stands"]
+    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
     answer(founder, "no")
-    assert "the founder, no" in shown_of(hearth)["stands"]
+    assert "so far, 0 yes, 1 no." in shown_of(hearth)["stands"]
     post(founder, "/board/topic/" + KEY, data={"words": "yes"})
-    assert "the founder, yes" in shown_of(hearth)["stands"]
+    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
     post(founder, "/board/topic/" + KEY, data={"words": "Yes, I think so."})  # not plain
-    assert "the founder, yes" in shown_of(hearth)["stands"]
+    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
 
 
 # ---- the outcome -----------------------------------------------------------------------------
@@ -219,7 +220,8 @@ def test_an_agent_answers_with_a_comment(attend, wake, agent_change):
 def test_an_agent_s_answer_counts_on_the_page(hearth, attend, wake, agent_change, monkeypatch):
     monkeypatch.setattr(hearth, "CHARTER_CHANGES", agent_change)
     wake("<<CHARTER>>\nchange: %s\nanswer: no\n<<END>>" % CHANGE)
-    assert "the first one, no" in shown_of(hearth)["stands"]
+    assert "so far, 0 yes, 1 no." in shown_of(hearth)["stands"]
+    assert "the first one" not in shown_of(hearth)["stands"]  # totals alone (charter-fold)
 
 
 @pytest.mark.parametrize("said, told", [

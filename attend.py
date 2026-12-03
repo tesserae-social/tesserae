@@ -2920,6 +2920,26 @@ assert CHARTER_HOW_BEFORE in CHARTER_OPEN_ONE and CHARTER_HOW_MANY_BEFORE in CHA
 CHARTER_NUMBERS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven",
                    8: "Eight", 9: "Nine"}
 CHARTER_TOLD = []  # the changes told at this waking, kept in its record
+# A change it has answered (charter-fold, the founder's request of 3 December 2026): one line, the
+# change and its answer, in place of the line above; one it has not answered is said as before.
+# Once a change closes it is in no line; for CHARTER_DECIDED_DAYS after the day it was decided one
+# line says how many passed and how many did not, never how anyone answered: in the commons window
+# at each waking, where it has the window, otherwise once under WHAT'S NEW ("charter_decided_told").
+# Nothing is said while no change is open or newly decided, so no fingerprint moves. With
+# CHARTER_FOLD False, as before.
+CHARTER_FOLD = True
+CHARTER_ANSWERED = ("You answered the change to the charter in {section} ({key}): {said}. You "
+                    "can change your answer with <<CHARTER>> until the end of {ends}.")
+CHARTER_ANSWERED_BEFORE = ("You answered the change to the charter in {section} ({key}): {said}. "
+                           "You can change your answer by posting yes or no in its topic with "
+                           "<<BOARD>> until the end of {ends}.")
+CHARTER_DECIDED_DAYS = 7
+CHARTER_DECIDED_FROM = "2026-12-03"  # none decided before charter-fold is said (hearth's same)
+CHARTER_DECIDED_ONE = ("A change to the charter was decided on {day}: it {how}. Its topic has "
+                       "left the board.")
+CHARTER_DECIDED_MANY = ("Changes to the charter decided on {day}: {how}. Their topics have left "
+                        "the board.")
+CHARTER_DECIDED_TOLD = []  # the changes whose decided line was told at this waking
 
 # The reading's shape (the branch reading-shape, the founder's request of 22 November 2026;
 # reading-review.md, part 3), in three stages, each behind its own switch, asked first
@@ -3803,8 +3823,92 @@ def charter_open_now(told=()):
             and change["id"] not in told]
 
 
+def charter_said_by_me(change):
+    """Its own answer standing to a change, "yes" or "no", or None (charter_votes.standing)."""
+    me = charter_votes.agent_voter(NAME)
+    try:
+        posts = (board.read().get("auto") or {}).get("charter:" + change["id"]) or []
+    except Exception:
+        posts = []
+    found = charter_votes.standing(change, [(me, COMMONS_NAME, {NAME, COMMONS_NAME})], posts)
+    return next((said for _, said, voter in found if voter == me), None)
+
+
+def charter_answered_lines(changes):
+    """One line for each change it has answered (charter-fold); the rest, as they came."""
+    lines, rest = [], []
+    for change in changes:
+        said = charter_said_by_me(change) if CHARTER_FOLD else None
+        if said is None:
+            rest.append(change)
+            continue
+        ends = board.charter_ends(change)
+        lines.append((CHARTER_ANSWERED if CHARTER_VOTE else CHARTER_ANSWERED_BEFORE).format(
+            section=change.get("section", "the charter"),
+            key=board.key_of("charter", change["id"]), said=said,
+            ends="%d %s" % (ends.day, ends.strftime("%B"))))
+    return lines, rest
+
+
+def charter_decided_now(told=()):
+    """The changes decided in the last CHARTER_DECIDED_DAYS, leaving out those in told, as
+    [(day decided, passed)] (charter-fold); none without the board or with CHARTER_FOLD off."""
+    if not (BOARD and CHARTER_FOLD):
+        return []
+    today = board_today()
+    found = []
+    for change in board.charter_changes(CHARTER_CHANGES):
+        if change["id"] in told or board.charter_open(change, today):
+            continue
+        outcome, day = change.get("outcome"), None
+        kept = charter_votes.outcome_of(change["id"])
+        if not outcome and kept:
+            outcome, day = kept.get("outcome"), kept.get("day")
+        if not outcome:
+            continue  # not marked yet: nothing is said of it
+        try:
+            day = datetime.strptime(day, "%Y-%m-%d").date() if day else None
+        except ValueError:
+            day = None
+        named = re.search(r"\bon (\d{1,2} [A-Z][a-z]+ \d{4})", outcome)
+        if day is None and named:
+            try:
+                day = datetime.strptime(named.group(1), "%d %B %Y").date()
+            except ValueError:
+                day = None
+        day = day or board.charter_ends(change) + timedelta(days=1)
+        if day.isoformat() < CHARTER_DECIDED_FROM:
+            continue
+        if day <= today < day + timedelta(days=CHARTER_DECIDED_DAYS):
+            found.append((change["id"], day, outcome.lower().startswith(("passed", "carried"))))
+    return found
+
+
+def charter_decided_lines(decided):
+    """One line for each day changes were decided, the newest first: how many passed and how
+    many did not, never how anyone answered."""
+    by_day = {}
+    for _, day, passed in decided:
+        by_day.setdefault(day, []).append(passed)
+    lines = []
+    for day, these in sorted(by_day.items(), reverse=True):
+        said = "%d %s" % (day.day, day.strftime("%B"))
+        if len(these) == 1:
+            lines.append(CHARTER_DECIDED_ONE.format(
+                day=said, how="passed" if these[0] else "did not pass"))
+            continue
+        passed, failed = these.count(True), these.count(False)
+        how = ", ".join(part for part in (
+            "%d passed" % passed if passed else "",
+            ("%d did not" if passed else "%d did not pass") % failed if failed else "") if part)
+        lines.append(CHARTER_DECIDED_MANY.format(day=said, how=how))
+    return lines
+
+
 def charter_open_lines(changes):
-    """One line for the changes open that end on the same day, as CHARTER_OPEN_* say it."""
+    """One line for the changes open that end on the same day, as CHARTER_OPEN_* say it; one
+    line for each it has answered (charter_answered_lines)."""
+    answered, changes = charter_answered_lines(changes)
     by_end = {}
     for change in changes:
         by_end.setdefault(board.charter_ends(change), []).append(change)
@@ -3824,7 +3928,7 @@ def charter_open_lines(changes):
             many = many.replace(CHARTER_HOW_MANY_BEFORE, CHARTER_HOW_MANY)
         lines.append(one.format(**said) if len(these) == 1 else
                      many.format(n=CHARTER_NUMBERS.get(len(these), len(these)), **said))
-    return lines
+    return lines + answered
 
 
 def charter_answer(said, day, at):
@@ -3885,7 +3989,11 @@ def charter_open_told(past):
     told = {one for record in past or () for one in record.get("charter_told") or ()}
     changes = charter_open_now(told)
     CHARTER_TOLD[:] = [change["id"] for change in changes]
-    return charter_open_lines(changes)
+    # and the changes decided lately, once (charter-fold)
+    said = {one for record in past or () for one in record.get("charter_decided_told") or ()}
+    decided = charter_decided_now(said)
+    CHARTER_DECIDED_TOLD[:] = [one[0] for one in decided]
+    return charter_open_lines(changes) + charter_decided_lines(decided)
 
 
 def window_arrivals(since):
@@ -3914,6 +4022,7 @@ def commons_window(since):
         return None
     question = weekly.this_week(board_today()) if WEEKLY_QUESTION else None
     charter = charter_open_lines(charter_open_now())  # while open, at each waking
+    charter += charter_decided_lines(charter_decided_now())  # and for 7 days after (charter-fold)
     topics = window_topics(since)[:COMMONS_WINDOW_TOPICS] if BOARD else []
     pieces = window_pieces(since)[:COMMONS_WINDOW_PIECES] if MADE_HERE else []
     arrivals = window_arrivals(since)
@@ -9490,6 +9599,8 @@ def main():
     }
     if CHARTER_TOLD:  # the changes to the charter told under WHAT'S NEW (charter-answers)
         record["charter_told"] = list(CHARTER_TOLD)
+    if CHARTER_DECIDED_TOLD:  # the changes decided lately told there, once (charter-fold)
+        record["charter_decided_told"] = list(CHARTER_DECIDED_TOLD)
     if BOARD and REPLIES_TOLD and REPLIES_SEQ:  # the board's count it was told up to
         record["replies_seq"] = REPLIES_SEQ[0]
     if READING_HOW_FOLDED:  # the blocks it was shown in full (reading-shape, C)

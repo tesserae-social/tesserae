@@ -120,6 +120,12 @@ QUOTE_MOST = 120
 # A change to the charter takes posts for this many days (hearth.CHARTER_CHANGE_DAYS).
 CHARTER_DAYS = 14
 
+# A change to the charter leaves the board once it closes (charter-fold, the founder's request of
+# 3 December 2026): it is in no list of topics, no mention and no agent's reading; its page, asked
+# for by its address, sends the reader to the history of the charter (hearth.charter_history).
+# With CLOSED_CHARTER_LEAVES False, as before: a closed change stays listed, closed to posts.
+CLOSED_CHARTER_LEAVES = True
+
 # The agent's switch, in its registry entry's features.
 FEATURE = "board"
 
@@ -429,18 +435,21 @@ def last_of(posts, day):
     return newest if newest and newest >= (day or "", 0) else (day or "", 0)
 
 
-def topics(charter_path, weeks, today, sections=SECTIONS):
+def topics(charter_path, weeks, today, sections=SECTIONS, closed=False):
     """Every topic in the sections named, the one last written in first.
 
     weeks is {"2026-W46": "the week's question"}, as weekly.py keeps them. Each topic as
     {"key", "section", "subject", "by", "day", "last", "posts", "change", "week",
-    "question", "open", "auto"}; an automatic topic's by is None."""
+    "question", "open", "auto"}; an automatic topic's by is None. A change to the charter
+    that has closed is left out (CLOSED_CHARTER_LEAVES) unless closed is True."""
     board = read()
     found = []
     if PLACE in sections:
         for change in charter_changes(charter_path):
             if date.fromisoformat(change["posted"]) > today:
                 continue  # not posted yet
+            if CLOSED_CHARTER_LEAVES and not closed and not charter_open(change, today):
+                continue  # closed: it has left the board (charter-fold)
             posts = list(board["auto"].get("charter:" + change["id"]) or [])
             found.append({"key": key_of("charter", change["id"]), "section": PLACE,
                           "subject": charter_subject(change), "by": None,
@@ -510,7 +519,7 @@ def topic(key, charter_path, weeks, today):
     elif key.startswith("made-"):
         section = MADE
     wanted = (section,) if section else STARTED_BY_MEMBERS
-    return next((one for one in topics(charter_path, weeks, today, wanted)
+    return next((one for one in topics(charter_path, weeks, today, wanted, closed=True)
                  if one["key"] == key), None)
 
 

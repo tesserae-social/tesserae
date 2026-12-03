@@ -10648,20 +10648,39 @@ def charter_outcome(change, posted, ends, today):
         return said
 
 
+def charter_decided_on(change, outcome, ends):
+    """The day a change was decided: the day its outcome was kept, or the day an outcome written
+    by hand names ("passed on 26 November 2026"), or else the day after its 14 days ended."""
+    kept = charter_votes.outcome_of(change["id"])
+    if kept and kept.get("day"):
+        try:
+            return datetime.strptime(kept["day"], "%Y-%m-%d").date()
+        except ValueError:
+            pass
+    named = re.search(r"\bon (\d{1,2} [A-Z][a-z]+ \d{4})", outcome or "")
+    if named:
+        try:
+            return datetime.strptime(named.group(1), "%d %B %Y").date()
+        except ValueError:
+            pass
+    return ends + timedelta(days=1)
+
+
 def charter_changes(today=None, member=None):
     """Each change proposed to the charter, the oldest first, as the page says it. The answers
-    standing are said by name (charter-vote): those given on the page or with <<CHARTER>>, and a
-    plain yes or no in its topic, by those who count; member, the one signed in, is told whether
-    they may answer and what they answered."""
+    standing are said as totals alone, never by name (charter-fold; before, by name, charter-vote):
+    those given on the page or with <<CHARTER>>, and a plain yes or no in its topic, by those who
+    count; member, the one signed in, is told whether they may answer and what they answered."""
     today = today or datetime.now(timezone.utc).date()
     changes = board.charter_changes(CHARTER_CHANGES)  # each "on deploy" with its day (board.py)
     shown = []
     for change in changes:
         posted = datetime.strptime(change["posted"], "%Y-%m-%d").date()
         ends = posted + timedelta(days=CHARTER_CHANGE_DAYS)
-        tally, _, people_counted = charter_tally(change, posted)
-        answers = "; ".join("%s, %s" % (name, said) for name, said, _ in tally)
-        so_far = "so far, %s" % answers if answers else "no answer yet"
+        tally, agents_counted, people_counted = charter_tally(change, posted)
+        totals = charter_votes.totals(tally, agents_counted, people_counted)
+        so_far = ("so far, %s" % charter_votes.totals_said(dict(totals, split=False))
+                  if tally else "no answer yet")  # the two together, here
         outcome = charter_outcome(change, posted, ends, today)
         if outcome:
             stands = "%s (%s)." % (outcome, so_far)
@@ -10671,13 +10690,137 @@ def charter_changes(today=None, member=None):
             stands = "its 14 days have ended; %s." % so_far
         voter = charter_votes.person_voter(member) if member else None
         counts = bool(voter and any(one[0] == voter for one in people_counted))
+        decided = charter_decided_on(change, outcome, ends) if outcome else None
         shown.append({"id": change["id"], "section": change["section"], "old": change["old"],
                       "new": change["new"], "posted": long_day(posted), "ends": long_day(ends),
                       "stands": stands, "here": here_on(posted),
                       "counts": counts,
                       "may_answer": counts and not outcome and posted <= today <= ends,
-                      "mine": next((said for _, said, who in tally if who == voter), None)})
+                      "mine": next((said for _, said, who in tally if who == voter), None),
+                      # for the board and the history of the charter (charter-fold)
+                      "title": change.get("title") or board.charter_subject(change),
+                      "key": board.key_of("charter", change["id"]),
+                      "open": board.charter_open(change, today) and posted <= today,
+                      "outcome": outcome,
+                      "passed": bool(outcome and outcome.lower().startswith(("passed",
+                                                                             "carried"))),
+                      "decided": decided, "decided_said": long_day(decided) if decided else None,
+                      "totals": totals})
     return shown
+
+
+# The charter on the board (charter-fold, the founder's request of 3 December 2026). At the top
+# of the board, and of the place, the changes open now: one the reader has not answered in full,
+# with its words, its comments and, for one who counts, Yes and No; one they have answered folded
+# to one line, its title, what they said and how many comments, which opens again where they may
+# read the comments and change their answer until it closes. The fold is the reader's own: it
+# hides nothing from anyone else, and a visitor answers nothing, so sees every change in full.
+# Once a change closes it leaves the board (board.CLOSED_CHARTER_LEAVES); for
+# CHARTER_DECIDED_DAYS after the day it was decided one line stands in its place, and then goes.
+# Every change closed is on the history of the charter, by totals alone (charter_history).
+# With CHARTER_FOLD False, as before: the board shows no changes of its own, and no line.
+CHARTER_FOLD = True
+CHARTER_DECIDED_DAYS = 7
+# The line is said only of a change decided on or after the day charter-fold was built: the one
+# decided before it, on 26 November 2026, had its seven days before the line could stand anywhere.
+CHARTER_DECIDED_FROM = "2026-12-03"
+CHARTER_BOARD_HEAD = "changes to the charter"
+CHARTER_YOU_SAID = "you said {said}"
+CHARTER_DECIDED_ONE = "Charter change decided on {day}: {how}."
+CHARTER_DECIDED_MANY = "Charter changes decided on {day}: {how}."
+CHARTER_SEE_HISTORY = "See the history."
+
+
+def charter_said_yes_no(said):
+    return {charter_votes.YES: "Yes", charter_votes.NO: "No"}.get(said, said)
+
+
+def charter_comments_said(n):
+    return "1 comment" if n == 1 else "%d comments" % n
+
+
+def charter_decided_lines(shown, today):
+    """One line for each day changes were decided in the last CHARTER_DECIDED_DAYS: how many
+    passed and how many did not, never how anyone answered. [(line, day)], the newest first."""
+    by_day = {}
+    for one in shown:
+        if (one["open"] or not one["decided"]
+                or one["decided"].isoformat() < CHARTER_DECIDED_FROM):
+            continue
+        if one["decided"] <= today < one["decided"] + timedelta(days=CHARTER_DECIDED_DAYS):
+            by_day.setdefault(one["decided"], []).append(one)
+    lines = []
+    for day, these in sorted(by_day.items(), reverse=True):
+        passed = sum(1 for one in these if one["passed"])
+        failed = len(these) - passed
+        how = ", ".join(part for part in (
+            "%d passed" % passed if passed else "",
+            ("%d did not" if passed else "%d did not pass") % failed if failed else "") if part)
+        words = CHARTER_DECIDED_ONE if len(these) == 1 else CHARTER_DECIDED_MANY
+        lines.append(words.format(day="%d %s" % (day.day, day.strftime("%B")), how=how))
+    return lines
+
+
+def charter_post_is_an_answer(post):
+    """Whether a post in a change's topic is a plain yes or no, and so an answer, not a comment."""
+    return bool(charter_votes.said_of(post.get("words")))
+
+
+def board_charter(member):
+    """The changes to the charter at the top of the board, for the one reading: {"open": [each
+    open change, those to read in full first, then those folded], "decided": [lines]}; nothing
+    where the reader may not read the place, or where CHARTER_FOLD is off."""
+    if not CHARTER_FOLD or board.PLACE not in board_readable():
+        return {"open": [], "decided": []}
+    today = board_today()
+    shown = charter_changes(today, member=member)
+    opened = []
+    for one in shown:
+        if not one["open"]:
+            continue
+        posts = charter_posts(one["id"])
+        standing = [post for post in posts if post.get("words") and not post.get("taken")]
+        opened.append(dict(one, folded=bool(member and one["mine"]),
+                           mine_said=charter_said_yes_no(one["mine"]),
+                           comments=charter_comments_said(len(standing)),
+                           posts=board_posts_shown(standing)))
+    opened.sort(key=lambda one: one["folded"])  # in full first, each in its own order
+    return {"open": opened, "decided": charter_decided_lines(shown, today)}
+
+
+# The history of the charter (charter-fold): every change closed, the newest decided first, with
+# its words, what became of it, the day it was decided, how many said yes and no, and its comments
+# with their writers' names as the board showed them. A plain yes or no in its topic is an answer,
+# not a comment, and is not shown, so that no one's answer is. Read by whoever may read the place
+# on the board, and by no one else: never more public than the board.
+CHARTER_HISTORY_HOW = ("Every change to the charter that has closed: its words, what became of "
+                       "it, and how many said yes and no. Who answered is never shown.")
+CHARTER_PASSED = "passed"
+CHARTER_NOT_PASSED = "did not pass"
+
+
+def charter_history_shown(today=None):
+    today = today or board_today()
+    closed = [one for one in charter_changes(today) if not one["open"] and one["decided"]]
+    closed.sort(key=lambda one: one["decided"], reverse=True)
+    for one in closed:
+        posts = [post for post in charter_posts(one["id"])
+                 if post.get("words") and not post.get("taken")
+                 and not charter_post_is_an_answer(post)]
+        one.update(result=CHARTER_PASSED if one["passed"] else CHARTER_NOT_PASSED,
+                   totals_said=charter_votes.totals_said(one["totals"]),
+                   posts=board_posts_shown(posts))
+    return closed
+
+
+@app.route("/commons/charter-history")
+def charter_history():
+    if board.PLACE not in board_readable():  # as the board's place is, and never more
+        return render_template("charter_history.html", readable=False,
+                               members_read=BOARD_MEMBERS_READ, how=CHARTER_HISTORY_HOW,
+                               changes=[]), 403
+    return render_template("charter_history.html", readable=True, how=CHARTER_HISTORY_HOW,
+                           changes=charter_history_shown())
 
 
 @app.route("/commons/charter-changes")
@@ -10686,8 +10829,11 @@ def commons_charter_changes():
 
 
 def charter_changes_page(status=200, **told):
-    return render_template("charter_changes.html", how=CHARTER_CHANGE_HOW,
-                           changes=charter_changes(member=session.get("member")),
+    changes = charter_changes(member=session.get("member"))
+    # the changes in force, each with the day it was decided (charter-fold)
+    passed = [one for one in changes if one["passed"] and one["decided"]] if CHARTER_FOLD else []
+    return render_template("charter_changes.html", how=CHARTER_CHANGE_HOW, changes=changes,
+                           passed=passed, history=CHARTER_FOLD,
                            comment_most=charter_votes.COMMENT_MOST, **told), status
 
 
@@ -10759,6 +10905,11 @@ def charter_answer(change_id):
     except Exception:
         seq = 0
     charter_votes.answer(change_id, charter_votes.person_voter(me), said, utc_stamp(), seq)
+    back = request.form.get("back")  # answered on the board (charter-fold): back to it
+    if back == "board":
+        return redirect(url_for("board_page", _anchor=change_id))
+    if back == board.PLACE:
+        return redirect(url_for("board_section", section=board.PLACE, _anchor=change_id))
     return redirect(url_for("commons_charter_changes", _anchor=change_id))
 
 
@@ -12887,7 +13038,14 @@ def board_view():
     on_page, newer, older = board.page_of(every, page)
     return board_render("board.html", sections=board_sections(),
                         topics=board_topics_shown(on_page), page=page, newer=newer,
-                        older=older)
+                        older=older, charter=board_charter(session.get("member")),
+                        charter_back="board", **charter_words())
+
+
+def charter_words():
+    """What the board's changes to the charter say (charter-fold)."""
+    return {"charter_head": CHARTER_BOARD_HEAD, "see_history": CHARTER_SEE_HISTORY,
+            "comment_most": charter_votes.COMMENT_MOST}
 
 
 def board_section_now(section, status=200, **told):
@@ -12896,11 +13054,14 @@ def board_section_now(section, status=200, **told):
     every = board.topics(CHARTER_CHANGES, board_weeks(), board_today(), (section,)) \
         if readable else []
     on_page, newer, older = board.page_of(every, page)
+    charter = (board_charter(session.get("member")) if section == board.PLACE
+               else {"open": [], "decided": []})
     return board_render("board_section.html", status, section=section,
                         readable=readable, members_read=BOARD_MEMBERS_READ,
                         may_start=section in board.STARTED_BY_MEMBERS,
                         topics=board_topics_shown(on_page), page=page, newer=newer,
-                        older=older, **told)
+                        older=older, charter=charter, charter_back=board.PLACE,
+                        **charter_words(), **told)
 
 
 def board_turned_away(words, subject=None):
@@ -13000,6 +13161,10 @@ def board_answered(posts, to, by):
 @app.route("/board/topic/<key>", methods=["GET", "POST"])
 def board_topic(key):
     if request.method != "POST":
+        if CHARTER_FOLD and board.CLOSED_CHARTER_LEAVES and key.startswith("charter-"):
+            topic = board.topic(key, CHARTER_CHANGES, board_weeks(), board_today())
+            if topic is not None and not topic["open"]:  # it has left the board (charter-fold)
+                return redirect(url_for("charter_history", _anchor=topic["change"]["id"]))
         return board_topic_now(key, placed=request.args.get("placed"))
     if not session.get("member"):
         return board_topic_now(key, 403)

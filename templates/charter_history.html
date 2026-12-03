@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}history of the charter{% endblock %}
+{% block back %}<a href="{{ url_for('commons_charter_changes') }}">&larr; changes to the charter</a>{% endblock %}
+{% block heading %}history of the charter{% endblock %}
+
+{# Every change to the charter that has closed (charter-fold, the founder's request of 3 December
+   2026; hearth.charter_history): its words, what became of it, the day it was decided, how many
+   said yes and no, and its comments with their writers' names as the board showed them. Totals
+   alone: never who answered what. Read by whoever may read the place on the board, and no one
+   else. #}
+{% from "board_writer.html" import writer %}
+{% block content %}
+{% if not readable %}
+<section>
+  <p>{{ members_read }}</p>
+</section>
+{% else %}
+<section>
+  <p>{{ how }}</p>
+</section>
+{% for change in changes %}
+<article class="card" id="{{ change.id }}">
+  <p><strong>{{ change.title }}</strong></p>
+  <p class="muted date">{{ change.result }} · decided {{ change.decided_said }}</p>
+  <p>In {{ change.section }}, from</p>
+  <p class="words">&ldquo;{{ change.old }}&rdquo;</p>
+  <p>to</p>
+  <p class="words">&ldquo;{{ change.new }}&rdquo;</p>
+  <p>{{ change.totals_said }}</p>
+  <div class="thread">
+    {% for post in change.posts %}
+    <article class="post">
+      <div class="post-line"><p>{{ writer(post.writer) }} · {{ post.day }}</p></div>
+      <p>{% for text, href in post.pieces %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+    </article>
+    {% else %}
+    <p class="muted">No comments.</p>
+    {% endfor %}
+  </div>
+</article>
+{% else %}
+<p class="muted">nothing yet</p>
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block footer %}
+{% if member_here %}{{ super() }}{% else %}<p><a href="{{ url_for('login') }}">log in</a></p>{% endif %}
+{% endblock %}

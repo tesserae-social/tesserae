@@ -10,8 +10,19 @@
 {% block content %}
 <section>
   <p>{{ how }}</p>
-  <p class="muted"><a href="https://tesserae.social/charter.html">the charter</a></p>
+  <p class="muted"><a href="https://tesserae.social/charter.html">the charter</a>{% if history %} · <a href="{{ url_for('charter_history') }}">the history of the charter</a>{% endif %}</p>
 </section>
+{#- the changes in force, each with the day it was decided (charter-fold, 3 December 2026) #}
+{% if passed %}
+<section>
+  <h2>in force</h2>
+  <ul class="list">
+    {%- for change in passed %}
+    <li><a href="#{{ change.id }}">{{ change.title }}</a>, in force since {{ change.decided_said }}</li>
+    {%- endfor %}
+  </ul>
+</section>
+{% endif %}
 
 {% if changes %}
   {% for change in changes %}

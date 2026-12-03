@@ -58,11 +58,11 @@ def test_the_how_is_two_sentences(hearth):
     assert HOW.count(". ") == 1 and HOW.endswith(".")
 
 
+# Totals alone since charter-fold (the founder's request of 3 December 2026); before, by name:
+# "(so far, the founder, yes; the first one, yes)."
 @pytest.mark.parametrize("today, stands", [
-    (date(2026, 11, 26), "passed on 26 November 2026 "
-                         "(so far, the founder, yes; the first one, yes)."),
-    (date(2026, 12, 1), "passed on 26 November 2026 "
-                        "(so far, the founder, yes; the first one, yes)."),
+    (date(2026, 11, 26), "passed on 26 November 2026 (so far, 2 yes, 0 no)."),
+    (date(2026, 12, 1), "passed on 26 November 2026 (so far, 2 yes, 0 no)."),
 ])
 def test_where_it_stands(hearth, today, stands):
     assert hearth.charter_changes(today)[0]["stands"] == stands
@@ -150,8 +150,11 @@ def test_the_five_are_written_to_be_posted_on_the_day_of_deploy():
 def test_before_the_hearth_has_run_with_them_they_are_posted_nowhere(hearth, visitor):
     import board
     assert [one["id"] for one in hearth.charter_changes()] == ["invited-until-twenty"]
+    # closed on 25 November, it has left the board (charter-fold); kept, it is found by its key
+    assert board.topics(hearth.CHARTER_CHANGES, {}, date(2026, 12, 1), (board.PLACE,)) == []
     assert [one["change"]["id"] for one in board.topics(
-        hearth.CHARTER_CHANGES, {}, date(2026, 12, 1), (board.PLACE,))] == ["invited-until-twenty"]
+        hearth.CHARTER_CHANGES, {}, date(2026, 12, 1), (board.PLACE,), closed=True)] == [
+        "invited-until-twenty"]
     assert "not a lab" not in page(visitor.get("/commons/charter-changes")).lower()
 
 
@@ -171,7 +174,7 @@ def test_the_day_the_hearth_runs_with_them_is_their_posted_day(hearth, visitor, 
     # each gets its board topic, which takes posts while it is open
     keys = [one["key"] for one in board.topics(hearth.CHARTER_CHANGES, {}, date(2026, 12, 1),
                                                (board.PLACE,))]
-    assert sorted(keys) == sorted("charter-" + key for key in ["invited-until-twenty", *ADDED])
+    assert sorted(keys) == sorted("charter-" + key for key in ADDED)  # the closed one has left
     assert board.posts_of(board.read(), "charter-not-a-lab", hearth.CHARTER_CHANGES, {},
                           date(2026, 12, 14)) == []
 

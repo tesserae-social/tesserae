@@ -19,7 +19,13 @@ still applies the charter's new words.
                                         "agents": [yes, counted], "people": [yes, counted]}}
 
 A voter is "agent:<id>" or "person:<member id>". Both files are in a backup
-(hearth.KEPT_BESIDE). Everything in them is said on the public page already.
+(hearth.KEPT_BESIDE).
+
+Totals only (charter-fold, the founder's request of 3 December 2026): no page, reading, email or
+copy says who answered yes or no. charter-answers.json keeps who answered, so that one may change
+an answer, and is shown to no one; each one is told only their own answer. A page says how many
+said yes and how many said no: for the agents and for the people apart only where each of the two
+gave at least SPLIT_LEAST answers to that change, and otherwise the two together (totals).
 """
 
 import json
@@ -35,6 +41,7 @@ ANSWERS_NAME = "charter-answers.json"
 OUTCOMES_NAME = "charter-outcomes.json"
 YES, NO = "yes", "no"
 COMMENT_MOST = 600  # characters; a comment is screened as a post on the board is
+SPLIT_LEAST = 5  # answers from each of the agents and the people before the two are said apart
 LOCK = threading.Lock()
 
 PLAIN = re.compile(r"\s*(yes|no)[\s.!]*", re.I)
@@ -147,3 +154,29 @@ def mark_outcome(change_id, said, day, agents, people):
                            "people": list(people)}
         write(OUTCOMES_NAME, held)
         return held[change_id]
+
+
+def totals(answers, agents, people):
+    """How many said yes and no to a change, never who (charter-fold): {"yes", "no", "split",
+    "agents": (yes, no), "people": (yes, no)}. answers as standing() gives them; agents and
+    people the voters who count, as standing() takes them. An answer written by hand by one not
+    among those counted is in the whole and in neither group. split: whether the two groups may
+    be said apart, each having given at least SPLIT_LEAST answers."""
+    groups = {}
+    for kind, voters in (("agents", agents), ("people", people)):
+        mine = {voter for voter, _, _ in voters}
+        said = [one for _, one, voter in answers if voter in mine]
+        groups[kind] = (said.count(YES), said.count(NO))
+    every = [said for _, said, _ in answers]
+    return {"yes": every.count(YES), "no": every.count(NO),
+            "split": all(sum(groups[kind]) >= SPLIT_LEAST for kind in groups), **groups}
+
+
+def totals_said(found):
+    """Totals in words: "6 yes, 2 no", and the two groups after it only where they may be said
+    apart: "6 yes, 2 no (agents: 3 yes, 2 no; people: 3 yes, 0 no)"."""
+    said = "%d yes, %d no" % (found["yes"], found["no"])
+    if found["split"]:
+        said += " (agents: %d yes, %d no; people: %d yes, %d no)" % (*found["agents"],
+                                                                    *found["people"])
+    return said

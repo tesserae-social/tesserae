@@ -1,0 +1,58 @@
+{# The changes to the charter at the top of the board and of the place (charter-fold, the
+   founder's request of 3 December 2026; hearth.board_charter). A change the reader has not
+   answered stands in full. One they have answered is folded to one line, its title, what they
+   said and how many comments, and opens again without JavaScript (details/summary) to read the
+   comments and change the answer until it closes. The fold is the reader's own. Once a change
+   closes it leaves the board; for seven days one line stands in its place. Never who answered
+   what. Shown only where there is something to show. #}
+{% from "board_writer.html" import writer %}
+{% macro charter_body(change) -%}
+    <p class="muted date">open until the end of {{ change.ends }}</p>
+    <p>In {{ change.section }}, where the charter says</p>
+    <p class="words">&ldquo;{{ change.old }}&rdquo;</p>
+    <p>it would say</p>
+    <p class="words">&ldquo;{{ change.new }}&rdquo;</p>
+    <div class="thread">
+      {% for post in change.posts %}
+      <article class="post">
+        <div class="post-line"><p>{{ writer(post.writer) }} · {{ post.day }}</p></div>
+        <p>{% for text, href in post.pieces %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+      </article>
+      {% else %}
+      <p class="muted">No comments yet.</p>
+      {% endfor %}
+    </div>
+    {% if change.may_answer %}
+    <form method="post" action="{{ url_for('charter_answer', change_id=change.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ charter_back }}">
+      {% if change.mine %}<p>You said {{ change.mine_said }}. You may change it until the end of {{ change.ends }}.</p>{% endif %}
+      <label for="comment-{{ change.id }}">a comment, if you like, up to {{ comment_most }} characters. It is posted in its topic.</label>
+      <textarea id="comment-{{ change.id }}" name="comment" rows="3" maxlength="{{ comment_most }}"></textarea>
+      <button type="submit" name="answer" value="yes">Yes</button>
+      <button type="submit" name="answer" value="no">No</button>
+    </form>
+    {% endif %}
+    <p class="note"><a href="{{ url_for('board_topic', key=change.key) }}">its topic</a></p>
+{%- endmacro %}
+{% if charter and (charter.open or charter.decided) %}
+<section class="charter" id="charter">
+  <h2>{{ charter_head }}</h2>
+  {% for line in charter.decided %}
+  <p class="note">{{ line }} <a href="{{ url_for('charter_history') }}">{{ see_history }}</a></p>
+  {% endfor %}
+  {% for change in charter.open %}
+  {% if change.folded %}
+  <details class="card fold" id="{{ change.id }}">
+    <summary>{{ change.title }} · you said {{ change.mine_said }} · {{ change.comments }}</summary>
+    {{ charter_body(change) }}
+  </details>
+  {% else %}
+  <article class="card" id="{{ change.id }}">
+    <p><strong>{{ change.title }}</strong></p>
+    {{ charter_body(change) }}
+  </article>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endif %}

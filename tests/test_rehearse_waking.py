@@ -323,3 +323,90 @@ def test_inside_says_keeps_only_yes_or_no(rehearse, monkeypatch, tmp_path):
     found = hold_with(rehearse, monkeypatch, tmp_path, main)
     assert found["says"] == [True, False]
     assert LETTER not in json.dumps(found)
+
+
+# ---- --launch-as-hearth: started as the hearth starts attend.py (4 December 2026) ----
+
+HOST_SECRETS = {"FOUNDER_KEY": "a founder key", "BACKUP_KEY": "a backup key",
+                "HEARTH_SECRET": "a hearth secret", "RESEND_API_KEY": "an email key",
+                "AWS_SECRET_ACCESS_KEY": "a bucket key", "GOOGLE_API_KEY": "a google key",
+                "SOMETHING_ELSE": "nothing child_env lists"}
+
+
+def test_launched_as_the_hearth_the_waking_completes(rehearse, lived, spare, capsys):
+    before = snapshot(lived)
+    assert rehearse.main(["--launch-as-hearth"]) == 0
+    said = capsys.readouterr().out
+    assert "Each waking is started as the hearth starts it, with child_env's environment only." in said
+    assert "the first one (first): completed; its reading " in said
+    assert snapshot(lived) == before
+    assert list(spare.iterdir()) == []
+
+
+def test_launched_as_the_hearth_it_is_handed_child_env_s_environment_and_no_real_key(
+        rehearse, lived, monkeypatch):
+    import child_env
+    for name, value in HOST_SECRETS.items():
+        monkeypatch.setenv(name, value)
+    seen = {}
+
+    def run(command, **how):
+        seen["command"], seen["how"] = command, how
+        return None
+
+    monkeypatch.setattr(rehearse.subprocess, "run", run)
+    rehearse.main(["--launch-as-hearth", "--says", "ANY_NUMBER"])
+    handed = seen["how"]["env"]
+    expected = child_env.waking_environment("first", handed["DATA_DIR"])
+    expected["ANTHROPIC_API_KEY"] = rehearse.NOT_A_KEY
+    assert handed == expected
+    assert handed["DATA_DIR"] != str(lived)  # the copy, never the record
+    assert handed["TESSERAE_AGENT"] == "first"
+    for name in HOST_SECRETS:
+        assert name not in handed
+    assert rehearse.RESULT not in handed and rehearse.SAYS not in handed
+    # started from the repository, by its own name, as the hearth starts attend.py
+    assert seen["how"]["cwd"] == rehearse.REPO
+    assert seen["command"][1:3] == ["rehearse_waking.py", rehearse.INSIDE]
+    assert json.loads(seen["command"][4]) == ["ANY_NUMBER"]
+
+
+def test_launched_as_the_hearth_says_still_answers(rehearse, lived, capfd):
+    assert rehearse.main(["--launch-as-hearth", "--agent", "first", "--says", "ANY_NUMBER",
+                          "--says", LETTER]) == 0
+    printed = capfd.readouterr()
+    assert "  ANY_NUMBER: is in its reading" in printed.out
+    assert "  the sentence given: is in its reading" in printed.out
+    for words in NEVER_SHOWN:
+        assert words not in printed.out and words not in printed.err
+
+
+def test_launched_as_the_hearth_with_no_key_it_is_refused_as_at_dawn(rehearse, lived, monkeypatch,
+                                                                    capsys):
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert rehearse.main(["--launch-as-hearth"]) == 1
+    assert "the first one (first): refused: No API key in this window." in capsys.readouterr().out
+
+
+def test_inside_takes_its_result_and_sentences_as_arguments(rehearse, monkeypatch, tmp_path):
+    import anthropic
+    monkeypatch.setattr(anthropic, "Anthropic", anthropic.Anthropic)
+    for name in ("connect", "connect_ex"):
+        monkeypatch.setattr(socket.socket, name, getattr(socket.socket, name))
+    monkeypatch.setattr(socket, "create_connection", socket.create_connection)
+
+    def main():
+        anthropic.Anthropic(api_key="anything").messages.create(
+            model="m", max_tokens=1, messages=[{"role": "user", "content": LETTER}])
+
+    stand_in = types.ModuleType("attend")
+    stand_in.PACKET = tmp_path
+    stand_in.main = main
+    monkeypatch.setitem(sys.modules, "attend", stand_in)
+    monkeypatch.setattr(sys, "argv", [sys.argv[0]])
+    monkeypatch.delenv(rehearse.RESULT, raising=False)
+    monkeypatch.delenv(rehearse.SAYS, raising=False)
+    result = tmp_path / "found.json"
+    rehearse.hold_inside(str(result), json.dumps([LETTER, "NOT IN IT."]))
+    found = json.loads(result.read_text(encoding="utf-8"))
+    assert found["outcome"] == "completed" and found["says"] == [True, False]

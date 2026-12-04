@@ -44,6 +44,12 @@ waking has it, its person's name and its spelling put in. Spaces and line breaks
 are matched loosely. It may be given more than once. (the founder's request of
 19 November 2026)
 
+--launch-as-hearth starts each waking as the hearth starts it: in a process handed only
+what child_env.py hands attend.py (child_env.waking_environment), the copy as its DATA_DIR,
+and nothing of this window's environment besides, so a waking that needs something the
+list leaves out fails here as it would at dawn. The model is still stubbed, and a stand-in
+is handed in place of each model key. (the founder's request of 4 December 2026)
+
 Nothing in DATA_DIR is written. The exit code is 0 when every rehearsed waking
 completed, 1 when one did not, and 2 when nothing could be rehearsed.
 """
@@ -84,6 +90,7 @@ REFUSALS = ("This waking is refused:", "No API key in this window.",
 NOT_A_KEY = "a rehearsal: no model is reached"
 
 INSIDE = "--inside"  # how the rehearsal runs itself as the process that holds one waking
+LAUNCH_AS_HEARTH = "--launch-as-hearth"  # each waking started with child_env's environment
 RESULT = "TESSERAE_REHEARSAL_RESULT"  # where that process writes what it found
 SAYS = "TESSERAE_REHEARSAL_SAYS"  # the sentences asked after with --says, as a JSON list
 # A sentence asked after by name: one of attend.py's own, in capitals.
@@ -234,8 +241,10 @@ def where_it_failed(error):
     return type(error).__name__ + (" at " + place if place else "")
 
 
-def hold_inside():
-    """Hold one waking, with the model stubbed, and write down what was found."""
+def hold_inside(result=None, says=None):
+    """Hold one waking, with the model stubbed, and write down what was found. Where it is
+    started as the hearth starts attend.py, the place for what it found and the sentences
+    asked after come as arguments, so its environment is child_env's and nothing more."""
     close_the_doors()
     stub = Stub()
     import anthropic
@@ -268,10 +277,10 @@ def hold_inside():
     if stub.requests:
         found["reading"] = stub.requests[0]
     found["requests"] = len(stub.requests)
-    asked = json.loads(os.environ.get(SAYS) or "[]")
+    asked = json.loads(says if says is not None else os.environ.get(SAYS) or "[]")
     if asked:  # only whether each is there: the reading itself goes nowhere
         found["says"] = sentences_found(stub.readings, asked, attend)
-    Path(os.environ[RESULT]).write_text(json.dumps(found), encoding="utf-8")
+    Path(result or os.environ[RESULT]).write_text(json.dumps(found), encoding="utf-8")
 
 
 # ---- outside: the copy, each agent, and the report ------------------------
@@ -304,12 +313,30 @@ def child_environment(copy, agent_id, result, says=()):
     return environment
 
 
-def rehearse(agent, copy, results, says=()):
-    """Hold one agent's waking against the copy, and say what was found."""
+def hearth_environment(copy, agent_id, source=None):
+    """The environment the hearth hands attend.py (child_env.waking_environment), with the
+    copy as DATA_DIR, and a stand-in in place of each model key it holds."""
+    sys.path.insert(0, str(REPO))
+    import child_env
+    environment = child_env.waking_environment(agent_id, copy, source=source)
+    for key in child_env.MODEL_KEYS:
+        if environment.get(key):  # a host with no key is refused as it would be
+            environment[key] = NOT_A_KEY
+    return environment
+
+
+def rehearse(agent, copy, results, says=(), as_hearth=False):
+    """Hold one agent's waking against the copy, and say what was found. as_hearth: start it
+    as the hearth starts attend.py, from the repository, with child_env's environment only."""
     result = results / (agent["id"] + ".json")
+    if as_hearth:
+        command = [sys.executable, Path(__file__).name, INSIDE, str(result), json.dumps(list(says))]
+        environment = hearth_environment(copy, agent["id"])
+    else:
+        command = [sys.executable, str(Path(__file__).resolve()), INSIDE]
+        environment = child_environment(copy, agent["id"], result, says)
     try:
-        subprocess.run([sys.executable, str(Path(__file__).resolve()), INSIDE],
-                       cwd=REPO, env=child_environment(copy, agent["id"], result, says),
+        subprocess.run(command, cwd=REPO, env=environment,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return {"outcome": "failed", "reason": "still running after %d seconds" % TIMEOUT}
@@ -361,6 +388,9 @@ def main(argv=None):
     asked.add_argument("--says", action="append", default=[], metavar="SENTENCE",
                        help="say only whether this sentence (text, or the name of one of "
                             "attend.py's) is in each reading; may be given more than once")
+    asked.add_argument(LAUNCH_AS_HEARTH, action="store_true",
+                       help="start each waking as the hearth does, with child_env's "
+                            "environment only")
     options = asked.parse_args(argv)
     if any(not one.strip() for one in options.says):
         print("--says was given no sentence; nothing was copied.")
@@ -402,6 +432,9 @@ def main(argv=None):
         (copy / REHEARSAL_COPY).write_text("a copy of the record, for a rehearsal\n",
                                            encoding="utf-8")
         print("The record was copied to %s (tokens/ left out); the model is stubbed." % room)
+        if options.launch_as_hearth:
+            print("Each waking is started as the hearth starts it, with child_env's "
+                  "environment only.")
         brought = {}
         if options.on_new_model:  # in the copy only: each change ahead put on yesterday
             import model_change
@@ -414,7 +447,7 @@ def main(argv=None):
                     brought[agent["id"]] = False
         lines, everyone = [], True
         for agent in chosen:
-            found = rehearse(agent, copy, results, options.says)
+            found = rehearse(agent, copy, results, options.says, options.launch_as_hearth)
             everyone = everyone and found["outcome"] == "completed"
             lines.append(line_for(agent, found, copy, brought.get(agent["id"]), options.says))
         for line in lines:
@@ -427,7 +460,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == [INSIDE]:
-        hold_inside()
+    if sys.argv[1:2] == [INSIDE]:
+        hold_inside(*sys.argv[2:4])
     else:
         sys.exit(main())

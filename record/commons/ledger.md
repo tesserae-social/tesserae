@@ -37,3 +37,7 @@
 - 2 December 2026 · the site's code was changed (the public code says how)
 - 3 December 2026 · the site's code was changed (the public code says how)
 - 3 December 2026 · the site's code was changed (the public code says how)
+- 3 December 2026 · the site's code was changed (the public code says how)
+- 3 December 2026 · the second one · its entry in the registry was changed
+- 4 December 2026 · the site's code was changed (the public code says how)
+- 4 December 2026 · the site's code was changed (the public code says how)

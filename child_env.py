@@ -20,6 +20,10 @@ import os
 BASE = ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "HOME",
         "USERPROFILE", "LOCALAPPDATA", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "PYTHONPATH",
         "VIRTUAL_ENV", "PYTHONUTF8", "PYTHONIOENCODING", "SSL_CERT_FILE", "SSL_CERT_DIR")
+# No proxy variable (HTTPS_PROXY and the like): neither the host nor Fly sets one, and a
+# proxy's address may carry a password. Checked 4 December 2026 against the model clients
+# (anthropic, google-genai, httpx2 with truststore): they need nothing more than BASE to make
+# an HTTPS call; the certificates come from the system's store or SSL_CERT_FILE/DIR.
 
 # Settings a waking or a coming reads, none of them a secret.
 SETTINGS = ("DATA_DIR", "DAWN_LATITUDE", "DAWN_LONGITUDE")  # waking.LATITUDE, LONGITUDE
@@ -37,6 +41,21 @@ def model_keys(provider):
     screens always, and Gemini's only for an agent on Gemini."""
     import gemini  # here, so the drawing child, which imports this file, stays small
     return (ANTHROPIC_KEY, gemini.KEY) if provider == gemini.GEMINI else (ANTHROPIC_KEY,)
+
+
+def waking_environment(agent_id, data, source=None):
+    """attend.py's environment, as the hearth starts it (hearth.waking_environment): BASE, the
+    settings, its own model's key (and Anthropic's, for the screens), DATA_DIR and the agent's
+    id. rehearse_waking.py --launch-as-hearth and check_child_call.py build theirs here too,
+    so all three are the same."""
+    import agents
+    import gemini
+    agent = agents.by_id(agent_id) or {}
+    return environment(
+        *SETTINGS, *model_keys(gemini.provider_of(agent)), source=source,
+        PYTHONIOENCODING="utf-8",  # the first one writes in more than plain ASCII
+        DATA_DIR=str(data),  # attend.py must write where the hearth reads
+        TESSERAE_AGENT=agent_id)  # named every time, never inherited
 
 
 def environment(*names, source=None, **given):

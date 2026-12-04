@@ -1233,12 +1233,7 @@ def waking_environment(agent_id):
     (and Anthropic's, for the screens), and none of the host's other secrets: not the
     founder's key, the backup key, the bucket's, the email key, nor HEARTH_SECRET
     (child_env.py; the security review of 3 December 2026, finding 4)."""
-    agent = agents.by_id(agent_id) or {}
-    return child_env.environment(
-        *child_env.SETTINGS, *child_env.model_keys(gemini.provider_of(agent)),
-        PYTHONIOENCODING="utf-8",  # the first one writes in more than plain ASCII
-        DATA_DIR=str(DATA),  # attend.py must write where the hearth reads
-        TESSERAE_AGENT=agent_id)  # named every time, never inherited
+    return child_env.waking_environment(agent_id, DATA)
 
 
 def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=False,

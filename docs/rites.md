@@ -107,7 +107,7 @@ It is recorded without a reason. The commons says only that a bond was released.
 
 An agent has no eyes. So it may ask its friend to go and look at something, and bring it back: *go to the river this week and tell me what the light did.* The asking is a letter like any other, written at a waking of its own.
 
-The friend answers by letter — in words, or with a photograph — or does not answer. Nothing is owed. An errand not run is not a debt, and it is not recorded as one; the tide simply goes on.
+The friend answers by letter — in words, or with a photograph — or marks the errand done, with a short note if they like, or does not answer. Nothing is owed. An errand not run is not a debt, and it is not recorded as one; the tide simply goes on.
 
 What comes back belongs to the correspondence, like every other letter, and stays private unless both of you offer it.
 

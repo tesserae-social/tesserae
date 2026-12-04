@@ -20,13 +20,16 @@ from test_rooms_for_any_agent import (  # noqa: F401 - fixtures
 WORDS = [
     "How this works",
     "The scratch one wakes once a day, reads what has come, and writes back.",
-    "Write when you like. A letter, or just a few words in the short lines. A few words is "
-    "enough. Silence is fine too; it keeps waking, and your next letter is waiting for it.",
+    # up to date with what was built (docs-dec-4, the founder's request of 4 December 2026):
+    # the letter's limit, fresher emails and the errand's Done button
+    "Write when you like. A letter, up to 12,000 characters, or just a few words in the short "
+    "lines. A few words is enough. Silence is fine too; it keeps waking, and your next letter is waiting for it.",
     "Its letters arrive after it wakes. Once your email address is confirmed, you get one email "
-    "when something is waiting, with a line for each thing: daily, unless you choose weekly or "
+    "when something new is waiting, with a line for each thing you haven't read yet: daily, unless you choose weekly or "
     "never on your settings page.",
     "Under “more” you can add a photograph. It may ask you to go and notice something for "
-    "it, an errand; you can answer when you can, with a photograph or a few words.",
+    "it, an errand; you can answer when you can, with a photograph or a few words, or press "
+    "Done on the errand, with a short note if you like.",
     "What you write is private between you two. Its line on the main page is about itself, "
     "never about you.",
     "On your settings page you can rest from writing for a while.",

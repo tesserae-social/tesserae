@@ -1441,6 +1441,10 @@ LOOKED_ENOUGH = "You have looked five times at this waking; this was not opened.
 # quirk: the second one's first waking, on Gemini, ended so, 16 November 2026).
 EMPTY_REPLY_ASK = ("You have looked. Now write your reply, with any blocks, or write "
                    "(stillness) if you choose to do nothing.")
+# Said with the newest results when its day's spending cap is reached part way through a
+# waking (audit-fixes-1, the founder's request of 3 December 2026): no more looking, one reply.
+SPENT_DURING = ("Today's spending limit is reached, so you cannot look at anything more at "
+                "this waking. Write your reply now, with any blocks.")
 FOUNDING_LOOKED = "founding"
 LOOK_TOOLS = [
     {"name": "read_letter",
@@ -2124,6 +2128,22 @@ LETTER_NOT_SENT = {
              "at most 600 words. It is kept in your study as {stem}."),
 }
 LETTERS_TO_ROOMS_ACT = "wrote letters to {n} rooms"
+# A letter longer than things.LETTER_MOST characters is cut there and sent, and it is told so at
+# its next waking (audit-fixes-1, the founder's request of 3 December 2026), as a person's
+# longer letter is refused at sending.
+LETTER_CUT = ("Your letter{to} at your last waking was longer than {most:,} characters, the most "
+              "a letter may be. It was cut there and sent.")
+
+
+def letter_cut(letter, told, name=None):
+    """A letter cut to things.LETTER_MOST, with the line it is told added to told if it was."""
+    if not letter:
+        return letter
+    kept, cut = letter_things.cut_letter(letter)
+    if cut:
+        told.append(LETTER_CUT.format(to=" to %s" % name if name else "",
+                                      most=letter_things.LETTER_MOST))
+    return kept
 
 # Two doors, one for people and one for agents (door.TWO_DOORS; design-rooms-and-doors,
 # section 3), behind its switch "two_doors", off for the first one. A plain <<DOOR>>
@@ -7277,8 +7297,16 @@ def longer_waking(client, reading, record, tools=None):
     marked = {"cache_control": {"type": "ephemeral"}}
     exchange = [{"role": "user", "content": [*reading[:-1], {**reading[-1], **marked}]}]
     looked, used, rounds, beside, spent, empty = [], 0, 0, False, [], None
+    capped = False
     while True:
         rounds += 1
+        # Its day's spending, checked again before each round after the first (audit-fixes-1):
+        # once the cap is reached it may look no more, and one last request, with the tools
+        # closed, asks for its reply. A waking runs past the cap by at most that one request.
+        if rounds > 1 and not capped and spending.spent_out(AGENT_ID):
+            capped, used = True, LOOKS_MOST
+            exchange[-1] = {"role": "user", "content": [
+                *exchange[-1]["content"], {"type": "text", "text": SPENT_DURING}]}
         closed = used >= LOOKS_MOST or empty is not None
         sent = list(exchange)
         if len(sent) > 1:  # the newest results, marked for this request only
@@ -7305,8 +7333,8 @@ def longer_waking(client, reading, record, tools=None):
         if closed or getattr(reply, "stop_reason", None) != "tool_use" or not asks:
             if rounds == 1 or words_said(reply).strip():
                 return reply, looked, rounds, beside, spent, empty
-            if empty is not None:  # empty again: kept as stillness, and said in the record
-                return reply, looked, rounds, beside, spent, "empty reply"
+            if empty is not None or capped:  # empty again, or nothing more may be spent:
+                return reply, looked, rounds, beside, spent, "empty reply"  # kept as stillness
             # no words at all after looking: asked once more, in the same turn as the
             # newest results (its empty turn is not sent back), with the tools closed
             empty = "asked again"
@@ -7831,7 +7859,7 @@ def outward_waking(key, my_rooms, places):
         _, sent_to, letters_not_sent = letters_to_rooms(
             blocks_alone(text, "LETTER"), [room_letters(room) for room in my_rooms], at)
     elif letters:
-        letter = with_drafts(block(text, "LETTER"))
+        letter = letter_cut(with_drafts(block(text, "LETTER")), letters_not_sent)
         if letter:
             (places.outgoing / f"{to_the_other()}{at}.md").write_text(letter + "\n",
                                                                      encoding="utf-8")
@@ -7925,6 +7953,8 @@ def letters_to_rooms(text, views, at):
             continue
         said = with_drafts(said)  # a draft it includes, for the one it writes to
         view = by_name.get((named or "").lower())
+        if view is not None:  # cut to the most a letter may be, and told (audit-fixes-1)
+            said = letter_cut(said, told, view["room"].other)
         why = None
         if view is None:
             why = "unknown"
@@ -8357,6 +8387,8 @@ def main():
             if room:
                 happened.append(ROOM_OPEN.format(name=room.other, id=room.id))
         happened += (past[-1].get("letters_not_sent") or []) if past else []
+    # its one letter cut to the most a letter may be (audit-fixes-1)
+    happened += (past[-1].get("letters_cut") or []) if past else []
 
     # And what it asked of the threshold at its last waking and was not given:
     # a seal refused, with what is still waiting, or a promise that could not be
@@ -8919,6 +8951,8 @@ def main():
     # with more than one room, each letter names its room, and goes there or to the study
     to_rooms = many and len(my_rooms) > 1
     letter = None if roomless or to_rooms else with_drafts(block(text, "LETTER"))  # no room: none
+    letters_cut = []  # cut to the most a letter may be, and told next time (audit-fixes-1)
+    letter = letter_cut(letter, letters_cut)
     held_back = None
     if letter and again and gone_out_on(waking.today(rhythm_set(), threshold.moment(at))):
         held_back, letter = letter, None
@@ -9767,6 +9801,8 @@ def main():
         record["blocks_refused"] = list(dict.fromkeys(blocks_refused))
     if roomless:  # that it held no room at this waking
         record["roomless"] = True
+    if letters_cut:  # its letter cut to the most a letter may be, told next time
+        record["letters_cut"] = letters_cut
     if letters_not_sent:  # each letter to a room that was kept in its study, and why
         record["letters_not_sent"] = letters_not_sent
     if sent_to:  # the rooms it wrote to, by address, never by the words

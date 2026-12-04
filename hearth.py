@@ -3993,12 +3993,21 @@ def leave_commons():
                                       copy=url_for("leave_commons_copy"),
                                       copy_said=LEAVE_COPY_PEOPLE if knock.PERSON_ROOMS
                                       else LEAVE_COPY_SAID)
-    if member_opens(name, request.form.get("password", "")) is None:
+    # the password counted as at the login, and refused while locked out, as every other form
+    # that asks for it (audit-fixes-1; the security review of 3 December 2026, finding 3)
+    now = datetime.now(timezone.utc)
+    counted = tries_counted(name, now)
+    refused = locked_out(counted, now)
+    if not refused and member_opens(name, request.form.get("password", "")) is None:
+        note_miss(counted, now)
+        refused = True
+    if refused:
         return render_template_string(LEAVE_COMMONS_PAGE, said=leave_commons_said(),
                                       error=NOT_THE_PASSWORD,
                                       copy=url_for("leave_commons_copy"),
                                       copy_said=LEAVE_COPY_PEOPLE if knock.PERSON_ROOMS
                                       else LEAVE_COPY_SAID), 400
+    forget_misses(counted[0])
     at = utc_stamp()
     day = datetime.now(timezone.utc).date()
     if request.form.get("posts"):
@@ -8542,6 +8551,8 @@ def leave_people_letter(room):
     if blocks.between(room.mine, other):
         return room_page(room, error=PEOPLE_ROOM_BLOCKED, draft=text)
     things = letter_things.plain_things(request.form.getlist("thing"))
+    if len(text) > letter_things.LETTER_MOST:  # refused whole, and given back (audit-fixes-1)
+        return room_page(room, error=letter_too_long(text), draft=text, things=things)
     upload = request.files.get("photo")
     photo = upload.read() if upload and upload.filename else b""
     suffix = Path(upload.filename).suffix.lower() if photo else ""
@@ -8796,6 +8807,17 @@ def letters():
     return to_room(**request.args.to_dict())
 
 
+# A letter is up to things.LETTER_MOST characters (audit-fixes-1, the founder's request of 3
+# December 2026: one very long letter could make one waking cost far past its day's cap). A
+# longer one is refused before anything is kept, and comes back in the box to be shortened.
+LETTER_TOO_LONG = ("A letter is up to {most:,} characters. This one is {length:,}. Nothing was "
+                   "sent; your letter is below, to shorten.")
+
+
+def letter_too_long(text):
+    return LETTER_TOO_LONG.format(most=letter_things.LETTER_MOST, length=len(text))
+
+
 def leave_letter(room):
     """Leave one letter in a room, for its agent to find at its next attendance.
 
@@ -8812,6 +8834,8 @@ def leave_letter(room):
     # three plain things above it, each one line of plain text; any left
     # empty are passed over, and all three empty is none
     things = letter_things.plain_things(request.form.getlist("thing"))
+    if len(text) > letter_things.LETTER_MOST:  # refused whole, and given back (audit-fixes-1)
+        return room_page(room, error=letter_too_long(text), draft=text, things=things)
 
     # a photograph is optional; if one came, it must be small and of a kind
     # the first one can be shown

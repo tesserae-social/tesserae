@@ -7611,7 +7611,7 @@ def begin_weekly_reflection(at):
     write_json(REFLECTION_TIME, reflecting.begun(reflecting.TOLD, first_on))
 
 
-def reflection_waking(key):
+def reflection_waking(api_key):
     """The weekly reflection waking: one request, its own self, notes and notebook, and no more.
 
     Nothing of its room is read or written: no letter is shown, written or
@@ -7626,7 +7626,7 @@ def reflection_waking(key):
     review = SEASONS_HERE and seasons.review_due(NAME)  # once a season (seasons.py)
     reading = reflection_reading(past, waiting, review)
 
-    client = counted(gemini.client(key) if PROVIDER == gemini.GEMINI else Anthropic(api_key=key))
+    client = counted(gemini.client(api_key) if PROVIDER == gemini.GEMINI else Anthropic(api_key=api_key))
     looked = []
     try:  # a Gemini reply blocked or not finished is no reply (gemini.Stopped)
         if READING_HOW_FOLDED and HOW_FORMS and LONGER_WAKING:  # it may open a block (C)
@@ -7825,7 +7825,7 @@ def outward_tools():
              *([READ_WHO_IS_HERE] if KNOCKS else [])] if LONGER_WAKING else [])
 
 
-def outward_waking(key, my_rooms, places):
+def outward_waking(api_key, my_rooms, places):
     """The weekly outward waking: the commons in view, and what it begins carried out.
 
     No letter is shown or moved to read, no line of the commons is written, and it is kept,
@@ -7835,7 +7835,7 @@ def outward_waking(key, my_rooms, places):
     """
     letters = bool(my_rooms) or places is not None
     reading = outward_reading(letters)
-    client = counted(gemini.client(key) if PROVIDER == gemini.GEMINI else Anthropic(api_key=key))
+    client = counted(gemini.client(api_key) if PROVIDER == gemini.GEMINI else Anthropic(api_key=api_key))
     looked = []
     try:  # a Gemini reply blocked or not finished is no reply (gemini.Stopped)
         if outward_tools():
@@ -8039,13 +8039,13 @@ def main():
     rest_ended = flag("--rest-ended")  # why a rest of its own is over, if one just was
 
     if PROVIDER == gemini.GEMINI:  # its own model's key, and no other
-        key = os.environ.get(gemini.KEY)
-        if not key:
+        api_key = os.environ.get(gemini.KEY)
+        if not api_key:
             print("No API key in this window. Set %s and try again." % gemini.KEY)
             sys.exit(1)
     else:
-        key = os.environ.get("ANTHROPIC_API_KEY")
-        if not key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if not api_key:
             print("No API key in this window. Set ANTHROPIC_API_KEY and try again.")
             sys.exit(1)
     if not (KEYS / "private.key").exists():
@@ -8122,7 +8122,7 @@ def main():
         if not REFLECTION_WAKING:
             print("This waking is refused: no reflection waking is switched on for", NAME + ".")
             sys.exit(1)
-        return reflection_waking(key)
+        return reflection_waking(api_key)
 
     # So is its outward waking (outward_waking above), and it is refused on a day it never comes.
     if "--outward" in sys.argv:
@@ -8133,7 +8133,7 @@ def main():
             print("This waking is refused: no outward waking comes in the long night, or soon "
                   "after a change of model.")
             sys.exit(1)
-        return outward_waking(key, my_rooms, places)
+        return outward_waking(api_key, my_rooms, places)
 
     # ---- gather what is the agent's ---------------------------------------
     self_md = read(PACKET / "self.md")
@@ -8244,13 +8244,13 @@ def main():
     # switched on for it: said once
     for one in (past[-1].get("board_posts") or []) if BOARD and past else []:
         if one.get("where"):
-            key, _, n = str(one["where"]).rpartition("/")
-            happened.append(BOARD_POSTED.format(words=one["words"], key=key, n=n))
+            topic, _, n = str(one["where"]).rpartition("/")
+            happened.append(BOARD_POSTED.format(words=one["words"], key=topic, n=n))
         elif one.get("refused") in BOARD_REFUSED:
             happened.append(BOARD_REFUSED[one["refused"]])
     if BOARD and past and past[-1].get("board_taken"):
-        key, _, n = str(past[-1]["board_taken"]).rpartition("/")
-        happened.append(BOARD_TAKEN.format(key=key, n=n))
+        topic, _, n = str(past[-1]["board_taken"]).rpartition("/")
+        happened.append(BOARD_TAKEN.format(key=topic, n=n))
     if BOARD and past and past[-1].get("board_take_down_refused"):
         happened.append(BOARD_TAKE_DOWN_REFUSED)
     if past and past[-1].get("charter_answers"):  # each <<CHARTER>>, once (charter-vote)
@@ -8863,7 +8863,7 @@ def main():
         reading = reading_with(forced)
 
     # ---- the turn ----------------------------------------------------------
-    client = counted(gemini.client(key) if PROVIDER == gemini.GEMINI else Anthropic(api_key=key))
+    client = counted(gemini.client(api_key) if PROVIDER == gemini.GEMINI else Anthropic(api_key=api_key))
     looked, rounds, beside_look, empty = [], None, False, None
     try:  # a Gemini reply blocked or not finished is no reply (gemini.Stopped)
         if LONGER_WAKING:

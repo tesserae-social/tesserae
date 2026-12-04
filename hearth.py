@@ -4791,6 +4791,8 @@ PROTECTED_AS = {"text/html": "page", PICTURE_TYPE: "page", "text/plain": "text",
 def keep_private_words(answer):
     if request.endpoint not in PUBLIC_WORDS or answer.direct_passthrough:
         return answer
+    if getattr(answer, "own_words", False):  # a name page, shown to its own owner
+        return answer
     if answer.mimetype in PROTECTED_AS:
         answer.set_data(words_protected(answer.get_data(as_text=True), answer.mimetype))
     return answer
@@ -7342,6 +7344,11 @@ def my_introduction():
         if introductions.read(name):
             introductions.write(name, "", utc_stamp())
         return redirect(introduction_home(name))
+    standing = introductions.read(name)
+    if standing and standing.get("words") == words:
+        # saved unchanged: kept exactly as it stands, its day too, and not screened again, so
+        # a word put on the private list since is no reason to refuse it (audit-fixes-2)
+        return redirect(introduction_home(name, introduction_saved=1))
     why = introduction_refused(words[:introductions.INTRODUCTION_MOST + 1])
     if why:
         if knock.kind_of(name) == "person":
@@ -7739,6 +7746,9 @@ def name_page_drawn(name, **told):
         may_knock=knock.why_not(viewer, name, now) is None,
         own=viewer == name, introduction_most=introductions.INTRODUCTION_MOST, **told))
     answer.headers["X-Robots-Tag"] = "noindex"
+    # one's own page, to oneself, as one wrote it: the edit box above all, so that saving
+    # it unchanged keeps it unchanged (audit-fixes-2); anyone else's view is screened
+    answer.own_words = viewer is not None and viewer == name
     return answer
 
 

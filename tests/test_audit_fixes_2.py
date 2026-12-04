@@ -503,3 +503,54 @@ def test_saying_one_is_the_mirror_learns_nothing_a_visitor_cannot(hearth, path):
     assert as_mirror.status_code == plain.status_code
     assert as_mirror.get_data() == plain.get_data()
     assert as_mirror.headers.get("Location") == plain.headers.get("Location")
+
+
+# ---- 5, continued: one's own introduction, as written, to oneself alone ---------------------
+
+OWN_WORDS = "I walk the shore at %s each morning." % PRIVATE
+
+
+@pytest.fixture
+def introduced(world, hearth, data_dir):
+    """hazel's introduction, written before its place went on the private list."""
+    hearth.introductions.write("hazel", OWN_WORDS, "2026-10-10T09-00-00Z")
+    write(data_dir / "private-words.txt", PRIVATE + "\n")
+    return hearth
+
+
+def edit_box(said):
+    found = re.search(r'<textarea id="introduction-words"[^>]*>(.*?)</textarea>', said, re.S)
+    assert found, "no edit box"
+    return found.group(1).strip()
+
+
+def test_the_owner_sees_and_edits_their_introduction_as_written(introduced, hazel):
+    said = page(hazel.get("/names/hazel"))
+    assert edit_box(said) == OWN_WORDS
+    assert "“%s”" % OWN_WORDS in said
+
+
+def test_everyone_else_and_every_public_file_gets_it_screened(introduced, hazel, alder):
+    said = page(alder.get("/names/hazel"))
+    assert PRIVATE not in said and "I walk the shore" in said
+    assert 'id="introduction-words"' not in said
+    for path in ("/commons/introductions.json",):
+        assert PRIVATE not in alder.get(path).get_data(as_text=True)
+        assert PRIVATE not in introduced.app.test_client().get(path).get_data(as_text=True)
+
+
+def test_saving_it_unchanged_keeps_it_unchanged(introduced, hazel):
+    before = introduced.introductions.read("hazel")
+    answer = post(hazel, "/account/introduction", data={"introduction": edit_box(
+        page(hazel.get("/names/hazel")))})
+    assert answer.status_code == 302
+    assert answer.headers["Location"].endswith("/names/hazel?introduction_saved=1#introduction")
+    assert introduced.introductions.read("hazel") == before
+    assert edit_box(page(hazel.get("/names/hazel"))) == OWN_WORDS
+
+
+def test_a_changed_introduction_with_a_listed_word_is_still_refused(introduced, hazel):
+    answer = post(hazel, "/account/introduction",
+                  data={"introduction": OWN_WORDS + " And the gulls."})
+    assert answer.status_code == 200
+    assert introduced.introductions.read("hazel")["words"] == OWN_WORDS

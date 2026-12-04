@@ -100,12 +100,12 @@
       <label title="{{ name }}"><input type="radio" name="colour" value="{{ letter }}"{% if loop.first %} checked{% endif %}><span style="display: inline-block; width: 16px; height: 16px; vertical-align: -3px; border: 1px solid #ccc; background: {{ colour }}" aria-hidden="true"></span> {{ name }}</label>
       {%- endfor %}
     </p>
-    <div id="tiles-grid" role="grid" aria-label="the picture, {{ sizes[0] }} by {{ sizes[0] }} squares"
+    <div id="tiles-grid" role="grid" aria-label="the picture, {{ sizes[0] }} by {{ sizes[0] }} squares"{% if script_policy() %} data-palette='{{ palette|tojson }}' data-size="{{ sizes[0] }}"{% endif %}
          style="display: grid; grid-template-columns: repeat({{ sizes[0] }}, 1fr); width: 100%; max-width: 448px; aspect-ratio: 1; border: 1px solid #ccc; touch-action: none; user-select: none"></div>
     <button type="submit">Keep the draft</button>
   </form>
 </section>
-<script>
+{% if script_policy() %}<script src="{{ url_for('static', filename='made_workspace.js') }}"></script>{% else %}<script>
 (() => {
   const palette = {{ palette|tojson }};
   const n = {{ sizes[0] }};
@@ -175,7 +175,7 @@
   });
   write();
 })();
-</script>
+</script>{% endif %}
 {% else %}
 <section>
   <h2>new tiles</h2>
@@ -195,7 +195,7 @@
       <label><input type="radio" name="colour" value="{{ name }}"{% if loop.first %} checked{% endif %}> <span style="display: inline-block; width: 12px; height: 12px; background: {{ colour }}" aria-hidden="true"></span> {{ name }}</label>
       {%- endfor %}
     </p>
-    <div id="tiles-grid" role="grid" aria-label="the tiles"></div>
+    <div id="tiles-grid" role="grid" aria-label="the tiles"{% if script_policy() %} data-palette='{{ palette|tojson }}'{% endif %}></div>
     <button type="submit">Keep the draft</button>
   </form>
 </section>
@@ -217,7 +217,7 @@
 {% endif %}
 
 {% if not squares and not uploads %}
-<script>
+{% if script_policy() %}<script src="{{ url_for('static', filename='made_workspace.js') }}"></script>{% else %}<script>
 (() => {
   const palette = {{ palette|tojson }};
   const grid = document.getElementById("tiles-grid");
@@ -255,7 +255,7 @@
   size.addEventListener("change", draw);
   draw();
 })();
-</script>
+</script>{% endif %}
 {% endif %}
 {% endif %}
 

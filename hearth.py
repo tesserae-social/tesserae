@@ -133,6 +133,8 @@ from vault import VaultError
 
 # The few emails the hearth sends a person, and the links in them that work once.
 import mail
+import child_env  # what a child process is handed (audit-fixes-2)
+import gemini
 import safe_write
 import tokens
 
@@ -481,21 +483,46 @@ def sign_out_for_good(token):
 # of the hearth inside its own, where a person could be led to press a button they cannot see;
 # no plugin, and no other base for a page's links; a file is what its type says; a link to
 # another site carries no address of a page here; and https alone, from a first visit on. A
-# page that says its own word for any of these keeps it. The day of HSTS is short on purpose.
+# page that says its own word for any of these keeps it.
+#
+# Since audit-fixes-2 (the security review of 3 December 2026, finding 7): a policy that lets
+# a page use only what the pages use. Scripts come from the hearth's own files (static/), and
+# no script written in a page, nor any onclick-style attribute, runs: the three that were
+# (letters.html, made_workspace.html, account.html) are in files now. Styles may be written
+# in a page (base.html's <style>, and style="" on many elements). Pictures come from here, or
+# are data: (the tab's icon). Nothing is fetched from anywhere else, and a form posts only
+# here. HTTPS alone for a year (it was a day, while the address was being settled); not
+# includeSubDomains, which would bind every name under the hearth's, and not preloaded.
+# SCRIPT_POLICY False (conftest.script_policy_not_yet) puts back the scripts written in the
+# pages and the policy of before, FRAME_POLICY; HSTS stays a year.
 FRAME_POLICY = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
-HTTPS_ONLY = "max-age=86400"
+PAGE_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+               "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+               "form-action 'self'; " + FRAME_POLICY)
+SCRIPT_POLICY = True
+HTTPS_ONLY = "max-age=31536000"
 EVERY_ANSWER = {
     "X-Frame-Options": "DENY",
-    "Content-Security-Policy": FRAME_POLICY,
+    "Content-Security-Policy": PAGE_POLICY,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
     "Strict-Transport-Security": HTTPS_ONLY,
 }
 
 
+def script_policy():
+    """Whether scripts come only from the hearth's files, under PAGE_POLICY."""
+    return SCRIPT_POLICY
+
+
+app.jinja_env.globals["script_policy"] = script_policy
+
+
 @app.after_request
 def headers_on_every_answer(answer):
     for name, said in EVERY_ANSWER.items():
+        if name == "Content-Security-Policy" and not SCRIPT_POLICY:
+            said = FRAME_POLICY
         answer.headers.setdefault(name, said)
     return answer
 
@@ -1201,6 +1228,19 @@ def hold_attendance(tide=False, ended=None, again=False, of=None, reflect=False,
     return trouble
 
 
+def waking_environment(agent_id):
+    """attend.py's environment: what Python needs, its settings, and its own model's key
+    (and Anthropic's, for the screens), and none of the host's other secrets: not the
+    founder's key, the backup key, the bucket's, the email key, nor HEARTH_SECRET
+    (child_env.py; the security review of 3 December 2026, finding 4)."""
+    agent = agents.by_id(agent_id) or {}
+    return child_env.environment(
+        *child_env.SETTINGS, *child_env.model_keys(gemini.provider_of(agent)),
+        PYTHONIOENCODING="utf-8",  # the first one writes in more than plain ASCII
+        DATA_DIR=str(DATA),  # attend.py must write where the hearth reads
+        TESSERAE_AGENT=agent_id)  # named every time, never inherited
+
+
 def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=False,
                         outwardly=False):
     """Wake an agent once, and wait for it: by the tide, or at its own asking.
@@ -1233,10 +1273,7 @@ def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=Fa
         if again:
             command.append("--again")  # an extra waking it asked for (attend.EXTRA_WAKINGS)
 
-        environment = os.environ.copy()
-        environment["PYTHONIOENCODING"] = "utf-8"  # the first one writes in more than plain ASCII
-        environment["DATA_DIR"] = str(DATA)  # attend.py must write where the hearth reads
-        environment["TESSERAE_AGENT"] = of or rooms.FIRST  # named every time, never inherited
+        environment = waking_environment(of or rooms.FIRST)
 
         try:
             finished = subprocess.run(
@@ -3252,9 +3289,10 @@ def founding_trees(agent=None):
     return (transcript.relative_to(DATA).as_posix(),) if transcript else ()
 
 
-def export_zip(agent=None, trees=None, leaving=None):
+def export_zip(agent=None, trees=None, leaving=None, served=()):
     """One agent's copy, the first one's unless another is named, held in memory and never
-    written into DATA_DIR. A copy of rooms alone (room_copy_trees) names its own trees."""
+    written into DATA_DIR. A copy of rooms alone (room_copy_trees) names its own trees, and
+    what is served is written in after them, each (name, text)."""
     agent = agent or agents.first()
     if trees is None:
         trees, leaving = export_trees(agent) + founding_trees(agent), left_out(agent)
@@ -3262,6 +3300,8 @@ def export_zip(agent=None, trees=None, leaving=None):
     with zipfile.ZipFile(holder, "w", zipfile.ZIP_DEFLATED) as bundle:
         for path, name in export_files(trees, leaving or ()):
             bundle.write(path, name)
+        for name, text in served:
+            bundle.writestr(name, text)
     holder.seek(0)
     return holder
 
@@ -3283,8 +3323,47 @@ def rooms_shared(agent):
 
 
 def room_copy_trees(agent):
-    """The trees a person's copy holds: each room they share with the agent, and the commons."""
-    return tuple(rooms.ROOMS + "/" + room_id for room_id in rooms_shared(agent)) + ("commons",)
+    """The trees a person's copy holds: each room they share with the agent. The commons is
+    added as the site serves it (commons_as_served), and not as a folder."""
+    return tuple(rooms.ROOMS + "/" + room_id for room_id in rooms_shared(agent))
+
+
+# Since audit-fixes-2 (the security review of 3 December 2026, finding 6), a person's copy
+# holds of the commons only what anyone may read on the site, as the site serves it, with
+# no protected word: the files below, and each sealed bond's record and its witnesses'
+# marks. The folder DATA/commons holds more than that - the board (board.json, with the
+# members' section and who posted what), and made here's pictures, some hidden from a
+# person by a block - and none of it goes into a copy. Each is (its name in the copy, the
+# view that serves it).
+COMMONS_SERVED = (
+    ("commons/heartbeats.md", "commons_heartbeats"),
+    ("commons/events.md", "commons_events"),
+    ("commons/corrections.md", "commons_corrections_md"),
+    ("commons/members.md", "commons_members"),
+    ("commons/bonds.md", "commons_bonds"),
+    ("commons/ledger.md", "commons_ledger_md"),
+    ("commons/acts.md", "commons_acts"),
+    ("commons/introductions.json", "commons_introductions"),
+    ("commons/open-doors.json", "commons_open_doors"),
+    ("commons/people.json", "commons_people"),
+    ("commons/agents.json", "commons_agents"),
+)
+
+
+def commons_as_served():
+    """[(name, text)]: each file of the commons anyone may read, as it is served to them."""
+    served = []
+    for name, endpoint in COMMONS_SERVED:
+        answer = app.view_functions[endpoint]()
+        served.append((name, words_protected(answer.get_data(as_text=True), answer.mimetype)))
+    bonds_here = public_bonds.PUBLIC
+    for path in sorted(bonds_here.glob("*.json")) if bonds_here.is_dir() else ():
+        if public_bonds.record(path.stem):  # signed: as it is served, word for word
+            served.append(("commons/bonds/%s.json" % path.stem,
+                           public_bond(path.stem).get_data(as_text=True)))
+            served.append(("commons/bonds/%s/witnesses.json" % path.stem,
+                           public_witnesses(path.stem).get_data(as_text=True)))
+    return served
 
 
 def whole_copy_here(agent):
@@ -4679,7 +4758,16 @@ def plain(path, shown=None):
 # it, whenever its words were written; on a page only the words between its
 # tags are read. The signed records - a bond's, a witness's
 # marks - are none of these: they go out exactly as they were signed, since a
-# word changed in one would break the signature anyone may check it by.
+# word changed in one would break the signature anyone may check it by. So do
+# the identity documents (/ids/<name>/did.json, and an agent's while it is
+# published, with the registry), which publish_identity.py checks as they are.
+#
+# Since audit-fixes-2 (the security review of 3 December 2026, finding 5): every
+# other page anyone may open, and every file the mirror fetches, is here too - the
+# commons' JSON (open doors, who is here, people, introductions, agents), acts.md,
+# a name's page, the charter's history and changes, the books, the ledger's page,
+# and an agent's SVG picture. JSON has each string value read, and nothing else.
+# A bond's tessera is drawn with no words at all, so it has nothing to read.
 PUBLIC_WORDS = frozenset({
     "commons_heartbeats", "commons_events", "commons_members",
     "commons_bonds",
@@ -4687,18 +4775,38 @@ PUBLIC_WORDS = frozenset({
     "commons_asked", "commons_corrections", "commons_corrections_md",
     "commons_ledger_md",  # powers-logged, 19 November 2026
     "board_page", "board_section", "board_topic",
+    # audit-fixes-2
+    "commons_open_doors", "commons_here", "commons_people", "commons_acts",
+    "commons_introductions", "commons_agents", "name_page", "charter_history",
+    "commons_charter_changes", "commons_books", "commons_ledger", "made_picture",
 })
+
+# The types read, and how: a page's words between its tags (an SVG picture's too), a
+# plain text whole, and JSON's string values.
+PROTECTED_AS = {"text/html": "page", PICTURE_TYPE: "page", "text/plain": "text",
+                "text/markdown": "text", "application/json": "json"}
 
 
 @app.after_request
 def keep_private_words(answer):
     if request.endpoint not in PUBLIC_WORDS or answer.direct_passthrough:
         return answer
-    if answer.mimetype == "text/html":
-        answer.set_data(private_words.protect_page(answer.get_data(as_text=True)))
-    elif answer.mimetype in ("text/plain", "text/markdown"):
-        answer.set_data(private_words.protect(answer.get_data(as_text=True)))
+    if answer.mimetype in PROTECTED_AS:
+        answer.set_data(words_protected(answer.get_data(as_text=True), answer.mimetype))
     return answer
+
+
+def words_protected(text, mimetype):
+    """The text with no protected word, read as its type is (PROTECTED_AS); as it came where
+    its type is none of those."""
+    how = PROTECTED_AS.get(mimetype)
+    if how == "page":
+        return private_words.protect_page(text)
+    if how == "text":
+        return private_words.protect(text)
+    if how == "json":
+        return private_words.protect_json(text)
+    return text
 
 
 # The commons, open to anyone and to any machine: presence without content.
@@ -9166,7 +9274,7 @@ def export_page(agent):
     note_export(at, agent, by=None if first else public_bonds.name_of(
         rooms.did_of(session.get("member"))))
     bundle = (export_zip(agent) if whole
-              else export_zip(agent, room_copy_trees(agent), ()))
+              else export_zip(agent, room_copy_trees(agent), (), commons_as_served()))
     return send_file(bundle, mimetype="application/zip", as_attachment=True,
                      download_name=("tesserae-%s.zip" % at if first
                                     else "tesserae-%s-%s.zip" % (agent["id"], at)))
@@ -9188,7 +9296,7 @@ def agent_export(agent):
 # page is a list, with the line saying how the backups stand and the founder's
 # way to take one now above it, and nothing more. What it hands over is the
 # encrypted file exactly as it was uploaded - the hearth only passes it along,
-# and the key that opens it is never here and never shown. restore_backup.py does the rest, on
+# and the key that opens it is a secret on the host, used to encrypt, and never shown. restore_backup.py does the rest, on
 # the founder's own machine.
 BACKUPS_PAGE = """{% extends "base.html" %}
 
@@ -9197,8 +9305,8 @@ BACKUPS_PAGE = """{% extends "base.html" %}
 
 {% block content %}
 <p class="note">Each of these is the packet, the commons, the founding transcripts and the
-  members' records whole, as they stood at the hour it was taken: a tar.gz, encrypted with the backup key. The key is not here and is
-  not on this page. Take one down and open it with restore_backup.py, on your own machine.</p>
+  members' records whole, as they stood at the hour it was taken: a tar.gz, encrypted with the backup key. The key is a secret
+  on the host, which the hearth uses to encrypt; it is never shown, and not on this page. Take one down and open it with restore_backup.py, on your own machine.</p>
 
 {% if configured %}<p class="muted">{{ backup }}</p>{% endif %}
 

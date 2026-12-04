@@ -1778,10 +1778,21 @@ def day_pages_not_yet(module, monkeypatch):
                         ChoiceLoader([FileSystemLoader(str(PAGES_BEFORE_DAY_PAGES)), env.loader]))
 
 
+def script_policy_not_yet(module, monkeypatch):
+    """The pages as they were before audit-fixes-2 (the founder's request of 3 December 2026,
+    the security review's finding 7): each script written in its page (letters.html,
+    made_workspace.html, account.html's onfocus) and the policy of before, FRAME_POLICY.
+    hearth.SCRIPT_POLICY False. errand_close_not_yet calls it first, so every older drawing
+    stands on it too."""
+    if hasattr(module, "SCRIPT_POLICY"):
+        monkeypatch.setattr(module, "SCRIPT_POLICY", False)
+
+
 def errand_close_not_yet(module, monkeypatch):
     """A room's page as it was before errand-close (the founder's request of 3 December 2026):
     the errand answered only by the menu under "more", with no Done button and no checkbox
     above Send. hearth.ERRAND_CLOSE False; the route that marks an errand done stays."""
+    script_policy_not_yet(module, monkeypatch)  # it came after (audit-fixes-2, 3 December 2026)
     if hasattr(module, "ERRAND_CLOSE"):
         monkeypatch.setattr(module, "ERRAND_CLOSE", False)
 

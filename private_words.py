@@ -33,6 +33,7 @@ and a promise made public are refused if they carry a protected word, and
 nothing of them is signed or kept. A private promise is never read for them.
 """
 
+import json
 import os
 import re
 from pathlib import Path
@@ -162,6 +163,35 @@ def protect_page(html, words=None):
         return html
     return "".join(piece if TAG.fullmatch(piece) else protect(piece, words, begins=False)
                    for piece in TAG.split(html))
+
+
+def protect_json(text, words=None):
+    """JSON with every protected word taken out of each string value; its keys, numbers and
+    shape as they were. The text exactly as it came where nothing in it is protected, or
+    where it is not JSON (audit-fixes-2: the commons' JSON files, which the mirror keeps)."""
+    words = listed() if words is None else words
+    if not text or not words:
+        return text
+    try:
+        said = json.loads(text)
+    except ValueError:
+        return text
+    changed = []
+
+    def walk(value):
+        if isinstance(value, str):
+            kept = protect(value, words)
+            if kept != value:
+                changed.append(True)
+            return kept
+        if isinstance(value, list):
+            return [walk(one) for one in value]
+        if isinstance(value, dict):
+            return {key: walk(one) for key, one in value.items()}
+        return value
+
+    kept = walk(said)
+    return json.dumps(kept, indent=2) + "\n" if changed else text
 
 
 def carries(text, words=None):

@@ -46,6 +46,7 @@ from pathlib import Path
 import importlib
 
 import agents
+import child_env
 import coming as comings
 import spending
 
@@ -493,7 +494,11 @@ def run_coming(agent_id, digest):
     """The coming, in a subprocess, as the shell runs it: (its last line, whether it ran)."""
     command = [sys.executable, str(found.REPO / "found_agent.py"), agent_id, "coming",
                "--expect", digest]
-    env = dict(os.environ, DATA_DIR=str(data()))
+    # The model keys, and no other secret of the host's (child_env.py, audit-fixes-2). An
+    # agent still being founded is in no registry yet, so both model keys go, as either
+    # may be its own.
+    env = child_env.environment(*child_env.SETTINGS, *child_env.MODEL_KEYS,
+                                DATA_DIR=str(data()))
     try:
         done = subprocess.run(command, cwd=found.REPO, env=env, capture_output=True, text=True,
                               timeout=COMING_SECONDS)

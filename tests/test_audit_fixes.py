@@ -79,11 +79,15 @@ def test_a_list_that_cannot_be_read_holds_up_no_page(member, data_dir):
 def test_every_answer_carries_the_headers(hearth, path):
     headers = hearth.app.test_client().get(path).headers
     assert headers["X-Frame-Options"] == "DENY"
+    # since audit-fixes-2 (the security review of 3 December 2026, finding 7): scripts from the
+    # hearth's own files alone, and HTTPS alone for a year
     assert headers["Content-Security-Policy"] == (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; "
         "frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert headers["Referrer-Policy"] == "same-origin"
-    assert headers["Strict-Transport-Security"] == "max-age=86400"
+    assert headers["Strict-Transport-Security"] == "max-age=31536000"
 
 
 def test_a_page_s_own_policy_is_kept(hearth):

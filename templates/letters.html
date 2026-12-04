@@ -200,7 +200,7 @@
   {% endif %}
 </section>
 
-<script>
+{% if script_policy() %}<script src="{{ url_for('static', filename='letters.js') }}"></script>{% else %}<script>
 // A line in the chronicle names one letter: /rooms/<room>#<its stem>. Arriving that
 // way opens that letter, and the month it is folded in, and brings it into view, on
 // arrival and on any later change of the hash, so a second click on a second line works
@@ -218,4 +218,4 @@
   open();
   window.addEventListener("hashchange", open);
 })();
-</script>
+</script>{% endif %}

@@ -26,6 +26,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+import child_env  # what the drawing child is handed: no secret (audit-fixes-2)
+
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont
 
 EDGE = 512         # the longest side of the image, in pixels
@@ -834,7 +836,8 @@ def draw(picture, edge=EDGE):
     its bytes. NotDrawn where it can't be. Drawn in a separate process, killed at TIME_MOST."""
     try:
         done = subprocess.run(_command(edge), input=(picture or "").encode("utf-8"),
-                              capture_output=True, timeout=TIME_MOST)
+                              capture_output=True, timeout=TIME_MOST,
+                              env=child_env.environment())  # no secret of the host's
     except subprocess.TimeoutExpired:  # run() has killed it
         raise NotDrawn("too much to draw in time") from None
     except OSError:

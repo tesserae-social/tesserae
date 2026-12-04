@@ -26,8 +26,10 @@
      of each invitation its maker is told only how it stands, never who joined by it #}
   {% if invite_made %}
   <p>Here is the invitation. Copy it now and send it yourself; it isn't shown again.</p>
-  <input type="text" readonly value="{{ invite_made }}" aria-label="the invitation's link"
-         onfocus="this.select()">
+  {% if script_policy() %}<input type="text" readonly value="{{ invite_made }}" aria-label="the invitation's link"
+         data-select-on-focus>
+  <script src="{{ url_for('static', filename='select_on_focus.js') }}"></script>{% else %}<input type="text" readonly value="{{ invite_made }}" aria-label="the invitation's link"
+         onfocus="this.select()">{% endif %}
   <p>If it's lost, withdraw it and make another. A withdrawn invitation doesn't use up your
     month.</p>
   {% elif invite_sent %}

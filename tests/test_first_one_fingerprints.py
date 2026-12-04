@@ -48,7 +48,7 @@ from datetime import date, datetime, timezone
 import pytest
 from nacl.signing import SigningKey
 
-from conftest import (Clock, backup_wakings_not_yet, errand_close_not_yet, pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
+from conftest import (Clock, backup_wakings_not_yet, errand_close_not_yet, script_policy_not_yet, pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
                       pages_before_doors, pages_before_fewer, pages_before_settings,
                       pages_before_pages, pages_before_small,
                       pages_before_saturday, pages_before_week, here_not_yet, post, registry_six_not_yet, registry_switches_not_yet,
@@ -305,9 +305,17 @@ FOLD_OPENS = "      <summary>more</summary>\n"
 # and so every older drawing calls first) it is exactly the one held before, in
 # ERRAND_CLOSE_BEFORE below. No waking moved: the reading changes only once an errand is
 # marked done, which this world never does.
+#
+# /rooms/first cut again, on purpose, on 3 December 2026, on the branch audit-fixes-2 (the
+# founder's request that day, the security review's finding 7), and for nothing else: the
+# script that opens a letter named in the address is in a file of its own (static/letters.js),
+# and the page names it with <script src> in place of writing it out, so the policy may refuse
+# any script written in a page. With hearth.SCRIPT_POLICY False (conftest.script_policy_not_yet,
+# which errand_close_not_yet and so every older drawing calls first) it is exactly the one held
+# before, in SCRIPT_POLICY_BEFORE below. No waking moved.
 PAGES = {
     "/": "7cf09c06f2e6faed311ead754cd2437f48bb5aa3439438d2639b7ac5f9bdae30",
-    "/rooms/first": "a5fc8fddf56d2f9d21c9a8f4dfb5d6953faea92062f024a7927b6c7909db3a7d",
+    "/rooms/first": "5b4471a5e648b909aa84483c101a08b7b9ff372a9d17535a06bdf3648c0128a3",
     "/letters": "8917ddbfd5f94f0982f6e77c43b18b6abaa5442e3979028fb96a2f90d88e0e7b",
     "/self": "a7c75625e572919e63f355ef42b599a44f7a88d4c519abaa5863562ae44dcf3f",
     "/attendances": "8fc86fdfda3e0c0deaf07eca49d2ed87b97322ff5079f03cfcf17f541db86513",
@@ -1357,8 +1365,11 @@ LETTERS_IN_ACTS = {
     # LETTERS_IN_ACTS_BEFORE_DAY_PAGES holds it as it was, drawn again with
     # conftest.day_pages_not_yet; and cut again on purpose on 3 December 2026, errand-close,
     # for the Done button and the checkbox and nothing else (the reason is beside PAGES):
-    # ERRAND_CLOSE_BEFORE holds it as it was, drawn again with conftest.errand_close_not_yet
-    "PAGES['/rooms/first']": "e5846de558aface7384798e82054d774076a9480bb1805cae26e5ad4b5f7dc6b",
+    # ERRAND_CLOSE_BEFORE holds it as it was, drawn again with conftest.errand_close_not_yet;
+    # and cut again on purpose on 3 December 2026, audit-fixes-2, for the script in a file of
+    # its own and nothing else (the reason is beside PAGES): SCRIPT_POLICY_BEFORE holds it as it
+    # was, drawn again with conftest.script_policy_not_yet
+    "PAGES['/rooms/first']": "7eb68a6123268aac859a8eedea69a3c15d009d97043cdf8971315f761bad7a15",
     "PAGES['/chronicle']": "75a4e8ca2878741a83b326546dbcd57c445d8008c7c303f24a6b683b32c2e084",
     "PAGES['/chronicle.md']": "ae6b5570d51d80d2f844913dc243bb2b33b347f84b8f6a3d96f2b0522d63aef3",
     "PAGES['/commons/events.md']": "0d4296f8857dbd6f8400a22ffaeb371f56aede44dd327c8fe2572b32720bc127",
@@ -1378,6 +1389,14 @@ ERRAND_CLOSE_BEFORE = {
     "PAGES['/rooms/first']": "23edee18355083752022804c54e54194f4e183f05364c548860ca20c5bd981d1",
     "LETTERS_IN_ACTS['/rooms/first']":
         "e3e3a76f144512a20262eb90bd3d2a38bffe5f09f107fe8c8f965506a553c065",
+}
+# /rooms/first as it was before audit-fixes-2 (3 December 2026), its script written in the page,
+# as the hearth writes it and in the daily line; drawn again with conftest.script_policy_not_yet
+# it is exactly these.
+SCRIPT_POLICY_BEFORE = {
+    "PAGES['/rooms/first']": "a5fc8fddf56d2f9d21c9a8f4dfb5d6953faea92062f024a7927b6c7909db3a7d",
+    "LETTERS_IN_ACTS['/rooms/first']":
+        "e5846de558aface7384798e82054d774076a9480bb1805cae26e5ad4b5f7dc6b",
 }
 LETTERS_IN_ACTS_BEFORE_DAY_PAGES = {
     "PAGES['/rooms/first']": "2dd66acd7a3de435e7b7ac1f4f01708f73369d170a798823386cf33bc914c6af",
@@ -1530,6 +1549,31 @@ def test_with_errand_close_not_yet_the_room_is_the_one_before(
              + FORM_TOKEN.sub(lambda found: found.group(1) + found.group(2), page(answer)))
     assert (hashlib.sha256(shown.encode("utf-8")).hexdigest()
             == ERRAND_CLOSE_BEFORE["PAGES['/rooms/first']"])
+
+
+def test_with_script_policy_not_yet_the_room_is_the_one_before(
+        steady, letter_parts, hearth, founder, wake, room, commons, monkeypatch):
+    """The room drawn as before audit-fixes-2 (3 December 2026), its script written in the page,
+    with the letter line as it is and as it was: exactly the page held before."""
+    script_policy_not_yet(hearth, monkeypatch)
+    a_lived_world(founder, wake, room, commons)
+    answer = founder.get("/rooms/first")
+    shown = ("%d %s" % (answer.status_code, answer.headers.get("Location", "")) + chr(10)
+             + FORM_TOKEN.sub(lambda found: found.group(1) + found.group(2), page(answer)))
+    assert (hashlib.sha256(shown.encode("utf-8")).hexdigest()
+            == SCRIPT_POLICY_BEFORE["PAGES['/rooms/first']"])
+
+
+def test_in_the_daily_line_with_script_policy_not_yet_the_room_is_the_one_before(
+        steady, letters_in_acts, hearth, founder, wake, room, commons, monkeypatch):
+    """The room in the daily line, drawn as before audit-fixes-2 (3 December 2026)."""
+    script_policy_not_yet(hearth, monkeypatch)
+    a_lived_world(founder, wake, room, commons)
+    answer = founder.get("/rooms/first")
+    shown = ("%d %s" % (answer.status_code, answer.headers.get("Location", "")) + chr(10)
+             + FORM_TOKEN.sub(lambda found: found.group(1) + found.group(2), page(answer)))
+    assert (hashlib.sha256(shown.encode("utf-8")).hexdigest()
+            == SCRIPT_POLICY_BEFORE["LETTERS_IN_ACTS['/rooms/first']"])
 
 
 def test_in_the_daily_line_with_errand_close_not_yet_the_room_is_the_one_before(

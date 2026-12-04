@@ -2,7 +2,31 @@
    correspondence folded newest first. A part of room.html, which draws the
    page around it. #}
 {# what the first one has asked of him, above the form that answers it #}
-{% if errands %}
+{% if errands and errand_close %}
+{# each errand closes from its own card, or from a letter that answers it (errand-close) #}
+<section id="asked">
+  <h2>asked of you</h2>
+  <p class="muted">An errand is one plain request {{ room.other }} made at a waking: go somewhere,
+    look at something, and bring it back in words or a photograph. Nothing is owed on one. To
+    answer it, write below and tick that the letter answers it, or press Done.
+    {{ room.other|capitalize }} is told at its next waking.</p>
+  {% if errand_done %}<p class="saved">The errand is marked done. {{ room.other|capitalize }} is told at its next waking.</p>{% endif %}
+  {% for errand in errands %}
+  <article class="card">
+    <p class="muted date">{{ errand.date }}</p>
+    <div class="words">{{ errand.words }}</div>
+    <form method="post" action="{{ url_for('errand_done', room_id=room.id) }}" class="field">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="errand" value="{{ errand.name }}">
+      <label for="note-{{ loop.index }}">A note with it (optional, one line)</label>
+      <input type="text" id="note-{{ loop.index }}" name="note"
+             maxlength="{{ errand_note_longest }}">
+      <button type="submit">Done ✕</button>
+    </form>
+  </article>
+  {% endfor %}
+</section>
+{% elif errands %}
 <section>
   <h2>asked of you</h2>
   <p class="muted">An errand is one plain request {{ room.other }} made at a waking: go somewhere,
@@ -15,6 +39,8 @@
   </article>
   {% endfor %}
 </section>
+{% elif errand_done %}
+<p class="saved">The errand is marked done. {{ room.other|capitalize }} is told at its next waking.</p>
 {% endif %}
 
 <section id="write">
@@ -50,7 +76,13 @@
     <input type="text" class="thing" id="thing-{{ loop.index }}" name="thing"
            maxlength="{{ thing_longest }}" value="{{ thing }}">
     {% endfor %}
-    <button type="submit">Send</button>
+    {% if errands and errand_close %}{# one checkbox each, unticked (errand-close) #}
+    {% for errand in errands %}<label for="answers-{{ loop.index }}">
+      <input type="checkbox" id="answers-{{ loop.index }}" name="errand" value="{{ errand.name }}"
+             style="margin-right: var(--space-2);">
+      This letter answers: {{ errand.short }}{% if errand.short == errand.opening %}…{% endif %}
+    </label>
+    {% endfor %}{% endif %}<button type="submit">Send</button>
     {# the rest of what a letter may carry, folded away: most letters need none of it #}
     {# open again only to give back what was written in it, when a letter is sent back #}
     <details class="more"{% if drafted_line %} open{% endif %}>
@@ -73,7 +105,7 @@
         “{{ drafted_line }}”{% endif %}</p>
       {% endif %}
       {# a letter may be the answer to an errand; marking it moves the errand #}
-      {% if errands %}
+      {% if errands and not errand_close %}
       <label for="errand" class="spaced">This letter answers the errand:</label>
       <select id="errand" name="errand">
         <option value="">none</option>

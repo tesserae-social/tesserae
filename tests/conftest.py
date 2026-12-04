@@ -1737,6 +1737,7 @@ def tidy_pages_not_yet(module, monkeypatch):
     day_pages_not_yet calls it first, so every older drawing stands on it too; it is done
     once only."""
     from jinja2 import ChoiceLoader, FileSystemLoader
+    errand_close_not_yet(module, monkeypatch)  # it came after (3 December 2026)
     if hasattr(module, "TIDY_PAGES"):
         monkeypatch.setattr(module, "TIDY_PAGES", False)
     if not hasattr(module, "app") or getattr(module, "TIDY_PAGES_AS_BEFORE", False):
@@ -1775,6 +1776,14 @@ def day_pages_not_yet(module, monkeypatch):
     env = module.app.jinja_env
     monkeypatch.setattr(env, "loader",
                         ChoiceLoader([FileSystemLoader(str(PAGES_BEFORE_DAY_PAGES)), env.loader]))
+
+
+def errand_close_not_yet(module, monkeypatch):
+    """A room's page as it was before errand-close (the founder's request of 3 December 2026):
+    the errand answered only by the menu under "more", with no Done button and no checkbox
+    above Send. hearth.ERRAND_CLOSE False; the route that marks an errand done stays."""
+    if hasattr(module, "ERRAND_CLOSE"):
+        monkeypatch.setattr(module, "ERRAND_CLOSE", False)
 
 
 def leaving_not_yet(module, monkeypatch):

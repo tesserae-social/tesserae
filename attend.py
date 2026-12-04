@@ -3626,6 +3626,11 @@ ASK_CLOSED = {
 ERRAND_OPEN = "An errand you asked on {at} is still open: \"{words}\""
 ERRAND_ANSWERED = ("The errand you asked on {at} - \"{words}\" - was answered in the letter "
                    "named {letter}.")
+# An errand marked done from its card, with no letter (errand-close, the founder's request
+# of 3 December 2026), and the note written with it, if any. Said once, like the line above.
+ERRAND_DONE = ("The errand you asked on {at} - \"{words}\" - was marked done by the person "
+               "you asked, without a letter.")
+ERRAND_DONE_NOTE = "Their note: \"{note}\""
 
 
 # A letter may come with one photograph, kept beside it under the same stem.
@@ -5070,7 +5075,11 @@ def errand_lines(since):
             for path in errands_open()]
     for path in sorted(room_places().answered_errands.glob("errand-*.md")):
         pointer = load(path.with_suffix(".json")) or {}
-        if pointer.get("answered_at", "") > (since or ""):
+        if pointer.get("done") and pointer.get("answered_at", "") > (since or ""):
+            line = ERRAND_DONE.format(at=on_day(asked_at(path)), words=one_line(read(path)))
+            note = one_line(pointer.get("note") or "")
+            said.append(line + (" " + ERRAND_DONE_NOTE.format(note=note) if note else ""))
+        elif pointer.get("answered_at", "") > (since or ""):
             said.append(ERRAND_ANSWERED.format(
                 at=on_day(asked_at(path)), words=one_line(read(path)),
                 letter=pointer.get("answered_by") or "(no letter named)"))

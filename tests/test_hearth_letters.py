@@ -382,7 +382,9 @@ def test_an_open_errand_stands_above_the_letter_form(founder, room):
     assert said.index("asked of you") < said.index("write to the first one")
     assert "14 October 2026, 05:00" in said  # 09:00 UTC, in Eastern time
     assert "tell me what the light did" in said
-    assert '<option value="errand-%s.md">' % ASKED_AT in said
+    # one unticked checkbox above Send (errand-close, 3 December 2026), where a menu was
+    assert ('<input type="checkbox" id="answers-1" name="errand" value="errand-%s.md"'
+            % ASKED_AT) in said
 
 
 def test_where_nothing_was_asked_there_is_no_section_and_nothing_to_answer(founder):

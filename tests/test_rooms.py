@@ -404,7 +404,8 @@ def test_the_room_holds_what_the_letters_page_and_the_bonds_page_held(founder, r
     assert said.count('class="thing"') == 3  # three plain things
     for held in ['<textarea id="letter" name="letter">', 'type="file" id="photo" name="photo"',
                  'id="proposes" name="proposes"', "What a proposal might say",
-                 '<select id="errand" name="errand">', "asked of you",
+                 # a checkbox above Send where a menu was (errand-close, 3 December 2026)
+                 'type="checkbox" id="answers-1" name="errand"', "asked of you",
                  "the correspondence",
                  # and the bond, as it was on its own page
                  "the asking", "No bond is proposed.", "its answer"]:

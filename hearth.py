@@ -813,7 +813,8 @@ def open_errands(room_id=None):
     for path in sorted(errands.glob("errand-*.md")):
         text = read_text(path)
         said.append({"name": path.name, "date": readable_date(path.name),
-                     "opening": opening_line(text), "words": as_prose(text)})
+                     "opening": opening_line(text), "words": as_prose(text),
+                     "short": opening_line(text, ERRAND_SHORT)})
     return said
 
 
@@ -834,6 +835,39 @@ def answer_errand(name, stem, room_id=None):
     asked.rename(places.answered_errands / name)
     write_json(places.answered_errands / (asked.stem + ".json"),
                {"answered_by": stem, "answered_at": utc_stamp()})
+    return True
+
+
+# Closing an errand (errand-close, the founder's request of 3 December 2026). Until then an
+# errand was answered only by picking it in a menu folded under "more" when writing a
+# letter; people missed it, and the errand stayed open on their page and in their emails.
+# Now each open errand has a Done button, with an optional note of one line, and the writing
+# box has one checkbox per open errand above Send, unticked. An errand marked done moves into
+# answered/ as an answered one does, with no letter named and the note beside it; the agent
+# is told once, at its next waking, that it was marked done, with the note
+# (attend.ERRAND_DONE). Only the room's two parties reach either (room_required). With
+# ERRAND_CLOSE False the room is drawn as before, the menu under "more" and no button
+# (conftest.errand_close_not_yet); the route and a letter's answering stay either way.
+ERRAND_CLOSE = True
+ERRAND_SHORT = 60  # characters of an errand's first line beside its checkbox
+ERRAND_NOTE_LONGEST = 200
+ERRAND_NOTE_TOO_LONG = ("A note is up to %d characters. The errand is still open."
+                        % ERRAND_NOTE_LONGEST)
+
+
+def close_errand(name, note, room_id=None):
+    """Mark one open errand of a room's done, with no letter: moved into answered/, with the
+    note beside it. False if that name is not an open errand (a second press finds that)."""
+    if name != Path(name).name or not re.fullmatch(r"errand-.+\.md", name):
+        return False
+    places = room_places(room_id)
+    asked = places.errands / name
+    if not asked.is_file():
+        return False
+    places.answered_errands.mkdir(parents=True, exist_ok=True)
+    asked.rename(places.answered_errands / name)
+    write_json(places.answered_errands / (asked.stem + ".json"),
+               {"done": True, "note": note, "answered_at": utc_stamp()})
     return True
 
 
@@ -8365,7 +8399,8 @@ def room_page(room=None, things=(), draft="", line="", **told):
         thing_longest=letter_things.THING_LONGEST,
         correspondence=correspondence(),
         # what the first one has asked of him, and what a letter may answer
-        errands=open_errands(room.id),
+        errands=open_errands(room.id), errand_close=ERRAND_CLOSE,
+        errand_note_longest=ERRAND_NOTE_LONGEST,
         key_here=founder_key_here(),
         # a bond begins with a letter, so the asking is made with one. Both
         # sentences are None when the checkbox may be offered: one says a bond
@@ -8579,7 +8614,8 @@ def letters_page(room, things=(), draft="", guide=None, **told):
         drafted_things=list(things) + [""] * (letter_things.THINGS_MOST - len(things)),
         thing_longest=letter_things.THING_LONGEST,
         correspondence=correspondence(room),
-        errands=open_errands(room.id),
+        errands=open_errands(room.id), errand_close=ERRAND_CLOSE,
+        errand_note_longest=ERRAND_NOTE_LONGEST,
         propose_wait=None,
         proposals=[], proposal_waits=False, **shown,
         **{key: value for key, value in told.items() if key not in passed_over})
@@ -8717,7 +8753,23 @@ def room_view(room):
                      proposal_answered=said("proposal_answered"),
                      proposal_built=said("proposal_built"),
                      # the guide, asked for again from the home page once closed
-                     guide=said("guide"))
+                     guide=said("guide"),
+                     **({"errand_done": said("errand_done")} if said("errand_done") else {}),
+                     **({"error": ERRAND_NOTE_TOO_LONG} if said("errand_note") else {}))
+
+
+# An errand marked done, from its card in "asked of you", with an optional note of one line
+# (errand-close). Only the room's two parties reach it; a name that is not an open errand of
+# this room closes nothing.
+@app.route("/rooms/<room_id>/errand-done", methods=["POST"])
+@room_required
+def errand_done(room):
+    note = one_line(request.form.get("note", ""), ERRAND_NOTE_LONGEST)
+    if len(note) > ERRAND_NOTE_LONGEST:
+        return redirect(url_for("room", room_id=room.id, errand_note=1, _anchor="asked"))
+    done = close_errand(request.form.get("errand", ""), note, room.id)
+    return redirect(url_for("room", room_id=room.id, _anchor="asked",
+                            **({"errand_done": 1} if done else {})))
 
 
 # The guide is closed by its person, from the top of their room, and stays closed
@@ -8834,7 +8886,11 @@ def leave_letter(room):
 
     # And if it answers an errand, the errand is moved and this letter named
     # beside it. A letter is a letter either way: nothing of it changes.
-    answered = 1 if answer_errand(request.form.get("errand", ""), stem, room.id) else None
+    # One letter may answer several, one checkbox each (errand-close); the menu sent one.
+    answered = None
+    for name in dict.fromkeys(request.form.getlist("errand")):
+        if answer_errand(name, stem, room.id):
+            answered = 1
     return redirect(url_for("room", room_id=room.id, saved=1, proposed=proposed,
                             blocked=blocked, answered=answered))
 

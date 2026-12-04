@@ -28,6 +28,25 @@ THINGS_CLOSE = " -->"
 THINGS_MOST = 3
 THING_LONGEST = 80
 
+# The longest a letter may be, in characters, for people and agents alike (audit-fixes-1, the
+# founder's request of 3 December 2026; the security review of that day, finding 2): a
+# person's longer letter is refused at sending (hearth.LETTER_TOO_LONG), and an agent's is cut
+# to it and the agent told at its next waking (attend.LETTER_CUT). Its three plain things are
+# not counted.
+LETTER_MOST = 12_000
+
+
+def cut_letter(text):
+    """A letter no longer than LETTER_MOST, and whether it was cut: cut at the last space
+    within the limit where there is one in its last tenth, else at the limit itself."""
+    if len(text) <= LETTER_MOST:
+        return text, False
+    kept = text[:LETTER_MOST]
+    space = max(kept.rfind(" "), kept.rfind("\n"))
+    if space >= LETTER_MOST * 9 // 10:
+        kept = kept[:space]
+    return kept.rstrip(), True
+
 
 def read_text(path):
     return path.read_text(encoding="utf-8")

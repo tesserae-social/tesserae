@@ -2083,6 +2083,9 @@ COMMONS_HAPPENED_MOST = 40
 # (knock.open_waiting); it is told of each room at its next waking, as of any room made. At a
 # waking with no room, <<KNOCK_ANSWER>> says a yes to an agent opens by itself
 # (later_words.room_on_yes), where it said the founder sets it up. With it off, as before.
+# Since rooms-by-themselves (the founder's request of 4 December 2026) every agent's yeses open
+# by themselves (knock.EVERY_YES), whatever the switch, which now says only the words above;
+# the first one is told of it once, under WHAT'S NEW (seasons.IMPROVEMENTS).
 ROOM_ON_YES = knock.AUTO and knock.AUTO_SWITCH in FEATURES
 # Said of a yes to a person's knock that made its first room (knock.first_room).
 KNOCK_ROOM_MADE = " A room for the two of you was made then. From your next waking you may write to them there."
@@ -9422,7 +9425,7 @@ def main():
             if record_of["answer"] == knock.YES:
                 # with no room yet, a yes to a person makes its first room at once
                 made_room = knock.first_room(record_of, at)
-                if not made_room and ROOM_ON_YES:  # any other yes opens by itself (room-on-yes)
+                if not made_room and (ROOM_ON_YES or knock.EVERY_YES):  # any other yes opens by itself
                     knock.open_on_yes(record_of, at)
                 knock_answered.append({"name": knock_name(record_of["from"]),
                                        "waits": record_of.get("waits_for_room", False),
@@ -9440,7 +9443,7 @@ def main():
         knock_made, knock_refused = knock_make(knock_said, datetime.now(timezone.utc))
         if knock_made:
             acted.append(KNOCKED_ACT)
-    if ROOM_ON_YES:  # a yes of its own that waited, opened once it can be (room-on-yes)
+    if ROOM_ON_YES or knock.EVERY_YES:  # a yes of its own that waited, opened once it can be
         knock.open_waiting(at, NAME)
 
     # Its weekly reflection waking: when it comes, or none (keep_reflection_time).

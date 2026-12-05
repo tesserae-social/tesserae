@@ -368,9 +368,13 @@ def test_the_whole_way_of_a_yes(world, founder):
     tides = page(founder.get("/tides"))
     assert "hazel knocked at the second one" in tides and "the answer was yes" in tides
     assert NOTE not in tides and REPLY not in tides
+    # since rooms-by-themselves (4 December 2026) nothing is made or marked by hand: /tides says
+    # why it waits, and the old button makes nothing
+    assert "It waits until the second one can hold another room. It opens by itself then." in (
+        " ".join(tides.split()))
     post(founder, "/tides/knock/set-up", data={"from": HAZEL, "to": "second"})
-    assert "knocks answered yes" not in page(founder.get("/tides"))
-    assert kept_knock(world, HAZEL, "second")["set_up_at"]
+    assert "knocks answered yes" in page(founder.get("/tides"))
+    assert not kept_knock(world, HAZEL, "second")["set_up_at"]
 
     # never public: not in the commons, not in a heartbeat
     for path in (world.data / "commons").rglob("*"):

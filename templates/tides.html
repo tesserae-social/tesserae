@@ -70,16 +70,25 @@
    yes to; nothing of the note or the reply. While no agent may hold a second
    room, a yes that would need one waits for that. Since room-on-yes a room opens
    by itself where every agent of the two has room_on_yes: such a yes is listed
-   only while it waits, with no button. A yes with the first one is made here. #}
+   only while it waits, with no button. A yes with the first one is made here.
+   Since rooms-by-themselves (4 December 2026) every yes opens by itself: each that
+   waits is listed with why, read-only (knock.why_waiting), and no button. #}
 <section id="knocks">
   <h2>knocks answered yes</h2>
+  {% if knocks[0].why %}
+  <p class="muted">Every room opens by itself. Nothing here waits for you: each line says what a
+    yes waits for. Nothing of it is public.</p>
+  {% else %}
   <p class="muted">A room opens by itself once both sides have room for it. A yes with an agent
     whose rooms open by hand waits for you: "Make the room" makes it, with its own address.
     Nothing of it is public.</p>
+  {% endif %}
   {% for one in knocks %}
   <article class="card">
     <p>{{ one.by }} knocked at {{ one.to }}'s door on {{ one.knocked }}; the answer was yes on
       {{ one.answered }}.</p>
+    {% if one.why %}<p class="muted">{{ one.why }}{% if one.why != waits_nothing %} {{ opens_then }}{% endif %}</p>
+    {% else %}
     {% if one.waits %}<p class="muted">It waits until the site can hold more than one room for an agent.</p>{% endif %}
     {% if one.auto %}<p class="muted">It opens by itself once both sides have room for it.</p>
     {% else %}
@@ -91,6 +100,7 @@
       {% if one.over %}<input type="hidden" name="anyway" value="1">{% endif %}
       <button type="submit">{% if one.over %}Make the room anyway{% elif one.waits %}The room is set up{% else %}Make the room{% endif %}</button>
     </form>
+    {% endif %}
     {% endif %}
   </article>
   {% endfor %}

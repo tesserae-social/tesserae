@@ -289,6 +289,8 @@ def a_yes(by, to):
 
 def test_the_founder_makes_the_room_of_a_yes_on_tides(world, founder, clock, monkeypatch):
     import door
+    import knock
+    monkeypatch.setattr(knock, "EVERY_YES", False)  # before rooms-by-themselves (4 December 2026)
     a_member(world, "rowan2")
     door.set_door("rowan2", state="open", room=1, at="2026-10-14T09-00-00Z")  # room left
     a_yes("rowan2", SECOND)

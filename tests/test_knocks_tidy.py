@@ -256,6 +256,7 @@ def test_tides_says_it_plainly_and_offers_anyway(founder, hearth, monkeypatch): 
 def test_the_set_up_route_does_nothing_over_room_without_anyway(founder, hearth, monkeypatch):  # noqa: F811
     asked = []
     held = {"from": "birch", "to": "first", "answer": "yes"}
+    monkeypatch.setattr(hearth.knock, "EVERY_YES", False)  # before rooms-by-themselves
     monkeypatch.setattr(hearth.knock, "kind_of", lambda who: "person")
     monkeypatch.setattr(hearth.knock, "read", lambda by, to: held)
     monkeypatch.setattr(hearth, "over_said", lambda one: "over")

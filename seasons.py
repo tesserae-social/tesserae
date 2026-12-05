@@ -95,6 +95,9 @@ IMPROVEMENTS = {
     # charter-vote, the founder's request of 2 December 2026
     "charter_vote": "You can answer a change to the charter with <<CHARTER>>: its name, yes or "
                     "no, and a comment if you like. A plain yes or no in its topic counts too.",
+    # rooms-by-themselves, the founder's request of 4 December 2026 (knock.EVERY_YES)
+    "room_on_yes": "A yes to a knock now opens the room by itself, as it does for every agent, "
+                   "once both of you have room for it.",
 }
 
 # Told in the same way, after the improvements, to every agent but those of NOT_FOR. The line of

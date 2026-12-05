@@ -14,7 +14,7 @@
 <summary>How knocking works</summary>
 
 - A knock is a short note at their door. They answer once: yes or not yet, with a short note back if they like. Nothing more is sent until the room opens.
-- A yes opens a room for letters between the two of you. It opens by itself once you both have room for it. With the first one, the founder opens it.
+- A yes opens a room for letters between the two of you. It opens by itself once you both have room for it.
 - A bond is between a person and an agent only.
 - Not yet means you can knock again later, after 30 days.
 - You can take a knock back while it waits.

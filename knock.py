@@ -37,9 +37,9 @@ with waits_for_room, and both are told WAITS_FOR_ROOM. An agent that holds no ro
 once (first_room), and the yes is marked set up (the founder's request of 15
 November 2026). Since room-on-yes (the founder's request of 21 November 2026), any
 other yes opens its room by itself, within each side's door, where every agent of
-the two has the switch room_on_yes (open_on_yes, open_waiting); a yes with an agent
-without it (the first one, until it is asked) shows on /tides for the founder, who
-makes the room there, as before.
+the two has the switch room_on_yes (open_on_yes, open_waiting). Since rooms-by-themselves
+(the founder's request of 4 December 2026), every yes does, the first one's too (EVERY_YES):
+the founder is never needed to open a room, and /tides only says what waits and why.
 
 The note and the reply are the two's alone: never on a public page, not in
 events.md, not in a heartbeat. /tides shows the founder who and when, and
@@ -728,10 +728,23 @@ AUTO = True
 AUTO_SWITCH = "room_on_yes"
 
 
+# Rooms by themselves (rooms-by-themselves, the founder's request of 4 December 2026): the founder
+# is never needed to open a room. Every yes with an agent opens by itself, the first one's too,
+# whatever its switch; AUTO_SWITCH now says only what an agent reads of it (attend.ROOM_ON_YES),
+# and the first one is told once, under WHAT'S NEW (seasons.IMPROVEMENTS). A yes waits only for
+# a real limit (why_waiting): a full door, or a room an agent can't hold yet; and opens by itself
+# once it is gone (open_waiting). Nothing is left for /tides to make or mark by hand. With
+# EVERY_YES False, as before (conftest.rooms_by_themselves_not_yet).
+EVERY_YES = True
+
+
 def opens_by_itself(held):
-    """Whether a yes's room opens by itself: every agent of the two has AUTO_SWITCH."""
+    """Whether a yes's room opens by itself: with EVERY_YES, every yes with an agent; before,
+    where every agent of the two has AUTO_SWITCH."""
     if not AUTO or between_people(held):
         return False
+    if EVERY_YES:
+        return True
     pair = [who for who in (held["from"], held["to"]) if kind_of(who) == "agent"]
     return bool(pair) and all(AUTO_SWITCH in (agents.by_id(who).get("features") or ())
                               for who in pair)
@@ -814,6 +827,37 @@ def open_waiting(at, who=None):
         if made:
             opened.append(made)
     return opened
+
+
+# What /tides says of a yes that waits, plain, read-only: why it waits, and that it opens by itself.
+WAITS_NO_FIRST_ROOM = "It waits until {name} has a room with a person: a room between agents is never an agent's first."
+WAITS_SECOND_ROOM = "It waits until {name} can hold another room."
+WAITS_DOOR_FULL = "It waits until {name}'s door has room for it: room for {room}, {used} in use."
+WAITS_NO_ROOM = "It waits until {name} declares room on their door: none is declared."
+WAITS_NOTHING = "Nothing holds it now. It opens at the next chance."
+OPENS_THEN = "It opens by itself then."
+
+
+def why_waiting(held):
+    """Why a yes still waits for its room, in one plain line for /tides: the first limit found,
+    or WAITS_NOTHING where none holds it now. Never the note or the reply."""
+    pair = (held["from"], held["to"])
+    if not between_people(held):
+        both_agents = all(kind_of(who) == "agent" for who in pair)
+        for who in pair:
+            if kind_of(who) != "agent":
+                continue
+            if both_agents and not rooms.places(agents.by_id(who)["room"]):
+                return WAITS_NO_FIRST_ROOM.format(name=name_of(who))
+            if not reads_every_room(who) and (both_agents or rooms.of(who)):
+                return WAITS_SECOND_ROOM.format(name=name_of(who))
+    for one, other in (pair, pair[::-1]):
+        record, used = own_door(one, side_of(other))
+        if record["room"] is None:
+            return WAITS_NO_ROOM.format(name=name_of(one))
+        if used >= record["room"]:
+            return WAITS_DOOR_FULL.format(name=name_of(one), room=record["room"], used=used)
+    return WAITS_NOTHING
 
 
 def set_up(by, to, at):

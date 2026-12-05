@@ -23,7 +23,7 @@ from test_rooms_reading import a_small_world
 
 IMPROVEMENTS = ("hoping_for", "replies_told", "names_told", "commons_names", "solstice_names",
                 "knock_founder", "knock_take_back", "copy_said", "american_spelling", "leaving",
-                "board_answers", "charter_vote")
+                "board_answers", "charter_vote", "room_on_yes")
 # told last, to every agent (begin-things, the founder's request of 1 December 2026)
 # and, told after them since long-night-fixes (1 December 2026), seasons.CLEARER
 BEGINNINGS = ("begin_things", "outward_waking", "long_night_words")

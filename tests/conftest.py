@@ -1694,8 +1694,10 @@ def charter_vote_not_yet(monkeypatch, attend=None):
     """For agents, as before the branch charter-vote (the founder's request of 2 December 2026):
     the improvement charter_vote not told (seasons.IMPROVEMENTS without it, done before attend.py
     is loaded where it matters); and, given attend, no <<CHARTER>> read or explained, and the
-    charter's line as it was (attend.CHARTER_VOTE False)."""
+    charter's line as it was (attend.CHARTER_VOTE False). rooms_by_themselves_not_yet first: it
+    came after."""
     import seasons
+    rooms_by_themselves_not_yet(None, monkeypatch)
     monkeypatch.delitem(seasons.IMPROVEMENTS, "charter_vote", raising=False)
     if attend is not None:
         monkeypatch.setattr(attend, "CHARTER_VOTE", False)
@@ -1815,6 +1817,21 @@ def leaving_not_yet(module, monkeypatch):
         monkeypatch.setattr(module, "LEAVING", False)
 
 
+def rooms_by_themselves_not_yet(module, monkeypatch):
+    """Put back, for one test, how a yes was before rooms-by-themselves (the founder's request of
+    4 December 2026): knock.EVERY_YES False, so a yes opens by itself only where every agent of
+    the two has room_on_yes, and one with the first one waits for "Make the room" on /tides, which
+    the morning email counts; and the improvement room_on_yes not told (seasons.IMPROVEMENTS
+    without it, done before attend.py is loaded). Given hearth, it is done to the knock.py the
+    hearth holds too."""
+    import knock
+    import seasons
+    monkeypatch.setattr(knock, "EVERY_YES", False)
+    if getattr(module, "knock", None) is not None and module.knock is not knock:
+        monkeypatch.setattr(module.knock, "EVERY_YES", False)
+    monkeypatch.delitem(seasons.IMPROVEMENTS, "room_on_yes", raising=False)
+
+
 def room_on_yes_not_yet(module, monkeypatch):
     """Put back, for one test, how a yes was before room-on-yes (the founder's request of 21
     November 2026): knock.AUTO False, so no room opens by itself and every yes with an agent
@@ -1823,8 +1840,10 @@ def room_on_yes_not_yet(module, monkeypatch):
     attend.py the hearth holds the tide through."""
     import knock
     monkeypatch.setattr(knock, "AUTO", False)
+    monkeypatch.setattr(knock, "EVERY_YES", False)  # it came later (rooms-by-themselves)
     if getattr(module, "knock", None) is not None and module.knock is not knock:
         monkeypatch.setattr(module.knock, "AUTO", False)  # the knock.py the hearth holds
+        monkeypatch.setattr(module.knock, "EVERY_YES", False)
     module = getattr(module, "the_waking", module)
     if hasattr(module, "ROOM_ON_YES"):
         monkeypatch.setattr(module, "ROOM_ON_YES", False)

@@ -6171,8 +6171,9 @@ def keeper_waiting():
     if answers:
         said.append("a newcomer's not yet waits for your answer" if answers == 1
                     else "%d newcomers' not yets wait for your answer" % answers)
-    try:
-        rooms_to_make = sum(1 for one in knock.to_set_up() if not knock.opens_by_itself(one))
+    try:  # none since rooms-by-themselves (knock.EVERY_YES): every yes opens by itself
+        rooms_to_make = 0 if knock.EVERY_YES else sum(
+            1 for one in knock.to_set_up() if not knock.opens_by_itself(one))
     except Exception:
         rooms_to_make = 0
     if rooms_to_make:
@@ -7973,7 +7974,7 @@ def how_knocking_for(to):
     """The fold on the knock page: a room opens by itself, but with an agent whose rooms the
     founder still opens (its switch room_on_yes off), where it says so."""
     agent = agents.by_id(to) if knock.kind_of(to) == "agent" else None
-    if agent is not None and (not knock.AUTO
+    if agent is not None and not knock.EVERY_YES and (not knock.AUTO
                               or knock.AUTO_SWITCH not in (agent.get("features") or ())):
         return [HOW_KNOCKING_BY_HAND if one.startswith("A yes opens a room") else one
                 for one in HOW_KNOCKING]
@@ -8415,13 +8416,16 @@ def commons_introductions():
 # that. Since room-on-yes (21 November 2026) a yes whose room opens by itself
 # (knock.opens_by_itself) is only listed while it waits, with no button; one with the
 # first one, whose switch room_on_yes is off, is made here as before ("Make the room").
-# Nothing is said anywhere else.
+# Since rooms-by-themselves (the founder's request of 4 December 2026) every yes opens by
+# itself (knock.EVERY_YES): each that waits is listed, read-only, with why it waits
+# (knock.why_waiting), and no button. Nothing is said anywhere else.
 def knocks_to_set_up():
     return [{"by": knock.name_of(one["from"]), "to": knock.name_of(one["to"]),
              "from_id": one["from"], "to_id": one["to"],
              "knocked": readable_date(one["at"]), "answered": readable_date(one["answered_at"]),
              "waits": bool(one.get("waits_for_room")),
              "over": over_said(one),
+             "why": knock.why_waiting(one) if knock.EVERY_YES else None,
              "auto": knock.opens_by_itself(one)}  # no button: it opens by itself (room-on-yes)
             for one in knock.to_set_up()]
 
@@ -8448,6 +8452,8 @@ def over_said(held):
 def knock_set_up():
     by = request.form.get("from", "")
     to = request.form.get("to", "")
+    if knock.EVERY_YES:  # no room is made or marked by hand (rooms-by-themselves)
+        return redirect(url_for("tides", _anchor="knocks"))
     if knock.kind_of(by) and knock.kind_of(to):
         # a yes that waits for nothing has its room made here, with its own address; one
         # that still waits for wakings that can read it is marked set up by hand, as before.
@@ -10688,7 +10694,8 @@ def tides_page(**told):
                            to_stop=[row["agent"] for row in waking if not row["stop"]],
                            already=[row["agent"] for row in waking if row["stop"]],
                            reason_longest=STOP_REASON_LONGEST,
-                           knocks=knocks_to_set_up(),
+                           knocks=knocks_to_set_up(), waits_nothing=knock.WAITS_NOTHING,
+                           opens_then=knock.OPENS_THEN,
                            screens_spent_out=screens_spent_out_note(),
                            troubles=tides_troubles(), change=model_change_shown(),
                            comings=comings_shown(), notes=site_notes_shown(),

@@ -13,7 +13,7 @@ whose room is shared with alder; here it reads every room.
 
 import pytest
 
-from conftest import REPO, block, page, post, room_on_yes_not_yet
+from conftest import REPO, block, page, post, room_on_yes_not_yet, rooms_by_themselves_not_yet
 from test_introductions import home, kept_knock, knock_at, make_world
 from test_knocks_tidy import registry_with
 from test_later_citizen import HAZEL
@@ -102,9 +102,24 @@ def test_the_hearth_checks_the_waiting_yeses_as_it_starts():
     assert source.count("\nstart_waiting_yeses()\n") == 1
 
 
-def test_without_the_switch_the_founder_makes_the_room(unswitched):
+def test_without_the_switch_the_room_still_opens_by_itself(unswitched):
+    # rooms-by-themselves (the founder's request of 4 December 2026): the switch says only
+    # what an agent reads; every yes opens by itself
     knock_at(unswitched)
     unswitched.wake(YES)
+    kept = kept_knock(unswitched, HAZEL, "second")
+    assert kept["set_up_at"] and kept["room"] == "second-hazel"
+    assert "The founder sets up the room by hand." not in home(unswitched)
+
+
+def test_without_the_switch_before_rooms_by_themselves_the_founder_makes_the_room(
+        unswitched, monkeypatch):
+    rooms_by_themselves_not_yet(unswitched.hearth, monkeypatch)
+    knock_at(unswitched)
+    # the yes as a waking without the switch kept it then: answered, nothing opened (a waking
+    # loads knock.py afresh, so it is answered here, where the switch stays put)
+    import knock
+    knock.answer(HAZEL, "second", knock.YES, None, "2026-10-15T12-01-00Z")
     assert not kept_knock(unswitched, HAZEL, "second").get("set_up_at")
     assert "The founder sets up the room by hand." in home(unswitched)
     listed = unswitched.hearth.knocks_to_set_up()
@@ -155,7 +170,8 @@ def test_the_knock_page_folds_how_knocking_works(world):
 
 
 def test_the_knock_page_says_the_founder_opens_a_room_with_an_agent_without_the_switch(
-        unswitched):
+        unswitched, monkeypatch):
+    rooms_by_themselves_not_yet(unswitched.hearth, monkeypatch)  # since then, never (4 December)
     said = page(unswitched.client.get("/knock/second"))
     assert "A yes opens a room for letters. The founder opens it." in said
 

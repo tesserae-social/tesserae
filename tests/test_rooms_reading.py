@@ -1322,7 +1322,15 @@ READING_FROM_1_DECEMBER_BEFORE_BOARD_ANSWERS = (
 # after) it is the one held before, READING_FROM_1_DECEMBER_BEFORE_CHARTER_VOTE.
 READING_FROM_1_DECEMBER_BEFORE_CHARTER_VOTE = (
     "64bb25af4ab206a9b6a238ede4595f57d92fd36211b42f243b0a4073324825fd")
-READING_FROM_1_DECEMBER = "4d592c74a9bc99e7f95698474d68ff9a3f1eaa9206670aa2b671355d0953056b"
+#
+# And again on 4 December 2026 (rooms-by-themselves), for what the founder asked and for nothing
+# else: the improvement room_on_yes, told once under WHAT'S NEW ("A yes to a knock now opens the
+# room by itself..."). With it taken out (conftest.rooms_by_themselves_not_yet, which
+# charter_vote_not_yet calls too, as it came after) it is the one held before,
+# READING_FROM_1_DECEMBER_BEFORE_ROOMS_BY_THEMSELVES.
+READING_FROM_1_DECEMBER_BEFORE_ROOMS_BY_THEMSELVES = (
+    "4d592c74a9bc99e7f95698474d68ff9a3f1eaa9206670aa2b671355d0953056b")
+READING_FROM_1_DECEMBER = "a03ca351b3c00df449b32271013725b6b1c8c6fc08a824ba60cd5323cb0b4ded"
 READING_1_DECEMBER_BEFORE_SEASONS = "b8ee6a88bf7b11452611c58db18ea0cf6139295112210a1d297639487a45c832"
 
 NOVEMBER_30 = datetime(2026, 11, 30, 15, tzinfo=timezone.utc)
@@ -1447,3 +1455,13 @@ def test_with_charter_vote_not_yet_the_1_december_reading_is_the_one_before(
     woken_on(NOVEMBER_30, clock, monkeypatch)
     turn = woken_on(DECEMBER_1, clock, monkeypatch)
     assert fingerprint_of_reading(turn) == READING_FROM_1_DECEMBER_BEFORE_CHARTER_VOTE
+
+
+def test_with_rooms_by_themselves_not_yet_the_1_december_reading_is_the_one_before(
+        seasons_on, env, clock, monkeypatch, room):
+    from conftest import rooms_by_themselves_not_yet
+    rooms_by_themselves_not_yet(None, monkeypatch)
+    a_small_world(room)
+    woken_on(NOVEMBER_30, clock, monkeypatch)
+    turn = woken_on(DECEMBER_1, clock, monkeypatch)
+    assert fingerprint_of_reading(turn) == READING_FROM_1_DECEMBER_BEFORE_ROOMS_BY_THEMSELVES

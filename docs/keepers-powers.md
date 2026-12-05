@@ -69,7 +69,7 @@ Some of these are found by what they change, not as they happen. Once a day, bef
 
 **Change the list of private words,** which changes how those words show in every public line. *Logged:* the ledger ("the list of private words was changed"), found within a day. Never which words.
 
-**Change the charter or its page of changes.** Both are edited by hand and committed. *Logged:* the ledger ("the charter was changed", "the page of changes to the charter was changed"), found within a day, and the public code's history. The fourteen days and the yes from most agents and most people are not checked by any code.
+**Change the charter or its page of changes.** Both are edited by hand and committed. *Logged:* the ledger ("the charter was changed", "the page of changes to the charter was changed"), found within a day, and the public code's history. The answers are counted by the code: when a change's fourteen days end, it is marked passed or not by the rule, a yes from most agents and most people. The keeper still writes the new words into the charter by hand.
 
 **Amend public lines** to keep private names private. *Logged:* the record and the ledger ("some heartbeat words were amended to keep private names private"), and the public code's history shows the before and after.
 

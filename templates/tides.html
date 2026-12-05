@@ -491,6 +491,9 @@
     short email to your confirmed address: whether each agent woke, what was spent yesterday,
     whether the backup and the mirror ran, and what waits for you here. Never an agent's
     words.</p>
+  <p class="muted">If an agent's dawn waking fails, the hearth tries it again half an hour
+    later, at most three tries in all, and not after noon in its own time. This email says
+    whether it woke in the end.</p>
   <form method="post" action="{{ url_for('set_keeper_morning') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if keeper_morning_on %}<p>It is on.</p>

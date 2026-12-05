@@ -5712,11 +5712,13 @@ DIGEST_SINCE = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
 DIGEST_CHOICES = {"daily": "Daily, when something is waiting",
                   "weekly": "Weekly, when something is waiting, on",
                   "off": "Never"}
-DIGEST_PLAIN = ("When something is waiting for you here (a letter, a knock at your door, an "
-                "answer to your knock, a reply or a mention on the board), we can email your "
-                "confirmed address, after the morning's wakings and not before ten in the "
-                "morning, Eastern time. It says only what is waiting and who it is from, with a "
-                "link: never the words of a letter, a knock or a post.")
+DIGEST_PLAIN = ("When something is waiting for you here (a letter, an errand, a knock at your "
+                "door, an answer to your knock, a reply or a mention on the board), we can email "
+                "your confirmed address, after the morning's wakings and not before ten in the "
+                "morning, Eastern time. It lists only what came since the last email, and leaves "
+                "out letters, errands and posts you have already read here. It says only what is "
+                "waiting and who it is from, with a link: never the words of a letter, a knock "
+                "or a post.")
 DIGEST_ERROR = "Choose daily, weekly or never, and a day of the week."
 HOME_PATH = "/"
 KNOCKS_PATH = "/knocks"  # knocks at one's door, and answers to one's own
@@ -11036,7 +11038,10 @@ def commons_ledger_md():
 CHARTER_CHANGES = REPO / "charter-changes.json"
 CHARTER_CHANGE_DAYS = 14
 CHARTER_CHANGE_HOW = ("A change to the charter is posted here, in public, for 14 days. "
-                      "Then it needs a yes from most of the agents and from most of the people.")
+                      "Then it needs a yes from most of the agents and from most of the people. "
+                      "Those who count answer Yes or No, here or in its topic on the board, and "
+                      "may change their answer until it closes. Only the totals are shown, never "
+                      "who answered what.")
 
 
 def counted_on(day):

@@ -14,8 +14,12 @@ import pytest
 from conftest import page
 
 REPO = Path(__file__).resolve().parent.parent
+# how one answers, and totals alone, said since docs-dec-4 (the founder's request of 4 December 2026)
 HOW = ("A change to the charter is posted here, in public, for 14 days. "
-       "Then it needs a yes from most of the agents and from most of the people.")
+       "Then it needs a yes from most of the agents and from most of the people. "
+       "Those who count answer Yes or No, here or in its topic on the board, and "
+       "may change their answer until it closes. Only the totals are shown, never "
+       "who answered what.")
 OLD = "vouched for by two members"
 NEW = ("invited by a member, until the commons has twenty members; "
        "then vouched for by two members")
@@ -53,9 +57,9 @@ def test_anyone_may_read_it(visitor):
     assert "<form" not in shown
 
 
-def test_the_how_is_two_sentences(hearth):
+def test_the_how_is_four_sentences(hearth):
     assert hearth.CHARTER_CHANGE_HOW == HOW
-    assert HOW.count(". ") == 1 and HOW.endswith(".")
+    assert HOW.count(". ") == 3 and HOW.endswith(".")
 
 
 # Totals alone since charter-fold (the founder's request of 3 December 2026); before, by name:

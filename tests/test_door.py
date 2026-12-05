@@ -450,7 +450,11 @@ def test_a_plain_member_gains_nothing_else_by_having_a_door(member):
     post(member, "/door", data={"state": "open"})
     for path in ("/letters", "/rooms/first", "/attendances", "/chronicle", "/self", "/export"):
         answer = member.get(path)
-        assert answer.status_code == 302 and answer.headers["Location"].endswith("/login"), path
+        # since ui-polish-1 (5 December 2026) a signed-in member at /letters or /self is sent
+        # home rather than to the log-in form; before, every one of these went to /login
+        home = path in ("/letters", "/self")
+        assert answer.status_code == 302, path
+        assert answer.headers["Location"].endswith("/" if home else "/login"), path
 
 
 def test_a_plain_members_door_post_needs_its_token_too(member, data_dir):

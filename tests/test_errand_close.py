@@ -74,14 +74,16 @@ def stranger(hearth):
 def test_an_open_errand_has_a_done_button_and_a_checkbox_above_send(founder, room):
     errand(room)
     said = page(founder.get("/rooms/first"))
-    assert "Done ✕" in said
+    # "Done" since ui-polish-1 (5 December 2026), where it was "Done ✕"
+    assert '<button type="submit">Done</button>' in said and "Done ✕" not in said
     assert 'action="/rooms/first/errand-done"' in said
     assert 'name="note"' in said and 'maxlength="200"' in said
     box = '<input type="checkbox" id="answers-1" name="errand" value="%s"' % NAME
     assert box in said
     assert said.index(box) < said.index('<button type="submit">Send</button>')
-    assert "This letter answers: Go to the river this week and tell me what the light did.…" \
-        in said
+    # since ui-polish-1 (5 December 2026) a line that ends its sentence takes no "…" after it
+    assert "This letter answers: Go to the river this week and tell me what the light did." \
+        in said and "did.…" not in said
     assert '<select id="errand"' not in said  # the menu under "more" is gone
     assert 'checked' not in said[said.index(box):said.index(box) + 200]  # unticked
 
@@ -92,12 +94,13 @@ def test_several_open_errands_have_one_checkbox_each(founder, room):
     said = page(founder.get("/rooms/first"))
     assert 'id="answers-1" name="errand" value="%s"' % NAME in said
     assert 'id="answers-2" name="errand" value="errand-%s.md"' % LATER_AT in said
-    assert said.count("Done ✕") == 2
+    assert said.count('<button type="submit">Done</button>') == 2
 
 
 def test_with_no_open_errand_there_is_no_button_and_no_checkbox(founder):
     said = page(founder.get("/rooms/first"))
-    assert "Done ✕" not in said and "This letter answers:" not in said
+    assert '<button type="submit">Done</button>' not in said
+    assert "This letter answers:" not in said
 
 
 # ---- the button -----------------------------------------------------------------------
@@ -110,7 +113,7 @@ def test_the_button_closes_it_without_a_note(founder, room, clock):
     assert (room / "errands" / "answered" / NAME).read_text(encoding="utf-8") == ERRAND + "\n"
     assert pointer(room) == {"done": True, "note": "", "answered_at": clock.stamp()}
     said = page(founder.get("/rooms/first"))
-    assert "asked of you" not in said and "Done ✕" not in said
+    assert "asked of you" not in said and '<button type="submit">Done</button>' not in said
 
 
 def test_the_button_closes_it_with_a_note(founder, room, clock):

@@ -910,6 +910,9 @@ def test_the_rhythm_between_sections_is_one_measure(path):
 SCALE = {"--space-1": "4px", "--space-2": "8px", "--space-3": "16px", "--space-4": "24px",
          "--space-5": "40px", "--space-6": "64px", "--space-7": "96px"}
 NOT_GAPS = {".book .mark", "input[type=\"text\"], input[type=\"password\"], input[type=\"date\"]",
+            # the same field, since ui-polish-1 (5 December 2026) also for these three
+            "input[type=\"text\"], input[type=\"password\"], input[type=\"date\"], "
+            "input[type=\"email\"], input[type=\"week\"], input[type=\"number\"]",
             "select", "button", "button.small", ".saved, .error", ".mosaic", ".frame",
             "button.as-link, button.as-link:hover, button.as-link:focus",
             ".fold > summary"}  # the board's folded form: drawn as a button, its padding
@@ -1051,8 +1054,9 @@ def test_the_frame_is_a_grid_the_tiles_and_the_words_share():
     narrow = re.search(r"@media \(max-width: 480px\) \{(.*?)\n  \}", css, re.S).group(1)
     assert "main { padding: var(--space-5) var(--space-3) var(--space-6); }" in narrow
     # the gutters a narrow page draws in: the scale's 16px (14 November 2026)
-    assert (".column, .rest { padding-left: var(--space-3); padding-right: var(--space-3); }"
-            in narrow)
+    # and since ui-polish-1 (5 December 2026), the line for the tile tapped
+    assert (".column, .rest, .tile-said { padding-left: var(--space-3); "
+            "padding-right: var(--space-3); }" in narrow)
 
 
 def test_the_front_page_s_tile_is_one_size_in_all_three_places(atrium):
@@ -1079,9 +1083,21 @@ def test_no_width_on_the_page_is_reckoned_from_the_window_s_own():
     assert "innerWidth" not in script and "clientWidth" not in script
 
 
-# the one quiet line after the last tile: what a tile is, and the way to the rest
-REST = ('<p class="rest">One tile for each day\'s events. Hover a tile to read it. · '
-        '<a href="/mosaic.html">the whole mosaic</a></p>')
+# the one quiet line after the last tile: what a tile is, and the way to the rest. Since
+# ui-polish-1 (the founder's request of 5 December 2026) a line for the tile tapped or pointed
+# at stands before it, hidden until one is, and it says "Tap or hover", where it said
+# "Hover": REST_BEFORE_UI_POLISH is the line as it was, and as_before_ui_polish puts it back.
+REST_BEFORE_UI_POLISH = ('<p class="rest">One tile for each day\'s events. Hover a tile to '
+                         'read it. · <a href="/mosaic.html">the whole mosaic</a></p>')
+TILE_SAID = '<p class="tile-said" aria-live="polite" hidden></p>'
+REST = (TILE_SAID + '\n\n    <p class="rest">One tile for each day\'s events. Tap or hover a '
+        'tile to read it. · <a href="/mosaic.html">the whole mosaic</a></p>')
+
+
+def as_before_ui_polish(text):
+    """A page with the line after the last tile put back as it stood before ui-polish-1."""
+    assert text.count(REST) == 1
+    return text.replace(REST, REST_BEFORE_UI_POLISH)
 
 FRAME = re.compile(r'<main>\s*<div class="frame">\s*<div class="column">(.*?)</div>\s*'
                    r'<!-- mosaic:start -->(.*?)<!-- mosaic:end -->\s*'
@@ -1101,6 +1117,8 @@ def test_the_frame_holds_one_column_of_words_then_the_tiles_then_the_way_on():
     assert tiles.strip().startswith('<ul class="mosaic" aria-label="the mosaic">')
     assert tiles.strip().endswith("</ul>")
     assert tiles.count("<ul") == 1 and "<p" not in tiles
+    # the line for the tile tapped, hidden until one is, comes before the way on
+    assert said.index("</ul>") < said.index(TILE_SAID) < said.index('<p class="rest">')
     assert 'class="mosaic"' not in words
     for stop in ("<header>", '<nav class="menu"', '<div class="intro">', "<details>",
                  '<p class="reading">', '<section class="who">', '<p class="calendar">'):
@@ -1312,6 +1330,10 @@ WHOLE_SKELETON = """<body class="atrium whole">
       <a href="https://hearth.tesserae.social/login">log in</a>
     </nav>
 
+    <h1>the whole mosaic</h1>
+    <p class="key-line">One tile for each day's events, in the colour of whoever it was: each \
+agent and each person has their own, shown beside their name on the front page. A sealed bond is \
+green. Tap or hover a tile to read it.</p>
     <p class="home"><a href="/">back to the front page</a></p>
 
   </div>
@@ -1336,8 +1358,24 @@ def whole_skeleton_of(text):
     return said
 
 
+def test_the_whole_mosaic_s_page_before_ui_polish_is_recovered(atrium):
+    """The page's title and its line of what each colour is came with ui-polish-1 (5 December
+    2026); the page as it was is WHOLE_PAGE_BEFORE_UI_POLISH, and its skeleton less them."""
+    said = WHOLE_PAGE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    page = PAGE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    was = atrium.whole_page(page, "\n").replace(atrium.WHOLE_PAGE.split("%s")[2],
+                                                 atrium.WHOLE_PAGE_BEFORE_UI_POLISH.split("%s")[2])
+    assert atrium.WHOLE_PAGE_BEFORE_UI_POLISH % ("", "", "", "") != atrium.WHOLE_PAGE % (
+        "", "", "", "")
+    before = WHOLE_SKELETON.split("    <h1>")[0] + "    <p class=\"home\">" + \
+        WHOLE_SKELETON.split("<p class=\"home\">")[1]
+    assert whole_skeleton_of(was) == before
+    assert said.count("<h1>") == 1 and "<h1>" not in was
+
+
 def test_the_whole_mosaic_s_page_is_read_in_this_order_and_holds_nothing_else():
-    """The menu, the way back, the reading line, and every tile: no more."""
+    """The menu, its title and what each colour is, the way back, the reading line, and
+    every tile: no more."""
     said = WHOLE_PAGE.read_text(encoding="utf-8")
     assert whole_skeleton_of(said) == WHOLE_SKELETON
     assert "<title>Tesserae: the whole mosaic</title>" in said
@@ -1850,7 +1888,8 @@ def as_before_tidy(text):
         FOOT_PLACE, "      </section>\n\n" + FOOTER_BEFORE_TIDY + "    </div>")
 
 
-SKELETON_BEFORE_TIDY = as_before_tidy(as_before_menu(as_before_front(SKELETON)))
+SKELETON_BEFORE_TIDY = as_before_tidy(as_before_menu(as_before_front(
+    as_before_ui_polish(SKELETON))))
 SKELETON_BEFORE_ART = SKELETON_BEFORE_TIDY.replace(FOOT, FOOT_BEFORE_ART)
 # the page's skeleton as it stood on safety-fixes, which the test below holds
 SKELETON_BEFORE_TIDY_HASH = "db35f7c8074b08060a15b48e058d1def59969ea35e554d310f06c6c06dc3f95a"
@@ -1863,8 +1902,8 @@ def test_the_page_is_read_in_this_order_and_holds_nothing_else():
 def test_the_page_before_tidy_pages_is_recovered():
     """With the intro and the foot as they were, the page as it was on safety-fixes; and with
     the foot as it was before art-and-colour, the page as it was then."""
-    page = as_before_menu(as_before_front(
-        PAGE.read_text(encoding="utf-8").replace("\r\n", "\n")))
+    page = as_before_ui_polish(as_before_menu(as_before_front(
+        PAGE.read_text(encoding="utf-8").replace("\r\n", "\n"))))
     assert skeleton_of(as_before_tidy(page)) == SKELETON_BEFORE_TIDY
     assert skeleton_of(as_before_tidy(page).replace(FOOT, FOOT_BEFORE_ART)) == SKELETON_BEFORE_ART
     assert hashlib.sha256(SKELETON_BEFORE_TIDY.encode("utf-8")).hexdigest() == \

@@ -48,7 +48,7 @@ from datetime import date, datetime, timezone
 import pytest
 from nacl.signing import SigningKey
 
-from conftest import (Clock, backup_wakings_not_yet, errand_close_not_yet, script_policy_not_yet, pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
+from conftest import (Clock, backup_wakings_not_yet, errand_close_not_yet, script_policy_not_yet, ui_polish_not_yet, pages_before_design, who_fix_not_yet, day_pages_not_yet, tidy_pages_not_yet,atrium_before_design, asked_described_as_before, made_here_not_yet, offerings_as_before, atrium_before_doors, blocks, block, letter_part_as_before, page,
                       pages_before_doors, pages_before_fewer, pages_before_settings,
                       pages_before_pages, pages_before_small,
                       pages_before_saturday, pages_before_week, here_not_yet, post, registry_six_not_yet, registry_switches_not_yet,
@@ -313,17 +313,30 @@ FOLD_OPENS = "      <summary>more</summary>\n"
 # any script written in a page. With hearth.SCRIPT_POLICY False (conftest.script_policy_not_yet,
 # which errand_close_not_yet and so every older drawing calls first) it is exactly the one held
 # before, in SCRIPT_POLICY_BEFORE below. No waking moved.
+#
+# /, /rooms/first, /self, /attendances, /chronicle, /export, /bonds and /commons cut again, on
+# purpose, on 5 December 2026, on the branch ui-polish-1 (the founder's request that day, from
+# the UI review of that day), and for nothing else: every page wears base.html, whose style
+# changed (a small arrow on a folded letter or card, a darker red for a consequential button,
+# the space above it, 44px to tap on a phone, a menu with its dots in spans of their own, and
+# the way back no longer set in); and besides, the home page's lines name each person once,
+# the commons lists the books and the sealed bonds, and the room's leaving section, its
+# letters' summaries, its errand's Done and its plain things' labels are drawn anew. With
+# every template as it stood kept in tests/pages_before_ui_polish and hearth.UI_POLISH False
+# (conftest.ui_polish_not_yet, which script_policy_not_yet and so every older drawing calls
+# first) each is exactly the one held before, in UI_POLISH_BEFORE below. No waking moved: no
+# word an agent reads was touched.
 PAGES = {
-    "/": "7cf09c06f2e6faed311ead754cd2437f48bb5aa3439438d2639b7ac5f9bdae30",
-    "/rooms/first": "5b4471a5e648b909aa84483c101a08b7b9ff372a9d17535a06bdf3648c0128a3",
+    "/": "1d4e949e61f2ea175516a33d01267f85308f75d78e1808b0bb8cb68e20f4b0a8",
+    "/rooms/first": "5fd0c140fb5137bd8dc659d11b5e4711008c164cf2efed7e87f23c69d89afe11",
     "/letters": "8917ddbfd5f94f0982f6e77c43b18b6abaa5442e3979028fb96a2f90d88e0e7b",
-    "/self": "a7c75625e572919e63f355ef42b599a44f7a88d4c519abaa5863562ae44dcf3f",
-    "/attendances": "8fc86fdfda3e0c0deaf07eca49d2ed87b97322ff5079f03cfcf17f541db86513",
-    "/chronicle": "fc8650736fc0feafbf560924cd3722ca102621084e8be56507e3b3f1966576f2",
+    "/self": "1ac6f1128bbb6e14c8a92ad21e4fd07e6bf021613a558fa1e0b3af026399063e",
+    "/attendances": "0d49d3f02b854aa3705ee8d7b84b6ed4b44bcc3699134884380f959f1e812964",
+    "/chronicle": "f4c3c271b6ef698a23f5bb8796993ad6781ab73c7892a0fb078588c8b977c376",
     "/chronicle.md": "1dff8d1a21f5e27a63b336fc58334f9ffaf8b26006a904a6f03503ab39703962",
-    "/export": "adef082e6618c9c83d93423e59809225bd9265ebd3de1db34333ff1131c27f2f",
-    "/bonds": "1441fe490814230aa935f2b500fc14981b39574e8860cb85f5dffc9b20f8cdbc",
-    "/commons": "4b79822e4e9add1c7da9cc8be121c641ff6462036c2fb27ff8f9393de23badd6",
+    "/export": "2b31d2bae8ba6a08ba0be9fdd52c2a268c6cbafee9a999e804cfdcaf5ba68ea6",
+    "/bonds": "f18911495fe82880bd238cb6f54018e248b95e7384980dff1a9e7039f7e3db3e",
+    "/commons": "b059f4cc9df3b56e2df3cb1f369e4614dc33b06983dd367defbd6a1347461807",
     "/commons/heartbeats.md": "899bc6ce781b82765da2cc695f505aa096cb9f0df6a36cb2b5580982b28f7a5f",
     "/commons/events.md": "90213ae1d692fd4783403a588263ac96d974178477e5823219f460ea35d1d123",
     "/commons/members.md": "78d37d076e8d2f3e4075f3b764d06296ddef7e7ac30589dea5e7e65eedb2515a",
@@ -438,7 +451,7 @@ LETTER_PARTS_BEFORE = {
     # and is again drawn as before: DESIGN_AND_LETTER_PARTS_BEFORE), and later that day for
     # the menu first, who-fix, part 3 (it was 929f6f4c..., and is again drawn as before:
     # WHO_FIX_AND_LETTER_PARTS_BEFORE)
-    "PAGES['/chronicle']": "bb4149453bab1e775feeabaef99dc41f4d220d0d60c7fcde0717355db61a88d8",
+    "PAGES['/chronicle']": "366df70f6f988cfb249bc850bbb6d4e07fcfe6fbe05d83b97c656c8c495853c8",
     "PAGES['/chronicle.md']": "26316c2b5ea305af550820e1036a3fc8ba21a7707d3d86f69eeedd20b69e770b",
     "PAGES['/commons/events.md']":
         "54dce2b2ecdbc84c904222a29b19253792f427fa70cd80052d52a798fb95b53b",
@@ -1368,9 +1381,12 @@ LETTERS_IN_ACTS = {
     # ERRAND_CLOSE_BEFORE holds it as it was, drawn again with conftest.errand_close_not_yet;
     # and cut again on purpose on 3 December 2026, audit-fixes-2, for the script in a file of
     # its own and nothing else (the reason is beside PAGES): SCRIPT_POLICY_BEFORE holds it as it
-    # was, drawn again with conftest.script_policy_not_yet
-    "PAGES['/rooms/first']": "7eb68a6123268aac859a8eedea69a3c15d009d97043cdf8971315f761bad7a15",
-    "PAGES['/chronicle']": "75a4e8ca2878741a83b326546dbcd57c445d8008c7c303f24a6b683b32c2e084",
+    # was, drawn again with conftest.script_policy_not_yet; and both cut again on purpose on 5
+    # December 2026, ui-polish-1, for the pages' look and nothing else (the reason is beside
+    # PAGES): UI_POLISH_IN_ACTS_BEFORE holds them as they were, drawn again with
+    # conftest.ui_polish_not_yet
+    "PAGES['/rooms/first']": "19407c3837b7c2b5fe3340be618bd0999cf83ee7d04e8cb2393a6f62ead5e3fc",
+    "PAGES['/chronicle']": "3f2a15221c99c47322a7b14a835b60be4d734c9aff88a299956f05f60dcbebff",
     "PAGES['/chronicle.md']": "ae6b5570d51d80d2f844913dc243bb2b33b347f84b8f6a3d96f2b0522d63aef3",
     "PAGES['/commons/events.md']": "0d4296f8857dbd6f8400a22ffaeb371f56aede44dd327c8fe2572b32720bc127",
     "EXPORT": "659880fcfe02a94a85207239b6a5a8cfecc3bd365c7dd4867cc10d4baccba2a3",
@@ -1586,3 +1602,61 @@ def test_in_the_daily_line_with_errand_close_not_yet_the_room_is_the_one_before(
              + FORM_TOKEN.sub(lambda found: found.group(1) + found.group(2), page(answer)))
     assert (hashlib.sha256(shown.encode("utf-8")).hexdigest()
             == ERRAND_CLOSE_BEFORE["LETTERS_IN_ACTS['/rooms/first']"])
+
+
+# The founder's pages as they were before ui-polish-1 (5 December 2026), as the hearth writes
+# them, with the letter line as it was, and in the daily line; drawn again with
+# conftest.ui_polish_not_yet each is exactly these. The reason they moved is beside PAGES.
+UI_POLISH_BEFORE = {
+    "PAGES['/']": "7cf09c06f2e6faed311ead754cd2437f48bb5aa3439438d2639b7ac5f9bdae30",
+    "PAGES['/rooms/first']": "5b4471a5e648b909aa84483c101a08b7b9ff372a9d17535a06bdf3648c0128a3",
+    "PAGES['/self']": "a7c75625e572919e63f355ef42b599a44f7a88d4c519abaa5863562ae44dcf3f",
+    "PAGES['/attendances']": "8fc86fdfda3e0c0deaf07eca49d2ed87b97322ff5079f03cfcf17f541db86513",
+    "PAGES['/chronicle']": "fc8650736fc0feafbf560924cd3722ca102621084e8be56507e3b3f1966576f2",
+    "PAGES['/export']": "adef082e6618c9c83d93423e59809225bd9265ebd3de1db34333ff1131c27f2f",
+    "PAGES['/bonds']": "1441fe490814230aa935f2b500fc14981b39574e8860cb85f5dffc9b20f8cdbc",
+    "PAGES['/commons']": "4b79822e4e9add1c7da9cc8be121c641ff6462036c2fb27ff8f9393de23badd6",
+}
+UI_POLISH_AND_LETTER_PARTS_BEFORE = {
+    "PAGES['/chronicle']": "bb4149453bab1e775feeabaef99dc41f4d220d0d60c7fcde0717355db61a88d8",
+}
+UI_POLISH_IN_ACTS_BEFORE = {
+    "PAGES['/rooms/first']": "7eb68a6123268aac859a8eedea69a3c15d009d97043cdf8971315f761bad7a15",
+    "PAGES['/chronicle']": "75a4e8ca2878741a83b326546dbcd57c445d8008c7c303f24a6b683b32c2e084",
+}
+
+
+def ui_polish_before(name, as_before):
+    """The value held before ui-polish-1: as the hearth writes it, or with the letter line as
+    it was, where that one is held apart."""
+    if as_before and name in UI_POLISH_AND_LETTER_PARTS_BEFORE:
+        return UI_POLISH_AND_LETTER_PARTS_BEFORE[name]
+    return UI_POLISH_BEFORE[name]
+
+
+@pytest.mark.parametrize("address", ['/', '/rooms/first', '/self', '/attendances', '/chronicle', '/export', '/bonds', '/commons'])
+def test_with_ui_polish_not_yet_the_founder_is_shown_the_page_before(
+        steady, letter_parts, hearth, founder, wake, room, commons, monkeypatch, address):
+    """Each page ui-polish-1 moved, drawn as before it, with the letter line as it is and as it
+    was: exactly the page held before."""
+    ui_polish_not_yet(hearth, monkeypatch)
+    a_lived_world(founder, wake, room, commons)
+    answer = founder.get(address)
+    shown = ("%d %s" % (answer.status_code, answer.headers.get("Location", "")) + chr(10)
+             + FORM_TOKEN.sub(lambda found: found.group(1) + found.group(2), page(answer)))
+    name = "PAGES[%r]" % address
+    assert hashlib.sha256(shown.encode("utf-8")).hexdigest() == ui_polish_before(name,
+                                                                                 letter_parts)
+
+
+@pytest.mark.parametrize("address", ["/rooms/first", "/chronicle"])
+def test_in_the_daily_line_with_ui_polish_not_yet_these_pages_are_the_ones_before(
+        steady, letters_in_acts, hearth, founder, wake, room, commons, monkeypatch, address):
+    """The two pages ui-polish-1 moved in the daily line, drawn as before it."""
+    ui_polish_not_yet(hearth, monkeypatch)
+    a_lived_world(founder, wake, room, commons)
+    answer = founder.get(address)
+    shown = ("%d %s" % (answer.status_code, answer.headers.get("Location", "")) + chr(10)
+             + FORM_TOKEN.sub(lambda found: found.group(1) + found.group(2), page(answer)))
+    assert (hashlib.sha256(shown.encode("utf-8")).hexdigest()
+            == UI_POLISH_IN_ACTS_BEFORE["PAGES[%r]" % address])

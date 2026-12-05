@@ -675,7 +675,8 @@ def test_the_founder_writes_his_letter_and_sets_the_welcome_on_tides(founder, da
     assert answer.status_code == 302
     shown = page(founder.get("/tides"))
     assert "My letter, version one." in shown and "In force since" in shown
-    assert "the welcome:" in shown and "at its third waking" in shown
+    # a heading of its own since ui-polish-1 (5 December 2026), where it was "the welcome:"
+    assert "<h3>the welcome</h3>" in shown and "at its third waking" in shown
     again = page(post(founder, "/tides/founders-letter", {"letter": "My letter, version one."}))
     assert "the same as the one in force" in again
     clock.shift(minutes=1)

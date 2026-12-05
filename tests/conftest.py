@@ -1780,12 +1780,36 @@ def day_pages_not_yet(module, monkeypatch):
                         ChoiceLoader([FileSystemLoader(str(PAGES_BEFORE_DAY_PAGES)), env.loader]))
 
 
+PAGES_BEFORE_UI_POLISH = Path(__file__).resolve().parent / "pages_before_ui_polish"
+
+
+def ui_polish_not_yet(module, monkeypatch):
+    """The hearth's pages as they were before ui-polish-1 (the founder's request of 5 December
+    2026): the visitor's menu and log-in page, the fold cues, the buttons and their colour,
+    /tides, the names shown, and the commons list without the books and the bonds. Every
+    template it changed, as it stood on main, is kept in tests/pages_before_ui_polish and
+    drawn in place of today's, and hearth.UI_POLISH False puts back what the hearth says
+    itself: Flask's own page for an address that is not there, the log-in form for a member
+    at /letters or /self, and no next step under a link that has run out. script_policy_not_yet
+    calls it first, so every older drawing stands on it too; it is done once only."""
+    from jinja2 import ChoiceLoader, FileSystemLoader
+    if hasattr(module, "UI_POLISH"):
+        monkeypatch.setattr(module, "UI_POLISH", False)
+    if not hasattr(module, "app") or getattr(module, "UI_POLISH_AS_BEFORE", False):
+        return
+    monkeypatch.setattr(module, "UI_POLISH_AS_BEFORE", True, raising=False)
+    env = module.app.jinja_env
+    monkeypatch.setattr(env, "loader",
+                        ChoiceLoader([FileSystemLoader(str(PAGES_BEFORE_UI_POLISH)), env.loader]))
+
+
 def script_policy_not_yet(module, monkeypatch):
     """The pages as they were before audit-fixes-2 (the founder's request of 3 December 2026,
     the security review's finding 7): each script written in its page (letters.html,
     made_workspace.html, account.html's onfocus) and the policy of before, FRAME_POLICY.
     hearth.SCRIPT_POLICY False. errand_close_not_yet calls it first, so every older drawing
     stands on it too."""
+    ui_polish_not_yet(module, monkeypatch)  # it came after (ui-polish-1, 5 December 2026)
     if hasattr(module, "SCRIPT_POLICY"):
         monkeypatch.setattr(module, "SCRIPT_POLICY", False)
 

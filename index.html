@@ -109,7 +109,9 @@
     </ul>
     <!-- mosaic:end -->
 
-    <p class="rest">One tile for each day's events. Hover a tile to read it. · <a href="/mosaic.html">the whole mosaic</a></p>
+    <p class="tile-said" aria-live="polite" hidden></p>
+
+    <p class="rest">One tile for each day's events. Tap or hover a tile to read it. · <a href="/mosaic.html">the whole mosaic</a></p>
 
   </div>
 
@@ -627,6 +629,14 @@
     const line = document.querySelector(".reading");
     if (line) line.textContent = words;
   };
+  // and under the mosaic, where a tile tapped on a phone is read right beside it
+  // (ui-polish-1, 5 December 2026): shown while a tile is chosen, hidden when none is
+  const caption = words => {
+    const under = document.querySelector(".tile-said");
+    if (!under) return;
+    under.textContent = words || "";
+    under.hidden = !words;
+  };
   // the front page lays its tiles newest first, and the whole mosaic oldest first
   const newest = () => {
     const tiles = document.querySelectorAll(".mosaic li[title]");
@@ -635,14 +645,15 @@
   };
   const onto = event => {
     const tile = tileAt(event.target);
-    if (tile) say(tile.title);
+    if (tile) { say(tile.title); caption(tile.title); }
   };
   // leaving the tiles altogether, rather than crossing a gap among them
   const away = event => {
-    if (inside(event.target) && !inside(event.relatedTarget)) say(newest());
+    if (inside(event.target) && !inside(event.relatedTarget)) { say(newest()); caption(""); }
   };
   document.addEventListener("mouseover", onto);
   document.addEventListener("focusin", onto);
+  document.addEventListener("click", onto);  // a tap, where a touch gives no focus
   document.addEventListener("mouseout", away);
   document.addEventListener("focusout", away);
 })();
@@ -659,9 +670,28 @@
   const root = document.documentElement;
   const set = (name, value) => value === null ? root.style.removeProperty(name)
                                               : root.style.setProperty(name, value);
+  // whether the front page's tiles stand beside its words, as the grid stands now
+  const besideNow = () => {
+    const frame = document.querySelector(".frame");
+    const column = frame && frame.querySelector(".column");
+    if (!column) return false;
+    const grid = getComputedStyle(frame), tracks = grid.gridTemplateColumns.split(" ");
+    const gap = parseFloat(grid.columnGap), pitch = parseFloat(tracks[0]) + gap;
+    let across = Math.ceil((parseFloat(getComputedStyle(column).maxWidth) + gap) / pitch);
+    if ((tracks.length - across) % 2) across++;
+    return (tracks.length - across) / 2 >= 1;
+  };
   const lay = () => {
     const line = document.querySelector(".reading");
-    if (line) {
+    // On the front page, the reading line keeps room for the longest words only where the
+    // tiles stand beside it and a pointer reads them there; where they stand below, a tile
+    // is read under the mosaic, and the line keeps no empty room (ui-polish-1, 5 December
+    // 2026). The whole mosaic's page keeps it always: its line stays at the window's top.
+    const tilesBeside = besideNow();
+    if (tilesBeside) root.setAttribute("data-beside", "");
+    else root.removeAttribute("data-beside");
+    if (line && document.querySelector(".frame") && !tilesBeside) set("--reading", null);
+    else if (line) {
       let longest = "";
       for (const tile of document.querySelectorAll(".mosaic li[title]"))
         if (tile.title.length > longest.length) longest = tile.title;

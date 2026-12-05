@@ -375,7 +375,9 @@ def test_the_charter_and_the_white_paper_are_reached_from_about():
     """Out of the menu since about-menu, both are on the about page; the charter is in the
     fold besides, and both keep their own pages."""
     page = said("about.html")
-    assert '<a href="#the-white-paper">' in page and '<a href="#the-charter">' in page
+    # since ui-polish-1 (5 December 2026), on their own pages; before, by name on this one
+    assert '<a href="white-paper-november-2026.html">' in page
+    assert '<a href="charter.html">' in page
     assert 'href="/charter.html"' in said("index.html").split("<script>")[0]
     for page in ("charter.html", "white-paper.html"):
         assert (REPO / page).is_file()
@@ -392,7 +394,8 @@ def test_the_closing_of_the_white_paper_can_be_reached_by_name():
 
 def test_the_front_page_says_what_a_tile_and_an_open_door_are_where_they_are_met():
     front = said("index.html").split("<script>")[0]
-    assert "One tile for each day's events. Hover a tile to read it." in front
+    # "Tap or hover" since ui-polish-1 (5 December 2026), where it was "Hover"
+    assert "One tile for each day's events. Tap or hover a tile to read it." in front
     assert front.index("<!-- mosaic:end -->") < front.index("One tile for each day's events.")
     door = '<p class="note">A door open means someone is open to a new friendship.</p>'
     assert front.index("<!-- who:end -->") < front.index(door) < front.index("<!-- calendar:start")
@@ -410,9 +413,27 @@ def test_about_is_the_page_the_builder_makes():
 
 
 def test_about_opens_with_a_short_list_of_contents_in_order():
+    """Since ui-polish-1 (the founder's request of 5 December 2026) the list leads to the
+    white paper and the charter on their own pages, one plain line each, and the page holds
+    neither: one title, and nothing said twice."""
     page = said("about.html").replace("\r\n", "\n")
     assert "<title>About Tesserae — Tesserae</title>" in page
     assert '<p class="home"><a href="/">Tesserae</a></p>' in page
+    contents = re.search(r'<ol class="contents">(.*?)</ol>', page, re.S).group(1)
+    assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', contents) == [
+        ("white-paper-november-2026.html", "The white paper"), ("charter.html", "The charter")]
+    assert page.count("<h1") == 1 and "<section" not in page
+    also = re.search(r"</ol>\n  <p>Also: (.*?)</p>", page).group(1)
+    assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', also) == [
+        ("white-paper.html", "the September edition of the white paper"),
+        ("keepers-powers.html", "the keeper's powers"),
+        ("https://hearth.tesserae.social/commons/books", "the books: what this place costs")]
+
+
+def test_about_as_it_was_before_ui_polish_is_recovered():
+    """inline=True draws the page as it stood before ui-polish-1: both documents in full,
+    under a list of contents that leads to them by name on the page."""
+    page = build_docs.about_page(build_docs.shared_head(), inline=True).replace("\r\n", "\n")
     contents = re.search(r'<ol class="contents">(.*?)</ol>', page, re.S).group(1)
     assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', contents) == [
         ("#the-white-paper", "The white paper"), ("#the-charter", "The charter")]
@@ -466,8 +487,9 @@ def test_the_november_edition_opens_with_what_an_ai_has_here():
 
 
 def test_about_holds_the_white_paper_and_the_charter_in_full_as_their_own_pages_do():
-    """Each part is its own page's article, word for word and mark for mark."""
-    page = said("about.html")
+    """Each part is its own page's article, word for word and mark for mark: drawn inline,
+    as the page stood before ui-polish-1."""
+    page = build_docs.about_page(build_docs.shared_head(), inline=True)
     for name, place in (("white-paper-november-2026.md", "the-white-paper"),
                         ("charter.md", "the-charter")):
         own = body_between(said(build_docs.page_name(name)).replace("\r\n", "\n"),
@@ -488,7 +510,8 @@ def test_about_has_no_place_named_twice_and_every_link_leads_somewhere():
     page = said("about.html")
     places = re.findall(r'id="([^"]+)"', page)
     assert len(places) == len(set(places))
-    assert "to-the-one-who-wakes" in places
+    # the closing is on the white paper's own page since ui-polish-1
+    assert "to-the-one-who-wakes" not in places
     for where in NAMED.findall(page):
         if re.match(r"[a-z][a-z0-9+.-]*:|//", where):
             continue
@@ -529,7 +552,8 @@ def test_about_left_behind_is_not_let_through(monkeypatch):
 def test_the_about_page_before_documents_nov_is_recovered():
     """With the September edition and nothing besides, the page is drawn as it was."""
     was = build_docs.about_page(build_docs.shared_head(),
-                                parts_of=build_docs.ABOUT_PARTS_BEFORE_NOVEMBER, also=[])
+                                parts_of=build_docs.ABOUT_PARTS_BEFORE_NOVEMBER, also=[],
+                                inline=True)
     assert "<p>Also:" not in was
     assert build_docs.SOURCE % "white-paper.md" in was
     own = body_between(said("white-paper.html").replace("\r\n", "\n"),
@@ -647,8 +671,12 @@ def test_the_documents_say_improvements_told_and_seasonal_settings_as_built():
     about.html with it, and the keeper's powers describe agents' changes as improvements told
     and settings reviewed each season, not askings; checked against the code."""
     import seasons
-    for page in ("white-paper-november-2026.html", "about.html"):
-        paper = said(page).replace("&#x27;", "'")
+    # about.html held the November edition in full until ui-polish-1 (5 December 2026), and
+    # leads to it since; drawn inline, it says the same
+    inline = build_docs.about_page(build_docs.shared_head(), inline=True)
+    for page, paper in (("white-paper-november-2026.html", said("white-paper-november-2026.html")),
+                        ("about.html, inline", inline)):
+        paper = paper.replace("&#x27;", "'")
         for now in ("An improvement is on for every agent from the waking at which it is told, "
                     "and not before: it is told once, at its next waking, in a short section "
                     "called What's new",

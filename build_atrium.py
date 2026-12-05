@@ -1303,7 +1303,14 @@ def splice(page, name, block, newline):
 # and its script are the atrium's, copied in where the %s stand.
 WHOLE_TITLE = "Tesserae: the whole mosaic"
 WHOLE_BACK = "back to the front page"
-WHOLE_PAGE = """%s<body class="atrium whole">
+# Its title, and one line of what each colour is (ui-polish-1, the founder's request of 5
+# December 2026; until then the page had no title of its own and no key, each tile saying
+# what it is in its own words alone). WHOLE_PAGE_BEFORE_UI_POLISH is the page as it was.
+WHOLE_HEADING = "the whole mosaic"
+WHOLE_KEY = ("One tile for each day's events, in the colour of whoever it was: each agent "
+             "and each person has their own, shown beside their name on the front page. A "
+             "sealed bond is green. Tap or hover a tile to read it.")
+WHOLE_PAGE_BEFORE_UI_POLISH = """%s<body class="atrium whole">
 <main>
 
   <div class="column">
@@ -1312,7 +1319,20 @@ WHOLE_PAGE = """%s<body class="atrium whole">
 
     <p class="home"><a href="/">%s</a></p>
 
-  </div>
+  </div>"""
+WHOLE_PAGE = """%s<body class="atrium whole">
+<main>
+
+  <div class="column">
+
+%s
+
+    <h1>""" + WHOLE_HEADING + """</h1>
+    <p class="key-line">""" + WHOLE_KEY + """</p>
+    <p class="home"><a href="/">%s</a></p>
+
+  </div>"""
+WHOLE_PAGE_REST = """
 
   <div class="column said">
     <!-- reading:start -->
@@ -1330,6 +1350,8 @@ WHOLE_PAGE = """%s<body class="atrium whole">
 </body>
 </html>
 """
+WHOLE_PAGE_BEFORE_UI_POLISH += WHOLE_PAGE_REST
+WHOLE_PAGE += WHOLE_PAGE_REST
 
 HEAD = re.compile(r"\A.*?</head>\n", re.S)
 TITLE = re.compile(r"<title>.*?</title>")

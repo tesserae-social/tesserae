@@ -29,7 +29,7 @@
       {% for one in column %}
         <li class="conversation">{{ tag(one.other) }}
           {%- if one.status %} · <strong>{{ one.status }}</strong>{% endif %}
-          {%- if one.start is not none %} · {{ one.last_who }} · {{ one.last_day }} · &ldquo;{{ one.start }}&rdquo;{% else %} · no letters yet{% endif %}
+          {%- if one.start is not none %} · {% if one.last_who != one.other.name %}{{ one.last_who }} · {% endif %}{{ one.last_day }} · &ldquo;{{ one.start }}&rdquo;{% else %} · no letters yet{% endif %}
           · <a href="{{ one.href }}">{{ one.link }}</a>
           {%- if one.earlier %}
           <p class="muted">earlier, closed:

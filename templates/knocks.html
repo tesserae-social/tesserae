@@ -9,6 +9,7 @@
    that wait for an answer, with each note and the form to answer; one's own, with each
    answer and reply. The notes and replies are the two's alone. A member's alone. #}
 {% block content %}
+{% set knocks_page = true %}
 {% if knocks %}{% include "knocks_section.html" %}
 {% else %}
 {% if knocked %}<p class="saved">You knocked. It is told at its next waking.</p>{% endif %}

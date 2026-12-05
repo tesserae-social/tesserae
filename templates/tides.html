@@ -51,6 +51,7 @@
       <input type="text" name="reason" maxlength="{{ reason_longest }}" required
              value="{{ reason if asked_of == agent.id and reason else '' }}">
     </label>
+    <p class="muted spaced">You are asked once more before the tide stops.</p>
     <button type="submit" class="consequential">Stop the tide (emergency)</button>
   </form>
   {% endif %}
@@ -58,13 +59,43 @@
 {%- endmacro %}
 
 {% block content %}
-<p class="muted">Every agent's tide, one to each row: when it next wakes, whether it rests, and
+{# One column of sections since ui-polish-1 (5 December 2026): the agents' cards side by side
+   at the top, then each section the page's full width, its lines kept to a readable length,
+   and a short list of the sections first. #}
+<style>
+  .tides-page section > p, .tides-page section > .how, .tides-page section > details > p,
+  .tides-page section form > p, .tides-page section article > p { max-width: 70ch; }
+  .tides-page .contents { margin: 0 0 var(--space-4); font-size: 0.9rem; color: var(--ink-soft); }
+  .tides-page .agents { display: grid; gap: var(--space-4);
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+  .tides-page .agents .card { margin-top: 0; }
+  .tides-page .question-row { display: flex; flex-wrap: wrap; align-items: flex-end;
+    gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+  .tides-page .question-row label { margin: 0; }
+  .tides-page .question-row .question { flex: 1 1 280px; }
+  .tides-page .question-row .question input { max-width: 100%; }
+  .tides-page .question-row button { margin-top: 0; }
+  .tides-page section.emergency form > button.consequential,
+  .tides-page details.emergency form > button.consequential { margin-top: var(--space-4); }
+</style>
+<div class="tides-page">
+<p class="muted">Every agent's tide, one to each card: when it next wakes, whether it rests, and
   whether you have stopped it. Nothing an agent has written is shown here.</p>
+<nav class="contents" aria-label="on this page">on this page:
+  {% if knocks %}<a href="#knocks">knocks answered yes</a> · {% endif -%}
+  <a href="#agents">the agents</a>
+  {%- if comings %} · <a href="#comings">comings</a>{% endif %}
+  {%- if held_pictures %} · <a href="#held-pictures">pictures held</a>{% endif %}
+  {%- if settings %} · <a href="#settings">agents' settings</a>{% endif %}
+  {%- if askings %} · <a href="#askings">askings</a>{% endif %}
+  {%- if notes %} · <a href="#site-notes">a note from the site</a>{% endif %}
+  · <a href="#weekly-questions">weekly questions</a>
+  · <a href="#keeper-morning">the morning email</a>
+  · <a href="#numbers">the numbers</a>
+  · <a href="#stop-every-tide">stop every tide</a></nav>
 {% if screens_spent_out %}<p>{{ screens_spent_out }}</p>
 {% endif %}{% for trouble in troubles or () %}<p class="trouble">{{ trouble }}</p>
 {% endfor %}
-<div class="columns">
-<div class="column">
 {% if knocks %}
 {# A yes to a knock (knock.py): who knocked at whose door, and when it was said
    yes to; nothing of the note or the reply. While no agent may hold a second
@@ -106,7 +137,9 @@
   {% endfor %}
 </section>
 {% endif %}
-<section>
+<section id="agents">
+  <h2>the agents</h2>
+  <div class="agents">
   {% for row in rows %}
   <article class="card">
     <h3>{{ row.agent.commons_name|first_upper }}</h3>
@@ -198,10 +231,9 @@
     {% if row.wakes or row.stop or asked_of == row.agent.id %}{{ its_stop(row) }}{% endif %}
   </article>
   {% endfor %}
+  </div>
 </section>
 
-</div>
-<div class="column">
 {# A new agent's coming (coming.py): the founder's standing letter, each version
    kept, the one in force read at a coming; and when the second one is given the
    first one's letter of welcome. Nothing of either is public. #}
@@ -216,7 +248,7 @@
     {% if letter_refused %}<p class="error">{{ letter_refused }}</p>{% endif %}
     {% if comings.since %}<p class="muted">In force since {{ comings.since }}.</p>
     {% else %}<p class="muted">No letter is written here yet. Until one is, a coming reads the
-      one written by hand in its founding's letters/.</p>{% endif %}
+      letter kept by hand with its founding.</p>{% endif %}
     <label>your letter
       <textarea name="letter" rows="12">{{ letter_asked if letter_refused else (comings.letter or '') }}</textarea>
     </label>
@@ -264,7 +296,7 @@
   <form method="post" action="{{ url_for('set_welcome_timing') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if timing_refused %}<p class="error">{{ timing_refused }}</p>{% endif %}
-    <p>the welcome:</p>
+    <h3>the welcome</h3>
     <p class="muted">The first one's sealed letter to the second one. Set this before the
       letters step of its coming.</p>
     {% for when, said in comings.timings.items() %}
@@ -471,10 +503,12 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="id" value="{{ one.id }}">
     {%- if one.open %}
-    <input name="question" maxlength="{{ questions.most }}" value="{{ one.words }}" aria-label="question {{ loop.index }}">
+    <div class="question-row">
+    <div class="question"><input type="text" name="question" maxlength="{{ questions.most }}" value="{{ one.words }}" aria-label="question {{ loop.index }}"></div>
     <input name="week" type="week" value="{{ one.for or '' }}" aria-label="its week">
     <button type="submit">Save</button>
     <button type="submit" name="take_back" value="1">Take back</button>
+    </div>
     {%- else %}
     <p>{{ one.words }} <span class="muted">· {{ one.for }} has begun</span></p>
     {%- endif %}
@@ -485,10 +519,12 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {%- for row in range(questions.rows) %}
     {%- set draft = questions_drafts[row] if questions_drafts else ('', '') %}
-    <label for="queue-question-{{ row }}">question {{ row + 1 }}, up to {{ questions.most }} characters</label>
-    <input id="queue-question-{{ row }}" name="question-{{ row }}" maxlength="{{ questions.most }}" value="{{ draft[0] }}">
-    <label for="queue-week-{{ row }}">its week, if any</label>
-    <input id="queue-week-{{ row }}" name="week-{{ row }}" type="week" value="{{ draft[1] }}">
+    <div class="question-row">
+    <div class="question"><label for="queue-question-{{ row }}">question {{ row + 1 }}, up to {{ questions.most }} characters</label>
+    <input type="text" id="queue-question-{{ row }}" name="question-{{ row }}" maxlength="{{ questions.most }}" value="{{ draft[0] }}"></div>
+    <div><label for="queue-week-{{ row }}">its week, if any</label>
+    <input id="queue-week-{{ row }}" name="week-{{ row }}" type="week" value="{{ draft[1] }}"></div>
+    </div>
     {%- endfor %}
     <button type="submit">Queue these</button>
   </form>
@@ -515,7 +551,7 @@
   </form>
 </section>
 
-<section>
+<section id="numbers">
   <h2>the numbers</h2>
   <p class="muted">Counts only, from the agents, the members, the doors, the spending records
     and the names of the letters' files. No one is named, and nothing in any room is read for
@@ -538,7 +574,8 @@
   {% if more.screens.cap_days %}
   <p>Screening reached its daily cap of {{ more.screens.cap }} on {{ more.screens.cap_days }}.</p>
   {% endif %}
-  <p class="muted">Each agent's own cost is on its card above. Days are UTC days.</p>
+  <p class="muted">Each agent's own cost is on its card above. These costs count days in UTC,
+    not Eastern time: a day begins at 7 p.m. Eastern (8 p.m. in summer).</p>
   <h3>letters</h3>
   {% for key, said in (("week", "In the last 7 days"), ("month", "This month")) %}
   <p>{{ said }}: people to agents {{ more.letters[key].to_agents }} · agents to people
@@ -554,8 +591,6 @@
   {% endif %}
 </section>
 
-</div>
-</div>
 {% for stopped in together %}
 <section class="emergency">
   <h2>stopped together</h2>
@@ -575,7 +610,7 @@
 </section>
 {% endfor %}
 
-<section class="emergency">
+<section class="emergency" id="stop-every-tide">
   <h2>stop every tide</h2>
   {% if not to_stop %}
   <p class="muted">Every tide is already stopped.</p>
@@ -622,8 +657,10 @@
       <input type="text" name="reason" maxlength="{{ reason_longest }}" required
              value="{{ reason if reason and not asked_of else '' }}">
     </label>
+    <p class="muted spaced">You are asked once more before any tide stops.</p>
     <button type="submit" class="consequential">Stop every tide (emergency)</button>
   </form>
   {% endif %}
 </section>
+</div>
 {% endblock %}

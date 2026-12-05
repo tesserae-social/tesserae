@@ -1,5 +1,6 @@
 <section id="knocks">
-  <h2>knocks</h2>
+  {# on the knocks page its title says it already (ui-polish-1, 5 December 2026) #}
+  {% if not knocks_page %}<h2>knocks</h2>{% endif %}
   {% if knocked %}<p class="saved">{{ knocked_said or 'You knocked. It is told at its next waking.' }}</p>{% endif %}
   {% for one in knocks.waiting %}
   <article class="card"{% if anchors %} id="knock-{{ one.address }}"{% endif %}>

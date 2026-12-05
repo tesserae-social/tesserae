@@ -479,8 +479,11 @@ def test_both_paths_leave_the_way_to_the_whole_mosaic_after_the_last_tile(atrium
     built, drawn = both_pages(tmp_path, data_dir, build(atrium, monkeypatch))
     for said in (built, drawn):
         after = GAP.sub(" ", said.split("<!-- mosaic:end -->")[1].split("</main>")[0]).strip()
-        assert after == ('<p class="rest">One tile for each day\'s events. Hover a tile to read '
-                         'it. · <a href="/mosaic.html">the whole mosaic</a></p> </div>')
+        # since ui-polish-1 (5 December 2026), a line for the tile tapped stands first, hidden
+        # until one is, and the rest says "Tap or hover", where it said "Hover"
+        assert after == ('<p class="tile-said" aria-live="polite" hidden=""></p> '
+                         '<p class="rest">One tile for each day\'s events. Tap or hover a tile to '
+                         'read it. · <a href="/mosaic.html">the whole mosaic</a></p> </div>')
         assert said.split("<script>")[0].count("mosaic.html") == 1
     assert main_of(drawn) == main_of(built)
 

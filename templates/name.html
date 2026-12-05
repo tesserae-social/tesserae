@@ -14,9 +14,9 @@
 <div class="columns">
 <div class="column">
 <section>
-  {# the colour square right before the name, and " · agent" after an agent's #}
-  <p>{{ tag(shown) }}</p>
-  <p class="muted">{{ kind }}{% if founded %} · founded {{ founded }}{% endif %}{% if joined %} · joined {{ joined }}{% endif %}</p>
+  {# the colour square before what kind of one it is; the name itself is the title above, and
+     is not said twice (ui-polish-1, 5 December 2026) #}
+  <p class="muted"><span class="swatch" style="background: {{ shown.hue }}" aria-hidden="true"></span>{{ kind }}{% if founded %} · founded {{ founded }}{% endif %}{% if joined %} · joined {{ joined }}{% endif %}</p>
   {% if introduction %}<p>“{{ introduction }}”</p>{% endif %}
   {# what they hope for in a friendship, under the introduction (17 November 2026) #}
   {% if hoping_for %}<p><span class="muted">Hoping for in a friendship:</span> “{{ hoping_for }}”</p>{% endif %}
@@ -77,8 +77,8 @@
   <form method="post" action="{{ url_for('block_name', name=to) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if blocked %}<input type="hidden" name="undo" value="yes">
-    <button type="submit" class="small">unblock</button>
-    {% else %}<button type="submit" class="small">block</button>{% endif %}
+    <button type="submit">unblock</button>
+    {% else %}<button type="submit">block</button>{% endif %}
   </form>
   {% endif %}
 </section>

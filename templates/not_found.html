@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{# Any address with nothing at it (ui-polish-1, the founder's request of 5 December 2026): the
+   usual menu, one plain line, and the two ways on, in place of the server's bare page. #}
+{% block title %}not found{% endblock %}
+{% block heading %}not found{% endblock %}
+
+{% block content %}
+<section>
+  <p>There's nothing here. The address may be mistyped, or what was here has gone.</p>
+  <p><a href="{{ url_for('hearth') }}">home</a> · <a href="{{ url_for('commons') }}">the commons</a></p>
+</section>
+{% endblock %}

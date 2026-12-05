@@ -391,6 +391,29 @@
     color: var(--ink-soft);
   }
 
+  /* the season line begins with a capital, as every other line does (ui-polish-1, 5
+     December 2026); its words, written by build_atrium.py, are left as they are */
+  .calendar::first-letter { text-transform: uppercase; }
+
+  /* A tile tapped or pointed at, read under the mosaic (ui-polish-1, 5 December 2026): on
+     its own row after the last tile, in the column's own measure. Where the tiles stand
+     beside the words the reading line there already says it, and this line is not drawn. */
+  .tile-said {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: 100%;
+    max-width: 600px;
+    margin: var(--space-3) 0 0;
+    padding: 0 var(--space-4);
+    font-size: 0.9rem;
+    color: var(--ink);
+  }
+
+  .tile-said[hidden], [data-beside] .tile-said { display: none; }
+
+  /* what each colour is, in one line, on the whole mosaic's page */
+  .key-line { margin: var(--space-2) 0 0; font-size: 0.9rem; color: var(--ink-soft); }
+
   /* a link is the deeper tessera shade, and says so with a thin rule under it */
   a, a:visited {
     color: var(--link);
@@ -426,7 +449,7 @@
   @media (max-width: 480px) {
     main { padding: var(--space-5) var(--space-3) var(--space-6); }
     /* the columns draw in their gutters with the page; the tiles keep their own */
-    .column, .rest { padding-left: var(--space-3); padding-right: var(--space-3); }
+    .column, .rest, .tile-said { padding-left: var(--space-3); padding-right: var(--space-3); }
     .whole main { padding-top: var(--space-5); }
     .who .who-columns { grid-template-columns: 1fr; }  /* who is here: one column on a phone */
   }
@@ -470,6 +493,9 @@
   }
 
   .document p { margin: 0 0 var(--space-3); }
+
+  /* a document's line under its title, drawn as its h3 was (ui-polish-1, 5 December 2026) */
+  .document p.subtitle { margin: var(--space-4) 0 var(--space-2); font-weight: 600; }
 
   /* a document quotes the way the atrium quotes: the same words, set in from
      the margin behind a rule, and nothing else to mark them */

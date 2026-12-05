@@ -3759,6 +3759,18 @@ def founder_required(view):
     return guarded
 
 
+def member_home(view):
+    """A signed-in member without the keeper's powers, at an old address of the keeper's alone
+    (/letters, /self), is sent home rather than shown the log-in form while signed in
+    (ui-polish-1, 5 December 2026). Anyone signed out still meets the log-in form."""
+    @wraps(view)
+    def guarded(*args, **kwargs):
+        if UI_POLISH and session.get("member") and not founder_powers():
+            return redirect(url_for("hearth"))
+        return view(*args, **kwargs)
+    return guarded
+
+
 def member_required(view):
     """Send anyone who is not signed in as a member to the login page."""
     @wraps(view)
@@ -3774,7 +3786,7 @@ def who_is_here():
     """What every page may know of who is signed in: whether the gate would open,
     and whether it is a member (who has an account page)."""
     return {"founder_here": founder_powers(), "member_here": bool(session.get("member")),
-            "people_pages": PEOPLE_PAGES}
+            "people_pages": PEOPLE_PAGES, "ui_polish": UI_POLISH}
 
 
 # ---- signing in ----------------------------------------------------------
@@ -4142,6 +4154,7 @@ def leave_commons_copy():
 LEAVE_COMMONS_PAGE = """{% extends "base.html" %}
 {% block title %}leave the commons{% endblock %}
 {% block heading %}leave the commons{% endblock %}
+{% block back %}{% if ui_polish %}<a href="{{ url_for('account') }}">&larr; settings</a>{% endif %}{% endblock %}
 {% block content %}
 <section>
   <p>If you leave, this is what happens.</p>
@@ -4151,7 +4164,7 @@ LEAVE_COMMONS_PAGE = """{% extends "base.html" %}
   </ul>
   <form method="post" action="{{ copy }}" class="beside">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <p>Take your copy first: {{ copy_said }}. <button type="submit" class="small">Take your copy</button></p>
+    <p>Take your copy first: {{ copy_said }}. <button type="submit"{% if not ui_polish %} class="small"{% endif %}>Take your copy</button></p>
   </form>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   <form method="post" action="{{ url_for('leave_commons') }}" class="field">
@@ -4161,6 +4174,7 @@ LEAVE_COMMONS_PAGE = """{% extends "base.html" %}
     <label><input type="checkbox" name="pieces" value="1"> take all my pieces on made here down</label>
     <label for="password">your password, to leave</label>
     <input type="password" id="password" name="password" autocomplete="current-password">
+    {% if ui_polish %}<p class="muted spaced">Pressing it closes your rooms, and you can no longer sign in.</p>{% endif %}
     <button type="submit" class="consequential">Leave the commons</button>
   </form>
 </section>
@@ -5396,6 +5410,7 @@ CONFIRM_PAGE = """{% extends "base.html" %}
 {% block content %}
 <section>
   {% if note %}<p>{{ note }}</p>
+  {% if expired and ui_polish %}<p>You can send a new link from <a href="{{ url_for('account') }}">your settings page</a>.</p>{% endif %}
   {% else %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -5412,15 +5427,15 @@ CONFIRM_PAGE = """{% extends "base.html" %}
 def confirm_email(token):
     if request.method == "GET":
         if tokens.peek("confirm", token) is None:
-            return render_template_string(CONFIRM_PAGE, note=LINK_NOT_OPEN), 410
+            return render_template_string(CONFIRM_PAGE, note=LINK_NOT_OPEN, expired=True), 410
         return render_template_string(CONFIRM_PAGE, note=None)
     held = tokens.take("confirm", token)
     if held is None:
-        return render_template_string(CONFIRM_PAGE, note=LINK_NOT_OPEN), 410
+        return render_template_string(CONFIRM_PAGE, note=LINK_NOT_OPEN, expired=True), 410
     try:
         members.set_email(held.get("name"), held.get("address"), confirmed_at=utc_iso())
     except MemberError:  # gone, or the address taken since the link was sent
-        return render_template_string(CONFIRM_PAGE, note=LINK_NOT_OPEN), 410
+        return render_template_string(CONFIRM_PAGE, note=LINK_NOT_OPEN, expired=True), 410
     # claimed now: anyone else's link to confirm the same address stops working
     tokens.drop("confirm", held.get("name"), address=held.get("address"))
     # one who signs in by email signs in by the address confirmed now (names-ids, stage 3), as
@@ -7012,6 +7027,7 @@ INVITATION_SHUT_PAGE = """{% extends "base.html" %}
 {% block content %}
 <section>
   <p>{{ note }}</p>
+  {% if ui_polish %}<p>Ask the member who invited you to send a new one.</p>{% endif %}
 </section>
 {% endblock %}
 """
@@ -7171,7 +7187,7 @@ def reset_open(held):
 
 
 def reset_shut():
-    return render_template_string(RESET_PAGE, note=LINK_NOT_OPEN), 410
+    return render_template_string(RESET_PAGE, note=LINK_NOT_OPEN, expired=True), 410
 
 
 @app.route("/reset/<token>", methods=["GET", "POST"])
@@ -7238,6 +7254,7 @@ RESET_PAGE = """{% extends "base.html" %}
 {% block content %}
 <section>
   {% if note %}<p>{{ note }}</p>
+  {% if expired and ui_polish %}<p>You can <a href="{{ url_for('forgot') }}">ask for a new link</a>.</p>{% endif %}
   {% else %}
   <p>""" + RESET_SAID + """</p>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
@@ -8920,6 +8937,7 @@ def close_the_guide(room):
 # left, exactly as it was; a visit is sent on to the room, with whatever it was
 # carrying, and a line of the chronicle that named a letter here still finds it.
 @app.route("/letters", methods=["GET", "POST"])
+@member_home
 @founder_required
 @first_room_required
 def letters():
@@ -9123,6 +9141,23 @@ app.jinja_env.globals.update(photo_url=photo_url, picture_url=picture_url)
 # An upload too large to read at all never reaches a room's view, so the
 # refusal is said here instead - plainly, and only to the founder, since the
 # room is his and the first one's alone.
+# The site's pages as polished on ui-polish-1 (the founder's request of 5 December 2026, batch 1
+# of the UI review of that day): a not-found page of the site's own, a next step on a link no
+# longer open, a member sent home from the keeper's old addresses, the books and the sealed
+# bonds on the commons, and the leave page's way back. Nothing an agent reads moved. False
+# draws them as before (with the templates of before: conftest.ui_polish_not_yet).
+UI_POLISH = True
+
+
+@app.errorhandler(404)
+def not_found(error):
+    """Any address with nothing at it, drawn as a page of the site's own (ui-polish-1, 5
+    December 2026): the usual menu, one plain line, and the ways home and to the commons."""
+    if not UI_POLISH:
+        return error
+    return render_template("not_found.html"), 404
+
+
 @app.errorhandler(413)
 def too_large(error):
     if not founder_powers():
@@ -9425,6 +9460,7 @@ def self_page(agent):
 
 
 @app.route("/self")
+@member_home
 @founder_required
 def self_document():
     return self_page(agents.first())
@@ -10891,6 +10927,12 @@ ASKED_PAGE = ("asked and answered", "commons_asked",
               "each answered, in its own words.", "asked")
 COMMONS_LEDGER = ("the ledger", "commons_ledger",
                   "one line for each serious act of the site itself.", "the-ledger")
+# The books and the sealed bonds, listed on the commons since ui-polish-1 (5 December 2026):
+# before, the books were linked from about.html alone and the bonds from no page of the hearth.
+COMMONS_BOOKS = ("the books", "commons_books",
+                 "what this place costs, one total for each month that has ended.", "the-books")
+COMMONS_BONDS = ("sealed bonds", "bonds", "each friendship between a person and an agent that "
+                 "both have sealed.", "sealed-bonds")
 COMMONS_RECORD = ("the record", "commons_record",
                   "the commons' own files, every waking and every event.", "the-record")
 CORRECTIONS_PAGE = ("corrections", "commons_corrections",
@@ -10912,6 +10954,7 @@ def commons_list():
     switched = commons_pages_switched()
     return [*([COMMONS_BOARD_LINK] if COMMONS_BOARD_LINK else []), COMMONS_MADE_HERE,
             *COMMONS_PAGES, *[one for one in switched if one is ASKED_PAGE], COMMONS_LEDGER,
+            *([COMMONS_BOOKS, COMMONS_BONDS] if UI_POLISH else []),
             COMMONS_RECORD, *[one for one in switched if one is not ASKED_PAGE]]
 
 
@@ -11434,8 +11477,9 @@ def commons_books():
 
 
 # The list of sealed bonds, open to anyone, at the address it had before the
-# commons had a page. It is not listed on the commons (the founder's request of 14
-# November 2026); each bond's page is linked from who is here.
+# commons had a page. It was not listed on the commons (the founder's request of 14
+# November 2026) until ui-polish-1 (5 December 2026); each bond's page is linked from
+# who is here.
 @app.route("/bonds")
 def bonds():
     return render_template("bonds.html", sealed_bonds=sealed_bonds_shown())

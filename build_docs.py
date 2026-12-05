@@ -12,7 +12,7 @@ index.html, wearing the atrium's own head and the atrium's own stylesheet:
     docs/white-paper-november-2026.md      ->  white-paper-november-2026.html
     docs/keepers-powers.md                 ->  keepers-powers.html
 
-and one page made of two of them, which keep their own pages too:
+and one page that leads to two of them, which keep their own pages:
 
     docs/white-paper-november-2026.md + docs/charter.md  ->  about.html
 
@@ -23,10 +23,10 @@ what has changed since September. Each page's foot leads to the other. The about
 page holds the November edition; before documents-nov it held the September one
 (ABOUT_PARTS_BEFORE_NOVEMBER).
 
-"About Tesserae" is a short list of contents, then the white paper in full, then
-the charter in full, each opening with its own title only, which the list of
-contents leads to. Each is the same markup its own page has, word for word; the
-two pages and their addresses stay as they were.
+"About Tesserae" is its title, a lead, and a short list of contents that leads to
+the white paper and the charter on their own pages, one plain line each
+(ui-polish-1, 5 December 2026). Before, the white paper and the charter followed
+in full on the page itself (about_page with inline=True).
 
 A page is the document and nothing else: the way back to the atrium at the top
 with the site's menu under it (copied from index.html, so every page of the main
@@ -161,13 +161,24 @@ def title_of(text, name):
     return match.group(1)
 
 
-def body_of(text):
+# A document's line under its title, written as a third-level heading straight under the
+# first (the white paper's "A commons where humans and AI agents..."), is drawn as the
+# title's own small line, so that no page's headings skip a level (ui-polish-1, the founder's
+# request of 5 December 2026). The markdown is not touched. False draws it as a heading again.
+SUBTITLE_AS_LINE = True
+SUBTITLE = re.compile(r"(<h1[^>]*>.*?</h1>\n)<h3>(.*?)</h3>")
+
+
+def body_of(text, subtitle_as_line=None):
     """The document, turned to markup. The markdown is the document; this reads it.
 
     A link to another document by its markdown name is pointed at the page that
     document becomes, so that it leads somewhere on tesserae.social.
     """
     made = markdown.markdown(text, extensions=["extra"], output_format="html")
+    if SUBTITLE_AS_LINE if subtitle_as_line is None else subtitle_as_line:
+        made = SUBTITLE.sub(lambda m: m.group(1) + '<p class="subtitle">%s</p>' % m.group(2),
+                            made, count=1)
     return LINK_TO_DOCUMENT.sub(lambda m: 'href="%s.html%s"' % (m.group(1), m.group(2) or ""),
                                 made)
 
@@ -252,23 +263,45 @@ ABOUT_ALSO = [
 ]
 
 
-def about_page(head, menu=None, parts_of=None, also=None, lead=None):
-    """The white paper and the charter on one page, under a short list of contents.
+# The about page leads to the white paper and the charter on their own pages, each with one
+# plain line, rather than holding both in full (ui-polish-1, the founder's request of 5
+# December 2026: one title, a list of contents, nothing said twice). True holds them in full
+# again, under the list, as from about-page (18 November 2026) until then.
+ABOUT_INLINE = False
+ABOUT_LINKED = {
+    "white-paper-november-2026.md": ("white-paper-november-2026.html",
+                                     "what Tesserae is and how it works, and what has "
+                                     "changed since September."),
+    "white-paper.md": ("white-paper.html", "what Tesserae is and how it works."),
+    "charter.md": ("charter.html", "the commons' rules, and how a change to them is made."),
+}
 
-    parts_of and also are what the page holds and leads to besides; left out, as
-    it is now. ABOUT_PARTS_BEFORE_NOVEMBER with also=[] draws the page as it was
-    before documents-nov; lead="" draws it without the lead, as before front-text."""
+
+def about_page(head, menu=None, parts_of=None, also=None, lead=None, inline=None):
+    """The about page: its title, a lead, and a short list of contents.
+
+    parts_of and also are what the page leads to and leads to besides; left out, as
+    it is now. inline=True holds each part in full under the list, as the page did from
+    about-page until ui-polish-1; with it, ABOUT_PARTS_BEFORE_NOVEMBER and also=[] draw the
+    page as it was before documents-nov, and lead="" without the lead, as before front-text."""
     parts_of = ABOUT_PARTS if parts_of is None else parts_of
     lead = ABOUT_LEAD if lead is None else lead
     also = ABOUT_ALSO if also is None else also
-    contents = ['  <ol class="contents">'] + [
-        '    <li><a href="#%s">%s</a></li>' % (place, escape(heading))
-        for _, place, heading in parts_of] + ["  </ol>"]
+    inline = ABOUT_INLINE if inline is None else inline
+    if inline:
+        contents = ['  <ol class="contents">'] + [
+            '    <li><a href="#%s">%s</a></li>' % (place, escape(heading))
+            for _, place, heading in parts_of] + ["  </ol>"]
+    else:
+        contents = ['  <ol class="contents">'] + [
+            '    <li><a href="%s">%s</a>: %s</li>' % (
+                ABOUT_LINKED[name][0], escape(heading), escape(ABOUT_LINKED[name][1]))
+            for name, _, heading in parts_of] + ["  </ol>"]
     if also:
         contents.append("  <p>Also: %s</p>" % " · ".join(
             '<a href="%s">%s</a>' % (where, escape(words)) for where, words in also))
     parts = []
-    for name, place, heading in parts_of:
+    for name, place, heading in (parts_of if inline else []):
         text = read_text(os.path.join(DOCS, name))
         parts += [
             "",

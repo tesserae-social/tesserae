@@ -20,9 +20,9 @@ import hashlib
 import pytest
 
 from conftest import a_day_here, page, post, write, write_json
-from test_first_one_fingerprints import PAGES, a_lived_world
-from test_pages_by_agent import (OLD, a_second_room, agent_pages, alder, ask,  # noqa: F401
-                                 hazel, hearth, scratch_registry, shown_with_the_tides, zipped)
+from test_first_one_fingerprints import a_lived_world
+from test_pages_by_agent import (OLD, PAGES_BEFORE_UI_POLISH, a_second_room, agent_pages,  # noqa: F401
+                                 alder, ask, hazel, hearth, scratch_registry, shown_with_the_tides, zipped)
 from test_rooms_for_any_agent import as_refused, member_vaults, tree_hash  # noqa: F401
 
 # Words planted in the scratch one's record, none of which the keeper may ever be shown.
@@ -324,15 +324,17 @@ HELD = ("/", "/rooms/first", "/letters", "/self", "/attendances", "/chronicle", 
 def test_the_first_one_s_pages_hold_stage_0_s_fingerprints_beside_the_keeper_s_view(
         hearth, founder, wake, room, commons, data_dir, packet, monkeypatch):
     from conftest import letter_events_not_yet  # the pages held were cut with the letter's line
+    from conftest import ui_polish_not_yet  # and before ui-polish-1 (5 December 2026)
     letter_events_not_yet(hearth, monkeypatch)
+    ui_polish_not_yet(hearth, monkeypatch)
     a_lived_world(founder, wake, room, commons)
     a_planted_record(data_dir, packet)
     assert {address: shown_with_the_tides(founder.get(address)) for address in HELD} == {
-        address: PAGES[address] for address in HELD}
+        address: PAGES_BEFORE_UI_POLISH[address] for address in HELD}
     post(founder, "/agents/second/stop-tide", data={"reason": "a test", "confirm": "yes"})
     post(founder, "/agents/second/lift-stop")
     assert {address: shown_with_the_tides(founder.get(address)) for address in HELD} == {
-        address: PAGES[address] for address in HELD}
+        address: PAGES_BEFORE_UI_POLISH[address] for address in HELD}
 
 
 def test_an_empty_reply_is_said_to_the_keeper_and_on_the_tides(planted, founder):

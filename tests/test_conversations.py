@@ -48,9 +48,10 @@ def test_two_columns_one_line_for_each_with_its_way_in(
     theirs = said[said.index("They wrote last"):said.index("You wrote last")]
     assert theirs.index("WREN&#39;S NOTE") < theirs.index("ITS ANSWER")
     # the line: who wrote last, the day, the first few words
-    assert ("the first one · 5 October 2026 · "
+    # ui-polish-1 (5 December 2026): who wrote last is left out when it is the name just shown
+    assert ("the first one</a> · agent · 5 October 2026 · "
             "&ldquo;ITS ANSWER to the founder. AND A SECOND PARAGRAPH.&rdquo;") in said
-    assert "wren · 8 October 2026 · &ldquo;WREN&#39;S NOTE&rdquo;" in said
+    assert "wren</a> · 8 October 2026 · &ldquo;WREN&#39;S NOTE&rdquo;" in said
     # no message in full, no fold: the knock, its answer and the founder's letter are not drawn
     for gone in ("MY FIRST LETTER", "WREN&#39;S KNOCK", "COME IN", "<details class=\"conversation\"",
                  'class="post mine"'):

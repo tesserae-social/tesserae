@@ -22,7 +22,8 @@ from test_hearth_bonds import answered_yes, propose, sealed, through_the_thresho
 MEMBER = "birch"
 
 # the bench, taken away on 14 November 2026, is in no menu
-A_VISITOR = "tesserae.social · log in · the commons"
+# ui-polish-1 (5 December 2026): a visitor's line is the public site's own menu
+A_VISITOR = "tesserae.social · about · the commons · how to join · log in"
 # the founder's decision of 10 November 2026: fewer pages in the menus; tesserae.social
 # first since 15 November 2026, in both, so both begin the same way
 A_MEMBER = "tesserae.social · home · settings · the commons · log out"
@@ -142,7 +143,11 @@ def test_the_line_leads_where_it_says(hearth, monkeypatch, visitor, member, as_b
     drawn(hearth, monkeypatch, as_before)
     said = page(visitor.get("/board"))
     line = top_line(said, as_before)
-    assert re.findall(r'href="([^"]+)"', line) == ["https://tesserae.social", "/login", "/commons"]
+    # the public site's menu since ui-polish-1 (5 December 2026); before it, as it was
+    assert re.findall(r'href="([^"]+)"', line) == (
+        ["https://tesserae.social", "/login", "/commons"] if as_before else
+        ["https://tesserae.social", "https://tesserae.social/about.html", "/commons",
+         "https://tesserae.social/the-door.html", "/login"])
     said = page(visitor.get("/commons"))
     line = top_line(said, as_before)
     assert '<span class="here">the commons</span>' in line  # where you stand is no link
@@ -377,10 +382,17 @@ def test_a_visitor_is_turned_away_from_a_room(visitor, room):
 
 def test_a_plain_member_is_turned_away_from_a_room_that_is_not_theirs(member, founder, room):
     letter(room, "outgoing", "to-founder-2026-10-14T06-30-00Z", "FOR THE FOUNDER ALONE.\n")
-    for path in ("/rooms/first", "/letters"):
-        answer = member.get(path)
-        assert to_login(answer), path
-        assert "FOR THE FOUNDER ALONE" not in page(answer)
+    answer = member.get("/rooms/first")
+    assert to_login(answer)
+    assert "FOR THE FOUNDER ALONE" not in page(answer)
+    # ui-polish-1 (5 December 2026): a signed-in member at /letters is sent home, not to the
+    # log-in form; still refused, shown nothing of it, and a letter posted there is not left
+    answer = member.get("/letters")
+    assert answer.status_code == 302 and answer.headers["Location"] == "/"
+    assert "FOR THE FOUNDER ALONE" not in page(answer)
+    answer = post(member, "/letters", data={"letter": "Let me in."},
+                  content_type="multipart/form-data")
+    assert answer.status_code == 302 and answer.headers["Location"] == "/"
     assert to_login(post(member, "/rooms/first", data={"letter": "Let me in."},
                          content_type="multipart/form-data"))
     assert not list((room / "letters" / "incoming").iterdir())
@@ -454,7 +466,9 @@ def test_letters_sends_the_keeper_on_to_the_room(founder):
 
 def test_letters_sends_anyone_else_to_the_login_page(visitor, member):
     assert to_login(visitor.get("/letters"))
-    assert to_login(member.get("/letters"))
+    # ui-polish-1 (5 December 2026): a signed-in member is sent home instead, still refused
+    answer = member.get("/letters")
+    assert answer.status_code == 302 and answer.headers["Location"] == "/"
 
 
 def test_a_letter_posted_to_the_old_address_is_still_left(founder, clock, room):

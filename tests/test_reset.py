@@ -105,7 +105,8 @@ def sent_link(client, outbox, given=MEMBER):
 
 def test_the_login_page_offers_the_email_link_alone(visitor):
     said = page(visitor.get("/login"))
-    assert '<p class="muted">Forgotten your password? <a href="/forgot">We can email you a link.</a></p>' in said
+    # ui-polish-1 (5 December 2026) puts space above the line: class "muted spaced"
+    assert '<p class="muted spaced">Forgotten your password? <a href="/forgot">We can email you a link.</a></p>' in said
     assert "twelve words" not in said
 
 

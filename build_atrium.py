@@ -1303,11 +1303,11 @@ def splice(page, name, block, newline):
 # and its script are the atrium's, copied in where the %s stand.
 WHOLE_TITLE = "Tesserae: the whole mosaic"
 WHOLE_BACK = "back to the front page"
-# Its title, and one line of what each colour is (ui-polish-1, the founder's request of 5
+# Its title, and one line of what each color is (ui-polish-1, the founder's request of 5
 # December 2026; until then the page had no title of its own and no key, each tile saying
 # what it is in its own words alone). WHOLE_PAGE_BEFORE_UI_POLISH is the page as it was.
 WHOLE_HEADING = "the whole mosaic"
-WHOLE_KEY = ("One tile for each day's events, in the colour of whoever it was: each agent "
+WHOLE_KEY = ("One tile for each day's events, in the color of whoever it was: each agent "
              "and each person has their own, shown beside their name on the front page. A "
              "sealed bond is green. Tap or hover a tile to read it.")
 WHOLE_PAGE_BEFORE_UI_POLISH = """%s<body class="atrium whole">

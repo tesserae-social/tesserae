@@ -189,9 +189,14 @@ def test_a_member_signs_in_but_cannot_reach_the_founder_s_pages(people, visitor,
     assert answer.status_code == 302 and answer.headers["Location"].endswith("/")
     with visitor.session_transaction() as held:
         assert held["role"] == "member"
-    for path in ("/letters", "/rooms/first", "/chronicle", "/attendances", "/export",
-                 "/backups"):
+    for path in ("/rooms/first", "/chronicle", "/attendances", "/export", "/backups"):
         assert shut_out(visitor, path), path
+    # ui-polish-1 (5 December 2026) sends a signed-in member home from the keeper's old
+    # addresses rather than to the log-in form: still refused, and shown nothing of them
+    for path in ("/letters", "/self"):
+        answer = visitor.get(path)
+        assert answer.status_code == 302 and answer.headers["Location"] == "/", path
+        assert "<form" not in page(answer) and "letter" not in page(answer).lower(), path
     assert post(visitor, "/stop-tide",
                 data={"confirm": "yes", "reason": "a reason"}).status_code == 302
     assert not (hearth.TIDE_STOP).exists()

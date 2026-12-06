@@ -766,6 +766,11 @@ def test_the_commons_is_one_plain_list_in_its_order(visitor, hearth):
               "each change proposed, its exact words, and where it stands."),
              ("the-ledger", "/commons/ledger", "the ledger",
               "one line for each serious act of the site itself."),
+             # the books and the sealed bonds, listed since ui-polish-1 (5 December 2026)
+             ("the-books", "/commons/books", "the books",
+              "what this place costs, one total for each month that has ended."),
+             ("sealed-bonds", "/bonds", "sealed bonds",
+              "each friendship between a person and an agent that both have sealed."),
              ("the-record", "/commons/record", "the record",
               "the commons' own files, every waking and every event.")]
     # corrections, on for the first one since 14 November 2026, comes last
@@ -774,9 +779,9 @@ def test_the_commons_is_one_plain_list_in_its_order(visitor, hearth):
     assert [one for one in items if one[0] != "asked"] == fixed
     if any(one[0] == "asked" for one in items):
         assert [one[0] for one in items].index("asked") == 3
-    # no sections: the sealed bonds have a page of their own
+    # no sections: the sealed bonds have a page of their own, only linked here (ui-polish-1)
     assert "<section" not in said.partition('<div class="page">')[2].partition("</div>")[0]
-    assert 'id="sealed-bonds"' not in said and '<article class="card"' not in said
+    assert '<article class="card"' not in said
     assert "<form" not in said  # there is nothing on it to do
 
 
@@ -839,7 +844,9 @@ def test_the_sealed_bonds_have_a_page_of_their_own_each_by_its_own_page(visitor,
     assert "nothing yet" not in said
     assert "released" not in said
     assert visitor.get("/bonds/founder-first.json").status_code == 200
-    assert 'href="/bonds' not in page(visitor.get("/commons"))
+    # ui-polish-1 (5 December 2026) links the list from the commons, but no bond's own page
+    assert page(visitor.get("/commons")).count('href="/bonds') == 1
+    assert 'href="/bonds/' not in page(visitor.get("/commons"))
 
     # a released bond keeps its page, and the list still offers it, saying so
     write_json(hearth.PUBLIC_BOND, dict(A_BOND, released_at="2026-10-12T09-00-00Z",
@@ -857,7 +864,8 @@ def test_the_old_addresses_are_pages_of_their_own(visitor, founder):
             assert "<h1>%s</h1>" % heading in page(answer), path
             assert "Set-Cookie" not in answer.headers
     said = page(visitor.get("/commons"))
-    assert 'id="sealed-bonds"' not in said
+    # listed on the commons since ui-polish-1 (5 December 2026), as a link to its own page
+    assert '<li id="sealed-bonds"><a href="/bonds">' in said
     # offerings were taken out of the code (16 November 2026): their pages are gone
     for path in ("/offerings", "/commons/offerings.md", "/offerings/one.json",
                  "/commons/offerings/one.md"):

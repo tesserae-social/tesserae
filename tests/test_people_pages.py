@@ -103,7 +103,8 @@ def test_a_knock_that_waits_is_a_line_and_in_full_on_the_knocks_page(
     world.wake(NOT_YET)
     said = home(world)
     theirs = said[said.index("They wrote last"):said.index("You wrote last")]
-    assert "<strong>not yet</strong> · the second one" in theirs
+    # ui-polish-1 (5 December 2026): the name is shown once, before the status, not again after
+    assert "the second one</a> · agent · <strong>not yet</strong> · 15 October 2026" in theirs
     # answered yes: its room is the line, and the knock no longer is
     world.clock.shift(days=31)
     knock_at(world, note="AGAIN")

@@ -25,7 +25,8 @@ import pytest
 
 import agents
 from conftest import Turn, block, blocks, load, page, post, write, write_json
-from test_first_one_fingerprints import FORM_TOKEN, PAGES, SAID, a_lived_world, fixed_keys, seeded
+from test_first_one_fingerprints import (FORM_TOKEN, PAGES, SAID, UI_POLISH_BEFORE, a_lived_world,
+                                         fixed_keys, seeded)
 from test_rooms_for_any_agent import (ALDER, ALDER_DID, HAZEL, as_refused, member_vaults,  # noqa: F401
                                       signed_in, tree_hash)
 
@@ -176,15 +177,24 @@ def shown(answer):
 # agent or many, and the fingerprints were cut again with it in. Since there were
 # fewer pages (10 November 2026) it comes first in that menu, before backups.
 TIDES_ENTRY = '<a href="/tides">tides</a> · '
+# ui-polish-1 (5 December 2026) puts each menu's dot in a span of its own, on purpose
+TIDES_ENTRY_POLISHED = '<a href="/tides">tides</a><span class="dot"> · </span>'
 
 
 def shown_with_the_tides(answer):
     """A page as shown takes it, with the keeping menu's entry for the tides there
     exactly once wherever the keeping menu is, and nowhere else."""
     said = page(answer)
-    assert said.count(TIDES_ENTRY) == (1 if 'aria-label="keeping"' in said else 0)
-    assert said.count("/tides") == said.count(TIDES_ENTRY)
+    entries = said.count(TIDES_ENTRY) + said.count(TIDES_ENTRY_POLISHED)
+    assert entries == (1 if 'aria-label="keeping"' in said else 0)
+    assert said.count("/tides") == entries
     return shown(answer)
+
+
+# PAGES as held before ui-polish-1 (5 December 2026), which recut eight of them for their look
+# alone: drawn with conftest.ui_polish_not_yet, every page comes back as it was held.
+PAGES_BEFORE_UI_POLISH = {address: UI_POLISH_BEFORE.get("PAGES[%r]" % address, held)
+                          for address, held in PAGES.items()}
 
 
 # ---- the first one's pages, where they always were -------------------------
@@ -229,11 +239,12 @@ def test_the_old_addresses_render_the_first_one_s_pages_as_stage_0_held_them(
     site-design, part 8 (17 November 2026), and are held so (conftest.letter_events_not_yet);
     as now, /rooms/first, /chronicle and /chronicle.md are held in
     test_first_one_fingerprints.LETTERS_IN_ACTS."""
-    from conftest import letter_events_not_yet
+    from conftest import letter_events_not_yet, ui_polish_not_yet
     letter_events_not_yet(hearth, monkeypatch)
+    ui_polish_not_yet(hearth, monkeypatch)  # stage 0's pages, as held before ui-polish-1
     a_lived_world(founder, wake, room, commons)
     before = {address: shown_with_the_tides(founder.get(address)) for address in HELD}
-    assert before == {address: PAGES[address] for address in HELD}
+    assert before == {address: PAGES_BEFORE_UI_POLISH[address] for address in HELD}
 
     a_second_agent_woken(data_dir, monkeypatch, clock)
     assert "the scratch one" in (commons / "heartbeats.md").read_text(encoding="utf-8")

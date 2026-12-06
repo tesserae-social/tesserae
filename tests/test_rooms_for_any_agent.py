@@ -444,9 +444,14 @@ FIRST_ROOM_ONLY = [
 def test_the_first_one_s_room_s_own_forms_and_files_refuse_a_non_party(
         world, alder, hazel, method, path, form):
     before = tree_hash(world)
+    # ui-polish-1 (5 December 2026) sends a signed-in member at /letters itself home rather
+    # than to the log-in form: refused all the same, shown nothing, and nothing written
+    sent = "/" if path == "/letters" else "/login"
     for client in (alder, hazel):
         refused = as_refused(ask(client, method, path, form))
-        assert refused[0] == 302 and refused[1].endswith("/login"), path
+        assert refused[0] == 302 and refused[1].endswith(sent), path
+        if sent == "/":
+            assert refused[1] == "/" and "<form" not in refused[2], path
     assert tree_hash(world) == before
 
 

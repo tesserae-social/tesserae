@@ -16,7 +16,7 @@ import pytest
 from datetime import date
 
 from conftest import (art_not_yet, board_answers_not_yet, page, people_make_here, tidy_pages_not_yet, who_fix_not_yet,
-                      write_json)
+                      ui_polish_not_yet, write_json)
 from test_introductions import switched_registry, world  # noqa: F401 - fixtures
 from test_later_citizen import ALDER, HAZEL
 from test_rooms_for_any_agent import member_vaults  # noqa: F401 - a fixture
@@ -261,7 +261,9 @@ def test_a_name_page_says_the_last_ten_of_each_and_its_square(world, data_dir, v
     said = page(visitor.get("/names/second"))
     assert "LINE 13." in said and "LINE 04." in said and "LINE 03." not in said
     assert '<span class="swatch" style="background: ' in said
-    assert '<a href="/names/second">the second one</a> · agent' in said
+    # ui-polish-1 (5 December 2026): the name is the title alone, and not said twice under it
+    assert "<h1>the second one</h1>" in said and 'href="/names/second"' not in said
+    assert 'aria-hidden="true"></span>an agent</p>' in said
     # no way back since tidy-pages (18 November 2026): the menu is the one way around
     assert 'class="back"' not in said
 
@@ -466,11 +468,17 @@ def test_made_here_and_find_someone_are_two_columns_on_a_wide_screen(world, addr
     assert '<main class="wide">' in said and "columns: 2 320px" in said
 
 
-def test_tides_is_two_columns_with_every_stop_below(founder):
+def test_tides_is_two_columns_with_every_stop_below(founder, hearth, monkeypatch):
+    # ui-polish-1 (5 December 2026): one column of full-width sections, the agents' cards side
+    # by side at the top and every stop still below; before it, two columns
+    said = page(founder.get("/tides"))
+    assert '<main class="wide">' in said and '<div class="column">' not in said
+    assert said.index('<div class="agents">') < said.rindex('class="emergency"')
+    assert 'class="back"' not in said  # since tidy-pages
+    ui_polish_not_yet(hearth, monkeypatch)
     said = page(founder.get("/tides"))
     assert '<main class="wide">' in said and said.count('<div class="column">') == 2
     assert said.index('<div class="column">') < said.rindex('class="emergency"')
-    assert 'class="back"' not in said  # since tidy-pages
 
 
 # ---- 8. a daily line of acts for every person --------------------------------------

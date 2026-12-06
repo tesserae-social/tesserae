@@ -139,7 +139,11 @@ def test_the_right_words_and_a_new_password_sign_the_keeper_in(people, visitor):
 def test_a_member_goes_where_login_sends_a_member(people, visitor):
     answer = recover(visitor, MEMBER, people.phrases[MEMBER])
     assert answer.status_code == 302 and answer.headers["Location"].endswith("/")
-    assert shut_out(visitor)
+    # signed in as a member, still kept from the keeper's pages; since ui-polish-1 (5 December
+    # 2026) a member at /letters is sent home rather than to the log-in form
+    assert shut_out(visitor, "/rooms/first")
+    answer = visitor.get("/letters")
+    assert answer.status_code == 302 and answer.headers["Location"] == "/"
 
 
 def test_the_words_are_taken_however_they_are_written(people, visitor):

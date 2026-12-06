@@ -14,7 +14,7 @@ import json
 from datetime import date
 
 import books
-from conftest import page, write
+from conftest import page, ui_polish_not_yet, write
 
 
 def spending_day(data, day, *lines):
@@ -99,7 +99,10 @@ def test_files_that_are_not_a_day_are_passed_over(env, data_dir):
     assert books.days_kept() == [date(2026, 9, 1)]
 
 
-def test_the_commons_does_not_list_it_so_the_commons_does_not_move(visitor):
+def test_the_commons_does_not_list_it_so_the_commons_does_not_move(hearth, visitor, monkeypatch):
+    # ui-polish-1 (5 December 2026) lists the books on the commons on purpose; before it, not
+    assert "/commons/books" in page(visitor.get("/commons"))
+    ui_polish_not_yet(hearth, monkeypatch)
     assert "/commons/books" not in page(visitor.get("/commons"))
 
 

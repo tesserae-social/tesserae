@@ -27,7 +27,7 @@ import agents
 from conftest import a_day_here, lines_of, load, page, post, read_json, write_json
 from test_first_one_fingerprints import LETTERS_IN_ACTS, PAGES, a_lived_world, fixed_keys
 from test_keeper_view import NEVER, a_planted_record, content
-from test_pages_by_agent import HELD, SECOND, shown, shown_with_the_tides
+from test_pages_by_agent import HELD, PAGES_BEFORE_UI_POLISH, SECOND, shown, shown_with_the_tides
 from test_tides_for_any_agent import RHYTHM, one_turn
 
 SECOND_WAKES = {**SECOND, "wakes": True}
@@ -127,7 +127,8 @@ def test_each_row_shows_the_same_few_things_of_every_agent(hearth, founder, data
                 "words": "THE WORDS OF ITS REST"})
     post(founder, "/stop-tide", data={"reason": "the first one's own stop", "confirm": "yes"})
     said = tides_page(founder)
-    assert ("Every agent's tide, one to each row: when it next wakes, whether it rests, and\n"
+    # ui-polish-1 (5 December 2026) draws each agent's tide as a card, and says so
+    assert ("Every agent's tide, one to each card: when it next wakes, whether it rests, and\n"
             "  whether you have stopped it. Nothing an agent has written is shown here.") in said
     for name in ("The first one", "The scratch one", "The sleeping one"):
         assert "<h3>%s</h3>" % name in said
@@ -441,8 +442,9 @@ def test_with_more_than_one_agent_each_page_gains_the_one_entry(hearth, founder,
 
 def test_the_pages_held_before_part_8_are_the_same_with_the_letter_s_line(
         hearth, founder, wake, room, commons, monkeypatch):
-    from conftest import letter_events_not_yet
+    from conftest import letter_events_not_yet, ui_polish_not_yet
     letter_events_not_yet(hearth, monkeypatch)
+    ui_polish_not_yet(hearth, monkeypatch)  # the pages as held before ui-polish-1 too
     a_lived_world(founder, wake, room, commons)
     assert {address: shown_with_the_tides(founder.get(address)) for address in HELD} == {
-        address: PAGES[address] for address in HELD}
+        address: PAGES_BEFORE_UI_POLISH[address] for address in HELD}

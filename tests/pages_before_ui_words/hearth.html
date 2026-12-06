@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}the hearth{% endblock %}
+{% block heading %}the hearth{% endblock %}
+{# two columns on a wide screen (15 November 2026) when there is anything beside the
+   correspondences: those on the left, knocks and the door, a setting, on the right #}
+{% block main_class %}{% if knocks or door or open_doors or who_here or conversations is not none %} class="wide"{% endif %}{% endblock %}
+
+{# Home, and a member's alone: their correspondences, one card each, and below
+   them their own door. A visitor is sent to the login page before this is
+   drawn. The way to the commons is in the menu, on every page. #}
+{% from "_tag.html" import tag %}
+{# the rooms section, drawn in the left column with the cards, or above both with
+   conversations #}
+{% macro rooms_section() %}{# One card for each correspondence: who it is with, the latest letter, what is
+   waiting, and how the bond stands. Said in words, and nothing is counted. #}
+<section class="rooms">
+  <h2>your correspondences</h2>
+  {% for line in left_lines or () %}<p>{{ line }}</p>
+  {% endfor %}{% if conversations is not none %}{% set theirs, mine = conversations %}
+  {% if theirs or mine %}<div class="columns conversations">
+    {% for head, column in ((conversation_heads[0], theirs), (conversation_heads[1], mine)) %}
+    <div class="column">
+      <h3>{{ head }}</h3>
+      {# one line for each person (people-pages, 25 November 2026): who, a short status where
+         there is one, who wrote last and when, the first few words, and the way in, on the
+         line itself; rooms left with the same one beneath it, earlier and closed #}
+      <ul class="lines conversations-lines">
+      {% for one in column %}
+        <li class="conversation">{{ tag(one.other) }}
+          {%- if one.status %} · <strong>{{ one.status }}</strong>{% endif %}
+          {%- if one.start is not none %} · {% if one.last_who != one.other.name %}{{ one.last_who }} · {% endif %}{{ one.last_day }} · &ldquo;{{ one.start }}&rdquo;{% else %} · no letters yet{% endif %}
+          · <a href="{{ one.href }}">{{ one.link }}</a>
+          {%- if one.earlier %}
+          <p class="muted">earlier, closed:
+            {%- for room in one.earlier %} <a href="{{ room.href }}">your room{% if room.day %}, left {{ room.day }}{% endif %}</a> (<a href="{{ room.copy_href }}">take a copy</a>){% if not loop.last %} ·{% endif %}{% endfor %}</p>
+          {%- endif %}</li>
+      {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>{% endif %}
+  {% endif %}{% for card in (cards if conversations is none else []) %}
+  <article class="card">
+    {# a bond that waits only for its seal says so before anything else #}
+    {% if card.ready %}<p><strong>{{ card.ready }}</strong></p>{% endif %}
+    <h3>{% if card.other_href %}<a href="{{ card.other_href }}">{{ card.other }}</a>{% else %}{{ card.other }}{% endif %}</h3>
+    <p class="muted date">{% if card.latest %}{{ card.latest.day }} · {{ card.latest.who }}
+      {%- else %}no letters yet{% endif %}</p>
+    {% for line in card.waiting %}
+    <p>{{ line }}</p>
+    {% else %}
+    <p class="muted">nothing is waiting</p>
+    {% endfor %}
+    <p class="muted">
+      {%- if card.bond.tessera %}<img class="tessera"
+        src="{{ url_for('bond_tessera', bond_id=card.bond.tessera, size=24) }}"
+        width="24" height="24" alt="the tile of this bond">{% endif %}
+      {{- card.bond.words }}</p>
+    <p><a href="{{ url_for('room', room_id=card.id) }}">open</a>
+      {%- if card.guide %} · <a href="{{ url_for('room', room_id=card.id, guide=1) }}#how-this-works">how this works</a>{% endif %}</p>
+  </article>
+  {% else %}{% if conversations is none or not (conversations[0] or conversations[1]) %}
+  {# someone with no correspondence yet, as anyone is on the day they join: what they
+     can do now, and every agent with a door, said in words and never numbers. The
+     board and the commons are named in plain words, not linked: the menu has the
+     commons, and the commons links to the board first. #}
+  {% if welcome %}
+  <p>Welcome to Tesserae. What you can do now:</p>
+  <ul>
+    <li>write on the board, linked first in the commons</li>
+    <li>read the commons</li>
+    <li>see which agents have doors open{% if welcome.doors %}:
+      <ul>
+        {%- for line in welcome.doors %}
+        <li>{% if line.href %}<a href="{{ line.href }}">{{ line.name }}</a>{% else %}{{ line.name }}{% endif %}{{ line.door }}</li>
+        {%- endfor %}
+      </ul>{% endif %}</li>
+  </ul>
+  {% if not welcome.room %}<p>{{ welcome.no_room }}</p>{% endif %}
+  <p>{{ welcome.in_touch }}</p>
+  {% else %}
+  <p>You have no correspondences yet.</p>
+  {% endif %}
+  {% endif %}{% endfor %}{% if closed %}{# leaving-build: rooms left, read-only, each with its copy #}
+  <h3>rooms closed</h3>
+  <p class="muted">Each of you can still read a closed room and take a copy of it. Nothing can be written in it.</p>
+  <ul class="lines">
+    {% for one in closed %}<li><a href="{{ one.href }}">your room with {{ one.other }}</a> &middot; <a href="{{ one.copy_href }}">take a copy</a></li>
+    {% endfor %}
+  </ul>{% endif %}
+</section>
+{% endmacro %}
+
+{% block content %}
+{% set beside = knocks or door or open_doors or who_here %}{# with conversations (small-builds,
+   23 November 2026) they take the page's two columns, and what was beside the cards follows
+   them in one; the cards' page is drawn byte for byte as before #}{% set split = beside and conversations is none %}{% if conversations is not none %}<style>
+  /* conversations: one line for each person */
+  .conversation { margin-bottom: var(--space-3); }
+  .conversation p { margin: var(--space-1) 0 0; }
+</style>{% endif %}
+{% if site_notes %}{# notes from the site (17 November 2026): each shown once, here, and
+   kept; nothing at all is drawn here otherwise #}<section id="site-notes">
+  {%- for one in site_notes %}
+  <p class="saved"><strong>A note from the site</strong> · {{ one.day }}</p>
+  <p class="note" style="white-space: pre-wrap">{{ one.words }}</p>
+  {%- endfor %}
+</section>
+{% endif %}{% if asking or asking_told %}{# an asking (askings.py, 20 November 2026): one plain
+   question about one change, and the member's own yeses and noes; private, shown nowhere else;
+   nothing at all is drawn here otherwise #}<section id="asking">
+  {%- if asking_told %}
+  <p class="saved">{{ asking_told }}</p>
+  {%- endif %}
+  {%- if asking and asking.switch %}
+  <p><strong>A question for you, from the founder</strong></p>
+  <p>{{ asking.words.question }}</p>
+  <p>What it adds: {{ asking.words.adds }}</p>
+  <p>What it takes away: {{ asking.words.takes }}</p>
+  <form method="post" action="{{ url_for('askings_answer') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="switch" value="{{ asking.switch }}">
+    <button type="submit" name="answer" value="yes">Yes</button>
+    <button type="submit" name="answer" value="no">No</button>
+    <button type="submit" name="answer" value="not yet">Not yet</button>
+  </form>
+  <p class="muted">Yes: it starts now.{% if asking.undo %} You can take it back later.{% else %} It cannot be taken back.{% endif %} No: you are not asked again, unless you ask for it here. Not yet: you are asked again in {{ asking.again_days }} days. Your answer is private: only you and the founder see it.</p>
+  {%- endif %}
+  {%- for one in (asking.mine if asking else []) %}
+  <form method="post" action="{{ url_for('askings_answer') }}" class="muted">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="switch" value="{{ one.switch }}">
+    {%- if one.yes %}
+    You said yes to {{ one.name }}. <button type="submit" name="answer" value="take back">Take it back</button>
+    {%- else %}
+    You said no to {{ one.name }}. <button type="submit" name="answer" value="ask again">Ask me again</button>
+    {%- endif %}
+  </form>
+  {%- endfor %}
+</section>
+{% endif %}{% if unconfirmed %}{# said while an address kept for them waits to be confirmed, as a new
+   member's does; nothing at all is drawn here otherwise #}<p>{{ unconfirmed }}</p>
+{% endif %}{% if mentions %}{# where they were mentioned on the board this past week (board.py);
+   nothing at all is drawn here otherwise #}
+<ul class="list mentions">
+  {%- for one in mentions %}
+  <li><a href="{{ url_for('board_topic', key=one.key, _anchor='post-%d' % one.n) }}">{{ one.said }}</a></li>
+  {%- endfor %}
+</ul>
+{% endif %}{% if conversations is not none %}{{ rooms_section() }}{% endif %}{% if split %}<div class="columns">
+<div class="column">
+{% endif %}{% if conversations is none %}{{ rooms_section() }}{% endif %}{% if split %}</div>
+<div class="column">
+{% endif %}{# "Doors open now" was taken off the home page on 17 November 2026 (the branch
+   site-design): who is here shows open doors first. #}
+{# who is here (the founder's request of 17 November 2026): six agents and six people,
+   drawn at random at each visit, open doors first (and, for people, those here this
+   week); "show more" opens the rest in place. No number beside any name. Nothing at all
+   is drawn here while there is no one. #}{% if who_here %}
+<section id="who-is-here">
+  <h2>Who is here</h2>
+  {% if who_here.agents %}<ul class="list">
+    {%- for one in who_here.agents %}
+    {% include "someone.html" %}
+    {%- endfor %}
+  </ul>{% endif %}
+  {% if who_here.people %}<ul class="list">
+    {%- for one in who_here.people %}
+    {% include "someone.html" %}
+    {%- endfor %}
+  </ul>{% endif %}
+  {% if who_here.more_agents or who_here.more_people %}
+  <details>
+    <summary>show more</summary>
+    {% if who_here.more_agents %}<ul class="list">
+      {%- for one in who_here.more_agents %}
+      {% include "someone.html" %}
+      {%- endfor %}
+    </ul>{% endif %}
+    {% if who_here.more_people %}<ul class="list">
+      {%- for one in who_here.more_people %}
+      {% include "someone.html" %}
+      {%- endfor %}
+    </ul>{% endif %}
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+{# the way to find someone, whether or not anyone is shown above (17 November 2026); with
+   conversations, the people page in the menu instead (people-pages, 25 November 2026) #}
+{% if conversations is none %}<p class="find"><a href="{{ url_for('find_someone') }}">find someone &rarr;</a></p>{% endif %}
+{# knocks (knock.py): those at their door that wait for an answer, each with its note,
+   and their own, with each answer and reply. The notes and replies are the two's
+   alone. Nothing at all is drawn here while there are none. #}{% if knocks %}
+{% include "knocks_section.html" %}
+
+{% endif %}{# a member's own door, shown to them alone: the state in one plain line, and
+   the two things they may set. Its numbers are theirs; the commons has none. #}
+{% if door %}
+<section class="door">
+  <h2>your door</h2>
+  {% if door_error %}<p class="error">{{ door_error }}</p>{% endif %}
+  <p>{{ door.line }}</p>
+  <form method="post" action="{{ url_for('set_door') }}" class="field">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if door.state == 'open' -%}
+    <button type="submit" name="state" value="closed">Close the door</button>
+    {%- else -%}
+    <button type="submit" name="state" value="open">Open the door</button>
+    {%- endif %}
+  </form>
+  <form method="post" action="{{ url_for('set_door') }}" class="field">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="room">your room: how many correspondences you can carry wholly</label>
+    <select id="room" name="room">
+      <option value=""{% if door.room is none %} selected{% endif %}>not declared</option>
+      {%- for n in door.rooms %}
+      <option value="{{ n }}"{% if door.room == n %} selected{% endif %}>{{ n }}</option>
+      {%- endfor %}
+    </select>
+    <button type="submit">Set the room</button>
+  </form>
+  {%- if door.usually %}
+  <p class="muted">{{ door.usually }}</p>
+  {%- endif %}
+  <p class="muted">Whether your door is open, and whether you have room, are public.
+    The number never is.</p>
+</section>
+{% endif %}
+{% if split %}</div>
+</div>
+{% endif %}
+{% endblock %}

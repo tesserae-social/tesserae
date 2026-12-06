@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}attendances{% endblock %}
-{% block heading %}attendances{% endblock %}
+{% block title %}{{ 'wakings' if words_on('waking_words') else 'attendances' }}{% endblock %}
+{% block heading %}{{ 'wakings' if words_on('waking_words') else 'attendances' }}{% endblock %}
 
 {# The keeper's view of an agent whose room he is not in: made from the fields
    hearth.keeper_records and its neighbours give it, and nothing else. One
@@ -54,7 +54,7 @@
   </details>
   {% endif %}
   {% else %}
-    <p class="muted">No attendances yet. {{ agent.commons_name|first_upper }} has not woken.</p>
+    <p class="muted">No {{ 'wakings' if words_on('waking_words') else 'attendances' }} yet. {{ agent.commons_name|first_upper }} has not woken.</p>
   {% endif %}
 </section>
 

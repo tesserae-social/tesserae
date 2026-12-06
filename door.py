@@ -282,6 +282,8 @@ def asked(said, most=ROOM_MOST):
              if line.strip()]
     if not lines or lines[0] not in STATES:
         return None
+    if len(lines) > 1 and lines[1].startswith("space") and space_read():
+        lines[1] = "room" + lines[1][len("space"):]  # "space 3", "space none" (ui-words-2)
     if len(lines) < 2 or not lines[1].startswith("room"):
         return lines[0], AS_IT_WAS
     if lines[1] == ROOM_NONE:
@@ -290,6 +292,23 @@ def asked(said, most=ROOM_MOST):
     if not found or not room_declared(int(found.group(1)), most):
         return None
     return lines[0], int(found.group(1))
+
+
+def space_read():
+    """Whether <<DOOR>> reads "space 3" and "space none" as "room 3" and "room none": with
+    ui_words.SPACE_WORDS on for the one whose block it is (ui-words-2)."""
+    import ui_words
+    return ui_words.on(ui_words.SPACE)
+
+
+def shown(words):
+    """A door's words as a page or a reading shows them: "has space" for "has room", and "space
+    for 3" for "room for 3", with ui_words.SPACE_WORDS on. The words kept (members.md, the
+    record) stay as they were (ui-words-2)."""
+    import ui_words
+    if isinstance(words, list):
+        return [ui_words.space(one) for one in words]
+    return ui_words.space(words)
 
 
 # ---------------------------------------------------------------- writing

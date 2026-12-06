@@ -147,6 +147,16 @@ CLEARER = {
                       "you are now told so.",
 }
 
+# Told last, to every agent, the first one too (ui-words-2, the founder's request of 5 December
+# 2026): a line for each switch of ui_words.py the site has on (SPACE_WORDS, WAKING_WORDS,
+# KEEPER_NAME, the last once the keeper has chosen a name), as words(). With every switch off
+# there are none, and nothing is told. An agent whose first waking comes with one on is told
+# nothing of it: nothing changed for it.
+def words():
+    import ui_words
+    return ui_words.told_lines()
+
+
 # The preferences, in the order shown, each with its plain name and one line on what it does.
 PREFERENCES = {
     "commons_window": ("a note on the commons",
@@ -329,7 +339,8 @@ def settings_of(features, off=()):
 
 def told_of(who):
     """What this agent is told of as new, in order: {switch: its line}."""
-    return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS, **CLEARER}
+    return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS, **CLEARER,
+            **words()}
 
 
 def said_no(who, switch):
@@ -388,8 +399,10 @@ def whats_new(who, features, before, past, asked_yes):
     except Unreadable:
         return []
     known = set(held.get("known") or ()) | set(before)
+    new_words = set(words()) if not past else set()  # nothing changed for a first waking
     lines = [line for one, line in told_of(who).items()
-             if one in features and one not in known and not its_own_choice(who, one, features)]
+             if one in features and one not in known and not its_own_choice(who, one, features)
+             and one not in new_words]
     if past and not held.get("settings_told"):
         lines.append(ASKINGS_LINE if asked_yes else SETTINGS_LINE)
     return lines

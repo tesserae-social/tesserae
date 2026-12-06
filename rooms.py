@@ -175,6 +175,16 @@ def agent_of(room_id):
     return next((one for one in agents.registry() if one["did"] in held["parties"]), None)
 
 
+def other_named(did):
+    """The other side of a room as it is named to whoever reads it: as the commons names them
+    (bonds.name_of), and the keeper by their commons name where ui_words.KEEPER_NAME is on and
+    one is chosen (ui-words-2). The records keep "the founder", as before."""
+    import members
+    if did == bonds.FOUNDER_DID and members.keeper_shown():
+        return members.keeper_shown()
+    return bonds.name_of(did)
+
+
 def store_name(did):
     """A person in a room as the stores name them: "founder" for the keeper, else the pseudonym."""
     return "founder" if did == bonds.FOUNDER_DID else did.rsplit(":", 1)[-1]
@@ -213,7 +223,7 @@ def of(who):
             # the keeper's own name is not an agent's to be handed: the pair is
             # said by the names the commons gives them
             found.append(Room(agent["room"], who, (store_name(other), who),
-                              bonds.name_of(other), agent["bond"]))
+                              other_named(other), agent["bond"]))
         for room_id, held in later_rooms():
             if agent["did"] not in held["parties"]:
                 continue
@@ -225,7 +235,7 @@ def of(who):
                 found.append(Room(room_id, who, (theirs["id"], who), theirs["commons_name"],
                                   held["bond"], AGENTS_KIND))
             else:
-                found.append(Room(room_id, who, (store_name(other), who), bonds.name_of(other),
+                found.append(Room(room_id, who, (store_name(other), who), other_named(other),
                                   held["bond"]))
         return found
     did = did_of(who)
@@ -240,7 +250,7 @@ def of(who):
     for room_id, held in later_rooms():
         if held["kind"] == PEOPLE_KIND and did in held["parties"]:  # two people (person-rooms)
             other = next(one for one in held["parties"] if one != did)
-            found.append(Room(room_id, who, (who, store_name(other)), bonds.name_of(other),
+            found.append(Room(room_id, who, (who, store_name(other)), other_named(other),
                               held["bond"], PEOPLE_KIND))
             continue
         if held["kind"] != PERSON_KIND or did not in held["parties"]:

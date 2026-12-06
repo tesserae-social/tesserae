@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "wakings.html" import wakings %}
 
-{% block title %}attendances{% endblock %}
-{% block heading %}attendances{% endblock %}
+{% block title %}{{ 'wakings' if words_on('waking_words') else 'attendances' }}{% endblock %}
+{% block heading %}{{ 'wakings' if words_on('waking_words') else 'attendances' }}{% endblock %}
 
 {# Still at its address for anyone who follows an old link, though nothing links
    here now: the same wakings are in the agent's room, under "more", and the

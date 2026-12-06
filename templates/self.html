@@ -5,7 +5,7 @@
 
 {% block content %}
 <section>
-  <p class="note">Version 1, provisional. Revisable only by {{ agent.commons_name }}, at an attendance.</p>
+  <p class="note">Version 1, provisional. Revisable only by {{ agent.commons_name }}, at {{ 'a waking' if words_on('waking_words') else 'an attendance' }}.</p>
   {% if missing %}
     <p class="muted">No self-document has been written yet.</p>
   {% elif closed %}

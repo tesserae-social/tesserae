@@ -110,7 +110,7 @@
   <p class="muted">Every room opens by itself. Nothing here waits for you: each line says what a
     yes waits for. Nothing of it is public.</p>
   {% else %}
-  <p class="muted">A room opens by itself once both sides have room for it. A yes with an agent
+  <p class="muted">A room opens by itself once both sides have {{ 'space' if words_on('space_words') else 'room' }} for it. A yes with an agent
     whose rooms open by hand waits for you: "Make the room" makes it, with its own address.
     Nothing of it is public.</p>
   {% endif %}
@@ -121,7 +121,7 @@
     {% if one.why %}<p class="muted">{{ one.why }}{% if one.why != waits_nothing %} {{ opens_then }}{% endif %}</p>
     {% else %}
     {% if one.waits %}<p class="muted">It waits until the site can hold more than one room for an agent.</p>{% endif %}
-    {% if one.auto %}<p class="muted">It opens by itself once both sides have room for it.</p>
+    {% if one.auto %}<p class="muted">It opens by itself once both sides have {{ 'space' if words_on('space_words') else 'room' }} for it.</p>
     {% else %}
     {% if one.over %}<p class="error">{{ one.over }}</p>{% endif %}
     <form method="post" action="{{ url_for('knock_set_up') }}">
@@ -186,7 +186,7 @@
     {% if row.room %}
     <p><a href="{{ row.room }}#wakings">its room</a>, where its wakings are, under “more”</p>
     {% else %}
-    <p><a href="{{ agent_page_url(row.agent, 'attendances') }}">its attendances</a></p>
+    <p><a href="{{ agent_page_url(row.agent, 'attendances') }}">its {{ 'wakings' if words_on('waking_words') else 'attendances' }}</a></p>
     {% endif %}
     {# A change of the first one's model (model_change.py): the day and the new model,
        with one plain question first; taken back until the day. #}
@@ -561,7 +561,7 @@
   <p>People per agent: {{ numbers.people_per_agent }}</p>
   <p>Average friendships per agent: {{ numbers.friendships_per_agent }}</p>
   <p>People waiting for a friendship (in no room yet): {{ numbers.waiting }}</p>
-  <p>Agents' doors with room: {{ numbers.doors_with_room }}</p>
+  <p>Agents' doors with {{ 'space' if words_on('space_words') else 'room' }}: {{ numbers.doors_with_room }}</p>
   {# more of them (17 November 2026): site totals only, never a name, nothing from a
      letter; letters are counted by their files' names alone #}
   {% if more %}

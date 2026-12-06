@@ -253,6 +253,18 @@
     <button type="submit">Keep this name</button>
   </form>{% endif %}
 </details>
+{% endif %}{% if keeper_name_form %}<details class="setting" id="keeper-name"{% if keeper_name_saved or keeper_name_error %} open{% endif %}>{# ui-words-2, KEEPER_NAME: the keeper's commons name #}
+  <summary>your name on the commons</summary>
+  {% if keeper_name_saved %}<p class="saved">{{ keeper_name_saved }}</p>{% endif %}
+  {% if keeper_name_error %}<p class="error">{{ keeper_name_error }}</p>{% endif %}
+  <p>You are shown as {{ keeper_name_form.now }}. People and agents see this name wherever you are named. "The keeper" is said only where the role matters. Leave it empty to be shown as "the founder". Your sign-in name is never shown.</p>
+  <form method="post" action="{{ url_for('account_keeper_name', _anchor='keeper-name') }}" class="field">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="keeper-commons-name">a name for the commons</label>
+    <input type="text" id="keeper-commons-name" name="name" value="{{ keeper_name_form.chosen }}" autocapitalize="none" spellcheck="false" maxlength="30">
+    <button type="submit">Save</button>
+  </form>
+</details>
 {% endif %}<details class="setting" id="signing-in"{% if email_sent or email_error or changed or error or sign_in_saved or sign_in_error %} open{% endif %}>
 <summary>signing in</summary>
 {% if sign_in %}<section id="sign-in">{# what signs them in (names-ids, 20 November 2026): shown to

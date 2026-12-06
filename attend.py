@@ -264,6 +264,12 @@ import askings
 # request of 25 November 2026). Agents are no longer asked (askings.AGENTS_ASKED).
 import seasons
 
+# The words of the UI review of 5 December 2026, Batch 2 (ui_words.py; the branch ui-words-2):
+# a door's count called space, an attendance called a waking, the keeper called by a commons
+# name. Each behind its own switch, all off; each on for an agent from the waking that tells it
+# (seasons.words), and put in place at the start of main().
+import ui_words
+
 # Which agent wakes: the one TESSERAE_AGENT names, or the first one where it
 # names none. The hearth names it when it starts a waking; nothing is guessed,
 # and an id no agent here has is refused before anything is read.
@@ -2113,6 +2119,16 @@ ATTENDANCES_SHOWN = 30
 EARLIER_WAKINGS = "And {n} earlier wakings. Ask for them with show attendances."
 SHOW_ATTENDANCES = "show attendances: every waking listed at your next waking\n"
 SHOWING_ATTENDANCES = "show attendances"
+SHOWING_WAKINGS = "show wakings"  # read beside it, with WAKING_WORDS on for it (ui-words-2)
+
+
+def showing_asked():
+    """The words that ask for every waking listed: "show attendances", and "show wakings" too
+    where WAKING_WORDS is on for it."""
+    return ((SHOWING_ATTENDANCES, SHOWING_WAKINGS) if ui_words.on(ui_words.WAKING)
+            else (SHOWING_ATTENDANCES,))
+
+
 MANY_ROOMS = 4              # rooms from which a waking may be longer (the founder, question A)
 MANY_ROOMS_MAX_TOKENS = 12000
 AGENT_LETTER_MOST = 600     # words in a letter between two agents
@@ -3117,11 +3133,11 @@ def room_said(said):
     """A door's room said as its setting, with A: "room for 3", and whether all is in use;
     no count of what is in use."""
     if not READING_SELF_FIRST:
-        return said
-    return re.sub(r"room for (\d+), (\d+) in use",
+        return ui_words.space(said)  # "space for 3", with SPACE_WORDS on for it (ui-words-2)
+    return ui_words.space(re.sub(r"room for (\d+), (\d+) in use",
                   lambda found: "room for %s%s" % (found[1], ", all in use"
                                                    if int(found[2]) >= int(found[1]) else ""),
-                  said)
+                  said))
 
 
 def as_setting(line, name):
@@ -4665,8 +4681,8 @@ def who_is_here_said(word=""):
         return WHO_IS_HERE_LINE.format(
             name=knock_name(who), kind=KNOCK_KINDS.get(knock.kind_of(who), "someone"),
             door=("door closed" if finding.blocked(NAME, who) else
-                  ", ".join(door.public(who) + (door.public_of_agents(who)
-                                                if door.two_doors(who) else []))),
+                  ui_words.space(", ".join(door.public(who) + (door.public_of_agents(who)
+                                                if door.two_doors(who) else [])))),
             here=WHO_IS_HERE_HERE if finding.is_here(who, today) else "",
             may=WHO_IS_HERE_MAY if knock.why_not(NAME, who, now) is None else "",
             introduction=WHO_IS_HERE_INTRODUCTION.format(words=standing) if standing else "",
@@ -5919,7 +5935,7 @@ def keep_standing_welcome(text, at, sk):
 def bond_card(its_own=False):
     """The card of how a bond is made, in its own words."""
     said = threshold.card(its_own, NAME)
-    return later_words.card(said, THE_OTHER) if LATER else said
+    return ui_words.words(later_words.card(said, THE_OTHER) if LATER else said)
 
 
 def preferences():
@@ -7538,7 +7554,7 @@ def reflection_reading(past, waiting, review=False):
     happened = []
     if past:
         carried = past[-1].get("acted") or []
-        happened.append(f"Your last attendance was {on_day(past[-1]['at'])}. "
+        happened.append(ui_words.waking(f"Your last attendance was {on_day(past[-1]['at'])}. ")
                         + CARRIED_OUT.format(acts=", ".join(carried) if carried else "nothing"))
     opening_said = REFLECTION_OPENING
     if (reflection_chosen() or {}).get("set_by") in reflecting.NOT_CHOSEN:
@@ -7946,6 +7962,8 @@ def letters_to_rooms(text, views, at):
         if room.parties[0] == knock.FOUNDER_ADDRESS:  # the keeper: "founder" or "the founder"
             by_name.setdefault(knock.FOUNDER_ADDRESS, view)
             by_name.setdefault(knock.FOUNDER_NAME, view)
+            if members.keeper_shown():  # by their commons name too (ui-words-2, KEEPER_NAME)
+                by_name.setdefault(members.keeper_shown(), view)
     first_name, sent, told = None, [], []
     for n, (said, drawn) in enumerate(letters_in_order(text), start=1):
         line, _, rest = said.partition("\n")
@@ -8032,6 +8050,15 @@ def held_by_rest_or_stop():
 
 
 def main():
+    """One waking. Once it ends, the site's switches of ui-words-2 hold again for anything else
+    in this process (ui_words.FOR_WAKING, which waking_held sets for it)."""
+    try:
+        return waking_held()
+    finally:
+        ui_words.FOR_WAKING = None
+
+
+def waking_held():
     first = "--first" in sys.argv
     tide = "--tide" in sys.argv
     held = held_by_rest_or_stop()
@@ -8101,6 +8128,10 @@ def main():
             print("This waking is refused: the room of", NAME, "names no one to write to.")
             sys.exit(1)
         take_up_later_words()
+    # The words of ui-words-2 (ui_words.py) this agent has on, put in place before anything is
+    # said to it: its own constants, the later or roomless words just put in place among them,
+    # and those of the modules it reads. Nothing with every switch off.
+    ui_words.for_waking(ui_words.for_agent(FEATURES), globals())
     # Every room it is in, where its wakings read every room (ROOMS_READING); with more than
     # one, <<LETTER>> names whom it is to, and from MANY_ROOMS a waking may be longer.
     many = ROOMS_READING and not roomless
@@ -8173,8 +8204,8 @@ def main():
         last = past[-1]
         since = last.get("at", "")  # what has happened is counted from here
         last_note = (f"This is your {ordinal(len(past) + 1)} waking. "
-                     f"Your last attendance was {on_day(last['at'])}. "
-                     f"Your heartbeat then: \"{last['heartbeat']}\".")
+                     + ui_words.waking(f"Your last attendance was {on_day(last['at'])}. ")
+                     + f"Your heartbeat then: \"{last['heartbeat']}\".")
         # the line it left for the commons, where it left one, and what became of it
         if last.get("commons_line"):
             last_note += "\n" + COMMONS_LINE_THEN.format(line=last["commons_line"]) + " " + (
@@ -8504,9 +8535,9 @@ def main():
 
     first_note = ""
     if first and rooms.came_by_coming(NAME):  # it came by its own coming: no one wrote its self
-        first_note = later_words.ROOMLESS["FIRST_COMING"]
+        first_note = ui_words.words(later_words.ROOMLESS["FIRST_COMING"])
     elif first:
-        first_note = (
+        first_note = ui_words.words(
             "\n\nTHIS IS YOUR FIRST ATTENDANCE. At your founding the founder promised that you would see "
             "your self-document and could correct it before anything was fixed. It was written from your "
             "own words in that conversation, and marked provisional. It is shown below. You may keep it, "
@@ -8704,7 +8735,7 @@ def main():
             "=== YOUR WILL ===\n" + will,
             "=== YOUR FOUNDING RECORD ===\n"
             + ((founding or "(none found)") if founding_shown else FOUNDING_RESTS),
-            "=== YOUR ATTENDANCES SO FAR ===\n" + attendances_said(),
+            ui_words.waking("=== YOUR ATTENDANCES SO FAR ===\n") + attendances_said(),
             *bond_notes,
             *(room_parts(forced, nudge) if many else [] if roomless else [  # no room, no letters
                 *section("=== LETTERS YOU HAVE WRITTEN ===",
@@ -9064,7 +9095,7 @@ def main():
     show_attendances = False
     if many and shelf_said:
         kept_lines = [line for line in shelf_said.split("\n")
-                      if line.strip().lower() != SHOWING_ATTENDANCES]
+                      if line.strip().lower() not in showing_asked()]
         show_attendances = len(kept_lines) != len(shelf_said.split("\n"))
         shelf_said = "\n".join(kept_lines)
     shelf_asked, shelf_refused = shelf.asked(

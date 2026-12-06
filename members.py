@@ -939,9 +939,65 @@ def name_of(member_id):
     if not isinstance(record, dict):
         return member_id
     if record.get("role") == "keeper":
-        return THE_FOUNDER
+        return keeper_shown() or THE_FOUNDER
     name = record.get("name")
     return name if isinstance(name, str) and name else member_id
+
+
+# The keeper's commons name (ui-words-2, KEEPER_NAME; the founder's request of 5 December 2026):
+# chosen on the keeper's settings page, kept in their own record as "keeper_name", never their
+# "name" or their sign-in name, which stay private. Held for good in names-held.json, as any
+# commons name is, so no one else may take it. Shown only where ui_words.KEEPER_NAME is on
+# (for an agent, from the waking that tells it); with none chosen, or the switch off, the keeper
+# is "the founder" as before.
+KEEPER_NAME_FIELD = "keeper_name"
+
+
+def keeper_name():
+    """The commons name the keeper chose, or None: whatever the switch."""
+    keeper = next((one for one in list_members() if is_keeper_id(one)), None)
+    if keeper is None:
+        return None
+    try:
+        record = load_member(keeper)
+    except MemberError:
+        return None
+    name = (record or {}).get(KEEPER_NAME_FIELD)
+    return name if isinstance(name, str) and name and PSEUDONYM.fullmatch(name) else None
+
+
+def keeper_shown():
+    """The keeper's commons name where ui_words.KEEPER_NAME is on here and one is chosen."""
+    import ui_words
+    return keeper_name() if ui_words.on(ui_words.KEEPER) else None
+
+
+def set_keeper_name(name, now=None):
+    """Give the keeper a commons name, or take it away with "" (they are then "the founder").
+    Refused where it is not a name anyone may take, is held by anyone else now or before, or is
+    the keeper's own sign-in name or id. Gives the name, or None."""
+    with NAMES_LOCK:
+        keeper = next((one for one in list_members() if is_keeper_id(one)), None)
+        if keeper is None:
+            raise MemberError("there is no keeper")
+        record = load_member(keeper)
+        if not name:
+            _write_json(_folder(keeper) / RECORD,
+                        {k: v for k, v in record.items() if k != KEEPER_NAME_FIELD})
+            return None
+        validate_pseudonym(name)
+        if name in (THE_FOUNDER, KEEPER_ID, keeper) or _by_sign_in(name) == keeper:
+            raise MemberError("that name is not free to take")
+        for sign_in in (record.get("sign_in"), record.get("pseudonym"), record.get("name")):
+            if isinstance(sign_in, str) and sign_in.lower() == name:
+                raise MemberError("that name is not free to take")
+        commons_name_free(name, keeper)
+        held = _names_held()
+        held[keeper] = sorted({*(held.get(keeper) or []), name})
+        MEMBERS.mkdir(parents=True, exist_ok=True)
+        _write_json(MEMBERS / NAMES_HELD, held)
+        _write_json(_folder(keeper) / RECORD, {**record, KEEPER_NAME_FIELD: name})
+        return name
 
 
 def chosen_name_of(member_id):
@@ -963,7 +1019,7 @@ def id_of(name):
     if not isinstance(name, str):
         return None
     said = " ".join(name.split()).lower()
-    if said in (THE_FOUNDER, KEEPER_ID):
+    if said in (THE_FOUNDER, KEEPER_ID) or (said and said == keeper_shown()):
         return next((one for one in list_members() if is_keeper_id(one)), None)
     for one in list_members():
         if chosen_name_of(one) == said:
@@ -1037,7 +1093,7 @@ def first_name_of(member_id):
     if not isinstance(record, dict):
         return member_id
     if record.get("role") == "keeper":
-        return THE_FOUNDER
+        return keeper_shown() or THE_FOUNDER
     history = record.get("names") if isinstance(record.get("names"), list) else []
     for one in history:
         if isinstance(one, dict) and isinstance(one.get("name"), str) and one["name"]:

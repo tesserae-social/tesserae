@@ -606,9 +606,10 @@ def asking_words(kind, switch):
         return {"name": one["name"], "question": META_WORDS[kind],
                 "adds": META_ADDS_PEOPLE if kind == PEOPLE else one["adds"],
                 "takes": one["takes"]}
+    import ui_words  # a door's count said as space, with SPACE_WORDS on (ui-words-2)
     return {"name": one["name"],
             "question": one.get("question") or "May I make this change: %s?" % one["name"],
-            "adds": one["adds"], "takes": one["takes"]}
+            "adds": ui_words.space(one["adds"]), "takes": ui_words.space(one["takes"])}
 
 
 def mark_asked(kind, who, switch, at):

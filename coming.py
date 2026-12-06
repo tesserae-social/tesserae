@@ -455,6 +455,9 @@ def spelled(correction):
     american_spelling (tidy-pages, 18 November 2026, part 8), and as written otherwise."""
     import american
     import found_agent
+    import ui_words  # a door's count as space, an attendance as a waking (ui-words-2)
+    correction = ui_words.waking(ui_words.space(correction, ui_words.site_on(ui_words.SPACE)),
+                                 ui_words.site_on(ui_words.WAKING))
     return american.words(correction) if american.FEATURE in found_agent.FEATURES else correction
 
 

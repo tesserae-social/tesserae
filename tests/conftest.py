@@ -2497,6 +2497,18 @@ def agent_askings_again(monkeypatch, module=None):
     monkeypatch.setattr(module, "AGENTS_ASKED", True)
 
 
+# ---- the words of ui-words-2 (ui_words.py; the founder's request of 5 December 2026) --------
+
+@pytest.fixture(autouse=True)
+def ui_words_put_back():
+    """After each test, whatever a waking rewrote put back (ui_words.undo) and no waking's
+    switches left standing, so that the next test reads every word as the site has it. Each
+    switch is off unless a test turns it on (monkeypatch), as on the site."""
+    yield
+    import ui_words
+    ui_words.undo()
+
+
 # ---- the seasons (seasons.py; the founder's request of 25 November 2026) --------------------
 
 @pytest.fixture(autouse=True)

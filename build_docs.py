@@ -194,11 +194,27 @@ def escape(words):
                  .replace(">", "&gt;").replace('"', "&quot;"))
 
 
+# The words of ui-words-2 (ui_words.py), with a switch on: a door's count as space, an
+# attendance as a waking, in the documents that describe the site as it is now. Never in a
+# dated one (the September white paper, what the first citizen taught), which says what was
+# said then. Nothing with every switch off.
+WORDS_NOW = ("the-door.md", "white-paper-november-2026.md", "keepers-powers.md")
+
+
+def words_now(name, text):
+    """A document's words, with ui-words-2's switches on where it is one of WORDS_NOW."""
+    import ui_words
+    if name not in WORDS_NOW:
+        return text
+    return ui_words.waking(ui_words.space(text, ui_words.site_on(ui_words.SPACE)),
+                           ui_words.site_on(ui_words.WAKING))
+
+
 def page_for(name, head, menu=None):
     """One document, as the page it becomes; or, asked for about.html, that page."""
     if name == ABOUT:
         return about_page(head, menu)
-    text = read_text(os.path.join(DOCS, name))
+    text = words_now(name, read_text(os.path.join(DOCS, name)))
     title = title_of(text, name)
     return "\n".join([
         "<!DOCTYPE html>",
@@ -302,7 +318,7 @@ def about_page(head, menu=None, parts_of=None, also=None, lead=None, inline=None
             '<a href="%s">%s</a>' % (where, escape(words)) for where, words in also))
     parts = []
     for name, place, heading in (parts_of if inline else []):
-        text = read_text(os.path.join(DOCS, name))
+        text = words_now(name, read_text(os.path.join(DOCS, name)))
         parts += [
             "",
             '  <section id="%s">' % place,

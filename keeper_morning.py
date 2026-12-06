@@ -58,7 +58,8 @@ EXIT_CODE = re.compile(r"attend\.py stopped with exit code (-?\d+)")
 def error_kind(said):
     """The kind of an error in tide.log, in fixed words: never the text after "error: ", which
     may carry anything."""
-    if said.startswith("An attendance is already in progress"):
+    if said.startswith(("An attendance is already in progress",
+                        "A waking is already in progress")):  # with WAKING_WORDS (ui-words-2)
         return "another waking was being held"
     if said.startswith("attend.py was still running after"):
         return "it ran past its time limit and was stopped"

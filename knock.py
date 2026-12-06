@@ -62,6 +62,7 @@ A name is an agent's id or a member's pseudonym; neither may hold "--", so the
 two never run together.
 """
 
+import ui_words  # the words of ui-words-2, each behind its own switch
 import json
 import os
 import re
@@ -185,8 +186,8 @@ def name_of(who):
     if agent:
         return agent["commons_name"]
     kind = kind_of(who)
-    if kind == "keeper":
-        return FOUNDER_NAME
+    if kind == "keeper":  # by their commons name, with ui_words.KEEPER_NAME on (ui-words-2)
+        return members.keeper_shown() or FOUNDER_NAME
     if kind == "person":
         return members.name_of(who) if NAMES_NOW else members.first_name_of(who)
     return who
@@ -238,7 +239,8 @@ def who_is_named(said, founder=False):
     words = one_paragraph(said).strip().strip(".").lower()
     if not words:
         return None
-    if founder and words in (FOUNDER_NAME, FOUNDER_ADDRESS):
+    if founder and (words in (FOUNDER_NAME, FOUNDER_ADDRESS)
+                    or words == members.keeper_shown()):  # their commons name (ui-words-2)
         return keeper()
     for agent in agents.registry():
         if words in (agent["commons_name"].lower(), agent["id"]):
@@ -854,9 +856,10 @@ def why_waiting(held):
     for one, other in (pair, pair[::-1]):
         record, used = own_door(one, side_of(other))
         if record["room"] is None:
-            return WAITS_NO_ROOM.format(name=name_of(one))
+            return ui_words.space(WAITS_NO_ROOM.format(name=name_of(one)))  # ui-words-2
         if used >= record["room"]:
-            return WAITS_DOOR_FULL.format(name=name_of(one), room=record["room"], used=used)
+            return ui_words.space(WAITS_DOOR_FULL.format(name=name_of(one), room=record["room"],
+                                                         used=used))
     return WAITS_NOTHING
 
 

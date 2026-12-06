@@ -35,6 +35,6 @@
   </details>
   {% endif %}
   {% else %}
-    <p class="muted">No attendances yet. {{ agent.commons_name|first_upper }} has not woken.</p>
+    <p class="muted">No {{ 'wakings' if words_on('waking_words') else 'attendances' }} yet. {{ agent.commons_name|first_upper }} has not woken.</p>
   {% endif %}
 {%- endmacro %}

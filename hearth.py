@@ -155,6 +155,9 @@ import waking
 # one module. Whether the first one has a door yet at all is said in one place,
 # attend.DOOR_FOR_FIRST, and read from there each time it is wanted.
 import attend as the_waking
+# The words of the UI review of 5 December 2026, Batch 2 (ui-words-2): each behind its own
+# switch, all off (ui_words.py).
+import ui_words
 # Each agent's weekly reflection waking, which it chooses at a waking and the
 # tide keeps here, through the one module (reflecting.py).
 import outward
@@ -1244,7 +1247,8 @@ def hold_one_attendance(tide=False, ended=None, again=False, of=None, reflect=Fa
     held; otherwise what went wrong, as (note, output, status).
     """
     if not WAKING.acquire(blocking=False):
-        return ("An attendance is already in progress. Only one is held at a time.", "", 409)
+        return (ui_words.waking("An attendance is already in progress. Only one is held at a "
+                                "time.", ui_words.site_on(ui_words.WAKING)), "", 409)
     if spending.spent_out(of or rooms.FIRST):  # its day's cap: nothing more is asked of it
         WAKING.release()
         return (spending.refused_note(), "", SPENT_OUT_STATUS)
@@ -1746,6 +1750,24 @@ KEEPS_THE_HEARTH = re.compile(r"[ \t]*·[ \t]*keeps the hearth(?=[ \t]*·|[ \t]*
 THE_FOUNDER = "the founder"  # the name the commons gives the keeper
 
 
+# The keeper by a commons name (ui-words-2, the founder's request of 5 December 2026): with
+# ui_words.KEEPER_NAME on and a name chosen on their settings page, a page names them by it,
+# where it names a person; where it names the role, it says "the keeper". With the switch off,
+# or no name chosen, "the founder" everywhere, as before. Never the sign-in name.
+def keeper_called():
+    """The keeper as a page names them: their commons name, or "the founder"."""
+    return members.keeper_shown() or THE_FOUNDER
+
+
+def keeper_role(said):
+    """A line of the hearth's own that names the keeper's role: "the keeper" for "the founder"
+    where the keeper goes by a commons name; as it was otherwise."""
+    if not members.keeper_shown():
+        return said
+    return (said.replace("The founder's", "The keeper's").replace("the founder's", "the keeper's")
+            .replace("The founder", "The keeper").replace("the founder", "the keeper"))
+
+
 def the_keeper():
     """The keeper's pseudonym, or None where no keeper has come in yet."""
     for name in members.list_members():
@@ -1829,7 +1851,9 @@ def with_its_door(line):
     found = MEMBERS_LINE.match(plain)
     if found and found.group(1) == THE_FOUNDER:
         plain = KEEPS_THE_HEARTH.sub("", plain, count=1)
-    return plain + said + line[len(words):]
+        if members.keeper_shown():  # by their commons name (ui-words-2, KEEPER_NAME)
+            plain = plain.replace(THE_FOUNDER, members.keeper_shown(), 1)
+    return plain + door.shown(said) + line[len(words):]
 
 
 def rhythm_of(agent):
@@ -4056,10 +4080,11 @@ LEAVE_COPY_PEOPLE = "every room's letters both ways, your posts and your pieces"
 
 
 def leave_commons_said():
-    """What leaving the commons does, as its page says it."""
+    """What leaving the commons does, as its page says it: "with the keeper's help" where the
+    keeper goes by a commons name (ui-words-2, keeper_role)."""
     if not knock.PERSON_ROOMS:
-        return LEAVE_COMMONS_SAID
-    return [LEAVE_COMMONS_PEOPLE if one == LEAVE_COMMONS_NOTES else one
+        return [keeper_role(one) for one in LEAVE_COMMONS_SAID]
+    return [keeper_role(LEAVE_COMMONS_PEOPLE if one == LEAVE_COMMONS_NOTES else one)
             for one in LEAVE_COMMONS_SAID]
 
 
@@ -5032,6 +5057,7 @@ def account_page(**told):
                            email=email_shown(name) if name else None,
                            sign_in=sign_in_shown(name) if name else None,
                            name_choice=name_choice_shown(name),
+                           keeper_name_form=keeper_name_shown() if keeper else None,
                            emails=emails_shown(name) if name else None,
                            inviting=inviting_shown(name) if name else None,
                            introduction=introduction_shown(name) if name else None,
@@ -5266,6 +5292,38 @@ def name_choice_shown(name):
         return {"now": members.name_of(name), "first": first,
                 "week": names.week_of(today) and long_day(names.week_of(today))}
     return None
+
+
+# The keeper's commons name (ui-words-2, KEEPER_NAME): chosen here, on the keeper's settings
+# page alone, while the switch is on. Empty is "the founder", as before.
+KEEPER_NAME_SAVED = "You are shown as {name} now."
+KEEPER_NAME_CLEARED = "You are shown as the founder now."
+
+
+def keeper_name_shown():
+    """The keeper's name form on settings, or None with KEEPER_NAME off."""
+    if not ui_words.site_on(ui_words.KEEPER):
+        return None
+    return {"now": keeper_called(), "chosen": members.keeper_name() or ""}
+
+
+@app.route("/account/keeper-name", methods=["POST"])
+@member_required
+def account_keeper_name():
+    if not keeper_here() or not ui_words.site_on(ui_words.KEEPER):
+        abort(404)
+    wanted = " ".join((request.form.get("name") or "").split()).lower()
+    try:
+        if wanted:  # as any name is checked: its shape, no one's, no protected word, the screen
+            wanted = names.check(wanted, person=True, now_name=members.keeper_name())
+        chosen = members.set_keeper_name(wanted)
+    except names.Refused as refused:
+        return account_page(keeper_name_error=NAME_REFUSED_SAID.get(refused.args[0],
+                                                                    NAME_NOT_FREE))
+    except MemberError as reason:
+        return account_page(keeper_name_error=str(reason).capitalize() + ". Nothing was changed.")
+    return account_page(keeper_name_saved=KEEPER_NAME_SAVED.format(name=chosen) if chosen
+                        else KEEPER_NAME_CLEARED)
 
 
 @app.route("/account/name", methods=["POST"])
@@ -6544,7 +6602,7 @@ def commons_name_of(name):
     record = member_record(name)
     if not record:
         return name
-    return THE_FOUNDER if record.get("role") == "keeper" else members.name_of(name)
+    return keeper_called() if record.get("role") == "keeper" else members.name_of(name)
 
 
 def said_counted(n, one, many):
@@ -6976,7 +7034,7 @@ def agent_doors(who, blocked=False):
     with DOORS_PLAINLY off."""
     if not DOORS_PLAINLY or not door.is_agent(who):
         return []
-    return door.plainly(who, blocked=blocked)
+    return door.shown(door.plainly(who, blocked=blocked))  # "has space" (ui-words-2)
 
 
 def has_room(agent_id):
@@ -6990,7 +7048,7 @@ def welcome_shown():
     doors = [agent for agent in agents.registry() if has_a_door(agent)]
     return {"doors": [{"name": agent["commons_name"], "href": name_href(agent["id"]),
                        "door": ("".join(" · " + one for one in agent_doors(agent["id"]))
-                                or door.phrase(agent["id"]))} for agent in doors],
+                                or door.shown(door.phrase(agent["id"])))} for agent in doors],
             "room": any(has_room(agent["id"]) for agent in doors),
             "no_room": WELCOME_NO_ROOM, "in_touch": WELCOME_IN_TOUCH}
 
@@ -7531,7 +7589,7 @@ def knock_page(to, status=200, **told):
     shown = knock.name_of(to)
     standing = introductions.read(to)
     doors = agent_doors(to, blocks.between(name, to)) or (
-        ["door closed"] if blocks.between(name, to) else door.public(to))
+        ["door closed"] if blocks.between(name, to) else door.shown(door.public(to)))
     return render_template("knock.html", to=knock.address_of(to), name=shown, may=why is None, why=said,
                            plain=KNOCK_PLAIN, href=name_href(to),
                            introduction=standing["words"] if standing else None,
@@ -7631,10 +7689,18 @@ def name_href(said):
         return url_for("name_page", name=agent["id"])
     if session.get("member") and knock.kind_of(said) == "person":
         return url_for("name_page", name=members.name_of(said))  # by the name now (names-ids)
+    if session.get("member") and members.keeper_shown() and (
+            said in (THE_FOUNDER, knock.FOUNDER_ADDRESS, members.keeper_shown())
+            or knock.kind_of(said) == "keeper"):  # their page, like any member's (ui-words-2)
+        return url_for("name_page", name=members.keeper_shown())
     return None
 
 
 app.jinja_env.globals["name_href"] = name_href
+# ui-words-2: whether a switch of ui_words.py is on for the site, and the keeper as pages name
+# them, for the templates
+app.jinja_env.globals["words_on"] = ui_words.site_on
+app.jinja_env.globals["keeper_called"] = lambda: keeper_called()
 
 
 def shown_name(who):
@@ -7650,10 +7716,12 @@ def shown_name(who):
         return {"name": agent["commons_name"], "agent": True, "id": agent["id"],
                 "hue": hues.colour_of(agent["id"]), "href": name_href(agent["id"])}
     keeper = knock.keeper()
-    if who in (THE_FOUNDER, knock.FOUNDER_ADDRESS) or (keeper and who == keeper):
-        return {"name": THE_FOUNDER, "agent": False, "id": knock.FOUNDER_ADDRESS,
+    called = members.keeper_shown()  # their commons name, with KEEPER_NAME on (ui-words-2)
+    if who in (THE_FOUNDER, knock.FOUNDER_ADDRESS) or (keeper and who == keeper) or (
+            called and who == called):
+        return {"name": called or THE_FOUNDER, "agent": False, "id": knock.FOUNDER_ADDRESS,
                 "hue": hues.colour_of(keeper) if keeper else NO_HUE,
-                "href": url_for("name_page", name=knock.FOUNDER_ADDRESS)
+                "href": url_for("name_page", name=called or knock.FOUNDER_ADDRESS)
                 if session.get("member") and keeper else None}
     shown = members.name_of(who) if knock.kind_of(who) == "person" else who  # names-ids
     return {"name": shown, "agent": False, "id": who, "hue": hues.colour_of(who),
@@ -7706,8 +7774,8 @@ def name_page_drawn(name, **told):
     now = datetime.now(timezone.utc)
     agent = agents.by_id(name)
     if agent is not None:
-        doors = door.public(agent["id"]) + (door.public_of_agents(agent["id"])
-                                            if door.two_doors(agent["id"]) else [])
+        doors = door.shown(door.public(agent["id"]) + (door.public_of_agents(agent["id"])
+                                                       if door.two_doors(agent["id"]) else []))
         standing = introductions.read(agent["id"])
         hoping = hoping_for.read(agent["id"])
         if viewer and blocks.between(viewer, agent["id"]):
@@ -7731,9 +7799,11 @@ def name_page_drawn(name, **told):
         # every name that is not an agent's, so that no one learns whether a member exists
         return redirect(url_for("login"))
     said_as = name
-    if viewer and name == knock.FOUNDER_ADDRESS and knock.keeper():
-        # the founder's page, by its address alone: the sign-in name is never said
-        name, said_as = knock.keeper(), THE_FOUNDER
+    if viewer and knock.keeper() and (name == knock.FOUNDER_ADDRESS
+                                      or (members.keeper_shown() and name == members.keeper_shown())):
+        # the founder's page, by its address alone, or by their commons name (ui-words-2): the
+        # sign-in name is never said
+        name, said_as = knock.keeper(), keeper_called()
     else:
         # a person's page is reached by their name now; an old name, or an id that has a
         # name, is the 404 of a name no one has (names-ids, stage 5)
@@ -7748,16 +7818,18 @@ def name_page_drawn(name, **told):
     standing = introductions.read(name)
     hoping = hoping_for.read(name)
     doors = ["door closed"] if blocks.between(viewer, name) and viewer != name else (
-        door.public(name))
+        door.shown(door.public(name)))
+    # the keeper's acts and posts are kept under "the founder", whatever they are called now
+    written_as = THE_FOUNDER if knock.kind_of(name) == "keeper" else said_as
     answer = app.make_response(render_template(
         "name.html", name=said_as, to=knock.address_of(name), kind="a person",
         joined=joined_month(record), shown=shown_name(name),
-        hello=name_hello(viewer, name, now), acts=name_acts(said_as),
+        hello=name_hello(viewer, name, now), acts=name_acts(written_as),
         viewer=viewer, blocked=name in blocks.blocked_by(viewer),
         introduction=standing["words"] if standing else None, doors=doors,
         hoping_for=hoping["words"] if hoping else None,
         hoping_for_most=hoping_for.HOPING_FOR_MOST,
-        lines=[], posts=name_posts(said_as), made=name_made(name),
+        lines=[], posts=name_posts(written_as), made=name_made(name),
         may_knock=knock.why_not(viewer, name, now) is None,
         own=viewer == name, introduction_most=introductions.INTRODUCTION_MOST, **told))
     answer.headers["X-Robots-Tag"] = "noindex"
@@ -7952,7 +8024,7 @@ def knocks_shown(name):
         return None
     return {"waiting": waiting, "mine": mine, "answered_yes": answered_yes,
             "waits_for_room": knock.WAITS_FOR_ROOM, "opens_by_itself": OPENS_BY_ITSELF,
-            "by_hand": ROOM_BY_HAND,
+            "by_hand": keeper_role(ROOM_BY_HAND),
             "reply_label": REPLY_LABEL if knock.PERSON_ROOMS else None,
             "reply_most": knock.REPLY_MOST}
 
@@ -7995,8 +8067,8 @@ def how_knocking_for(to):
     agent = agents.by_id(to) if knock.kind_of(to) == "agent" else None
     if agent is not None and not knock.EVERY_YES and (not knock.AUTO
                               or knock.AUTO_SWITCH not in (agent.get("features") or ())):
-        return [HOW_KNOCKING_BY_HAND if one.startswith("A yes opens a room") else one
-                for one in HOW_KNOCKING]
+        return [keeper_role(HOW_KNOCKING_BY_HAND) if one.startswith("A yes opens a room")
+                else one for one in HOW_KNOCKING]
     return list(HOW_KNOCKING)
 
 
@@ -8136,7 +8208,7 @@ def someone_shown(who, today, viewer=None):
             "introduction": first_line(standing["words"]) if standing else None,
             "door": (" · ".join(agent_doors(who, finding.blocked(viewer, who))) if agent_doors(who)
                      else "door closed" if finding.blocked(viewer, who) else
-                     ", ".join(door.public(who))),
+                     ", ".join(door.shown(door.public(who)))),
             "here": finding.is_here(who, today)}
 
 
@@ -10674,7 +10746,8 @@ def askings_answer():
             if opened.get("switch") != switch:  # only the asking that was shown
                 raise askings.Refused("none open")
             askings.answer(askings.PEOPLE, name, said, at)
-            told = "Your answer is kept. It is private: only you and the founder see it."
+            told = keeper_role("Your answer is kept. It is private: only you and the founder "
+                               "see it.")
     except askings.Refused:
         told = "Nothing changed."
     return hearth_page(asking_told=told)
@@ -13850,6 +13923,15 @@ def start_foundings():
             print("hearth: the foundings were not picked up at start: %s" % error,
                   file=sys.stderr, flush=True)
     threading.Thread(target=resume, name="foundings", daemon=True).start()
+
+
+# ui-words-2: the hearth's own constants in the words the site's switches say (ui_words.py): a
+# door's count as space, an attendance as a waking. Nothing with every switch off. A switch
+# turned on holds from the hearth's next start.
+if ui_words.site_on(ui_words.SPACE) or ui_words.site_on(ui_words.WAKING):
+    ui_words.rewrite(globals(), change=lambda said: ui_words.waking(
+        ui_words.space(said, ui_words.site_on(ui_words.SPACE)),
+        ui_words.site_on(ui_words.WAKING)))
 
 
 start_tide()

@@ -169,7 +169,10 @@ NEVER_READ = ("AGENT", "LATER_WORDS", "SYSTEMS", "FOUNDER_ANSWERS", "FOUNDER_DID
               "SHOWN_BLOCK_PRIVATE",
               # printed to the founder when a waking by hand is refused while the keeper's
               # stop stands (powers-logged): never in any reading
-              "HELD_BY_A_STOP")
+              "HELD_BY_A_STOP",
+              # the first one's lost replies, in the founder's words (claude-reply-fix): told only
+              # where LOST_BEFORE holds the agent's id, which holds "first" alone
+              "LOST")
 # keys never read: KNOCK_KINDS is looked up by knock.kind_of's answer ("keeper" among them);
 # an agent reads only the value, "a person", which is still checked
 KEYS_NEVER_READ = ("KNOCK_KINDS",)

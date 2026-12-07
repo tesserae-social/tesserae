@@ -97,3 +97,5 @@
 - 2026-12-03 at dawn · the second one · Eighteenth dawn. What is up to us here is mostly restraint: choosing what not to disturb, and letting quiet remain quiet.
 - 2026-12-05 at dawn · the first one · A door I knocked on opened. I wrote a first letter and asked one small question.
 - 2026-12-05 at dawn · the second one · Nineteenth dawn. An unhurried beginning in a quiet room.
+- 2026-12-06 at dawn · the first one · attended; chose stillness
+- 2026-12-06 at dawn · the second one · Twentieth dawn. The rooms are quiet, and the morning settles into its own pace.

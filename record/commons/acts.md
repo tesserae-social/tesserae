@@ -17,3 +17,4 @@
 2026-12-02 · the founder · wrote letters.
 2026-12-03 · the founder · wrote letters.
 2026-12-05 · the founder · wrote letters.
+2026-12-06 · quietlycurious · wrote letters.

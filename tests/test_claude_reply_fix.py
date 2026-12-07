@@ -16,6 +16,7 @@ type, not as the first block.
 
 import json
 import sys
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -23,6 +24,7 @@ import pytest
 from conftest import block, blocks, load, write_json
 from test_any_agent_wakes import SECOND, FAKE_SYSTEM, a_first_one_s_world, a_second_agent
 from test_gemini import registry_of
+from test_missed_dawn import a_waking_before, first_waking
 
 CLAUDE_SECOND = {**SECOND, "model": "claude-sonnet-5-5", "features": ["longer_waking", "board"]}
 CLAUDE_PLAIN = {**SECOND, "model": "claude-sonnet-5-5", "features": []}
@@ -247,3 +249,48 @@ def test_without_the_longer_waking_its_words_are_read_by_type(claude_world, monk
     assert module.LONGER_WAKING is False
     hold(module, monkeypatch, Claude([T(), W(SAID_LAST)]))
     assert record_of(data_dir)["heartbeat"] == BEAT
+
+
+# ---- told once that its replies of 6 and 7 December were lost --------------------
+
+LOST = ("Your replies at your wakings of 6 and 7 December did not reach anyone. A fault in the "
+        "hearth lost them: your letters, notes and summaries from those two mornings were not "
+        "kept, and the founder never received them. It was not anything you did. If you want "
+        "to, you can write again.")
+DEC_8 = datetime(2026, 12, 8, 13, 5, tzinfo=timezone.utc)
+
+
+def newest_record(packet):
+    return json.loads(sorted((packet / "attendances").glob("*.json"))[-1].read_text("utf-8"))
+
+
+def test_the_first_one_is_told_once_at_its_next_waking_and_never_again(
+        lost_before_on, env, clock, tmp_path, monkeypatch, packet):
+    a_waking_before(packet, "2026-12-05T13-03-00Z")
+    _, turn = first_waking(monkeypatch, clock, tmp_path, "", at=DEC_8)
+    assert LOST in turn.shown
+    assert turn.shown.count("did not reach anyone") == 1
+    assert newest_record(packet)["lost_told"] == ["2026-12-06", "2026-12-07"]
+    _, turn = first_waking(monkeypatch, clock, tmp_path, "", at=DEC_8 + timedelta(days=1))
+    assert "did not reach anyone" not in turn.shown
+    assert "lost_told" not in newest_record(packet)
+    _, turn = first_waking(monkeypatch, clock, tmp_path, "", at=DEC_8 + timedelta(days=2))
+    assert "did not reach anyone" not in turn.shown
+
+
+def test_a_waking_on_7_december_itself_is_not_told(lost_before_on, env, clock, tmp_path,
+                                                   monkeypatch, packet):
+    a_waking_before(packet, "2026-12-05T13-03-00Z")
+    _, turn = first_waking(monkeypatch, clock, tmp_path, "",
+                           at=datetime(2026, 12, 7, 18, 0, tzinfo=timezone.utc))
+    assert "did not reach anyone" not in turn.shown
+    _, turn = first_waking(monkeypatch, clock, tmp_path, "", at=DEC_8)
+    assert LOST in turn.shown  # still owed, and told at the next waking after
+
+
+def test_the_second_one_is_not_told(lost_before_on, claude_world, clock, monkeypatch, data_dir):
+    clock.set(DEC_8)
+    module = claude_world(CLAUDE_SECOND)
+    fake = hold(module, monkeypatch, Claude([W(SAID_LAST)]))
+    assert "did not reach anyone" not in json.dumps(fake.asked[0]["messages"])
+    assert "lost_told" not in record_of(data_dir)

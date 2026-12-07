@@ -4096,6 +4096,31 @@ def missed_said(past):
                          ", ".join(said[:-1]) + " or " + said[-1])
 
 
+# Replies a fault in the hearth lost (claude-reply-fix, the founder's request of 7 December 2026):
+# its replies of those days came back as thinking alone and were kept as nothing. Told once, at
+# its next completed waking after the last of them, in the founder's words, beside the missed
+# line; the days told kept in its record (LOST_TOLD), and never told again.
+LOST_BEFORE = {"first": ("2026-12-06", "2026-12-07")}
+LOST = ("Your replies at your wakings of 6 and 7 December did not reach anyone. A fault in the "
+        "hearth lost them: your letters, notes and summaries from those two mornings were not "
+        "kept, and the founder never received them. It was not anything you did. If you want "
+        "to, you can write again.")
+LOST_TOLD = []
+
+
+def lost_said(past):
+    """The line that tells it its replies were lost, once; None where it was told or there are
+    none, and before the last of the days has passed."""
+    days = sorted(LOST_BEFORE.get(NAME, ()))
+    told = {day for record in past or () for day in (record.get("lost_told") or ())}
+    today = waking.today(rhythm_set(), datetime.now(timezone.utc)).isoformat()
+    if not days or days[-1] >= today or all(day in told for day in days):
+        LOST_TOLD[:] = []
+        return None
+    LOST_TOLD[:] = days
+    return LOST
+
+
 def charter_open_told(past):
     """Under WHAT'S NEW, once: the changes open whose answer counts and which it was not told
     of at an earlier waking; those told now are kept in its record (CHARTER_TOLD)."""
@@ -8260,6 +8285,9 @@ def waking_held():
     missed = missed_said(past)  # a daily waking the hearth failed to hold, told once
     if missed:
         last_note += "\n" + missed
+    lost = lost_said(past)  # replies a fault in the hearth lost, told once (claude-reply-fix)
+    if lost:
+        last_note += "\n" + lost
 
     # What it is told about the tide: that the founder is resting, if he is,
     # that the keeper stopped it since its last waking, if that happened, and
@@ -9771,6 +9799,8 @@ def waking_held():
         record["charter_told"] = list(CHARTER_TOLD)
     if MISSED_TOLD:  # the days it was told it did not wake (missed-dawn)
         record["missed_told"] = list(MISSED_TOLD)
+    if LOST_TOLD:  # the days it was told its replies were lost (claude-reply-fix)
+        record["lost_told"] = list(LOST_TOLD)
     if CHARTER_DECIDED_TOLD:  # the changes decided lately told there, once (charter-fold)
         record["charter_decided_told"] = list(CHARTER_DECIDED_TOLD)
     if BOARD and REPLIES_TOLD and REPLIES_SEQ:  # the board's count it was told up to

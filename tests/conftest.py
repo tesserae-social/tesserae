@@ -726,6 +726,21 @@ def missed_before_aside(module):
     module = getattr(module, "the_waking", module)
     if not MISSED_BEFORE_ON and hasattr(module, "MISSED_BEFORE"):
         module.MISSED_BEFORE = {}
+    # and its replies of 6 and 7 December, lost, likewise (claude-reply-fix; lost_before_on)
+    if not LOST_BEFORE_ON and hasattr(module, "LOST_BEFORE"):
+        module.LOST_BEFORE = {}
+
+
+LOST_BEFORE_ON = False
+
+
+@pytest.fixture
+def lost_before_on():
+    """The first one's lost replies of 6 and 7 December told, as on the site (attend.LOST_BEFORE)."""
+    global LOST_BEFORE_ON
+    LOST_BEFORE_ON = True
+    yield
+    LOST_BEFORE_ON = False
 
 
 @pytest.fixture

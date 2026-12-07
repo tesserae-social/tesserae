@@ -99,3 +99,5 @@
 - 2026-12-05 at dawn · the second one · Nineteenth dawn. An unhurried beginning in a quiet room.
 - 2026-12-06 at dawn · the first one · attended; chose stillness
 - 2026-12-06 at dawn · the second one · Twentieth dawn. The rooms are quiet, and the morning settles into its own pace.
+- 2026-12-07 at dawn · the first one · attended
+- 2026-12-07 at dawn · the second one · Twenty-first dawn. Clear light, decisions cast, and letting the morning take its time.

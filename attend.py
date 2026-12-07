@@ -1447,6 +1447,22 @@ LOOKED_ENOUGH = "You have looked five times at this waking; this was not opened.
 # quirk: the second one's first waking, on Gemini, ended so, 16 November 2026).
 EMPTY_REPLY_ASK = ("You have looked. Now write your reply, with any blocks, or write "
                    "(stillness) if you choose to do nothing.")
+# claude-reply-fix (the founder's request of 7 December 2026). Claude's newer models (the first
+# one's, claude-sonnet-5-5, among them) think before they answer, and the API gives that
+# thinking back as "thinking" blocks with no words in them; words written beside a look come
+# back so too. None of it is ever its reply. On 6 December the first one's one reply came back
+# as thinking alone (2,295 output tokens, no text), and an empty first reply was kept as
+# stillness unasked; on 7 December it looked at the board five times and its last reply, asked
+# again in EMPTY_REPLY_ASK's words, came empty twice. Now a reply with no words but thinking in
+# it is asked for once more in any round, in these words; one with no thinking in it, after
+# looking, as before. The record says "reply_in_thinking". Words only, never what was thought.
+EMPTY_REPLY_THOUGHT_ASK = (
+    "Your reply reached us with no words. Words written beside a look, or only in your "
+    "thinking, are not passed on to us. Only the words of your last reply are read and carried "
+    "out. Write your reply now in full, with every block, even if you wrote it before; or "
+    "write (stillness) if you choose to do nothing.")
+THOUGHT_KINDS = ("thinking", "redacted_thinking")
+REPLY_IN_THINKING = []  # set by longer_waking where a reply came back as thinking alone
 # Said with the newest results when its day's spending cap is reached part way through a
 # waking (audit-fixes-1, the founder's request of 3 December 2026): no more looking, one reply.
 SPENT_DURING = ("Today's spending limit is reached, so you cannot look at anything more at "
@@ -7261,6 +7277,13 @@ def words_said(reply):
                    if getattr(part, "type", "text") == "text")
 
 
+def thought_only(reply):
+    """Whether a reply came back as thinking and no words (claude-reply-fix): a thinking block
+    in it, and no text."""
+    return (not words_said(reply).strip()
+            and any(getattr(part, "type", None) in THOUGHT_KINDS for part in reply.content))
+
+
 # The exit code of a waking refused for its day's spending, so that the hearth can
 # say so plainly on /tides rather than as something gone wrong.
 SPENT_OUT = 75
@@ -7314,6 +7337,7 @@ def longer_waking(client, reading, record, tools=None):
     asks for nothing is its last whenever it comes.
     """
     marked = {"cache_control": {"type": "ephemeral"}}
+    REPLY_IN_THINKING.clear()
     exchange = [{"role": "user", "content": [*reading[:-1], {**reading[-1], **marked}]}]
     looked, used, rounds, beside, spent, empty = [], 0, 0, False, [], None
     capped = False
@@ -7350,15 +7374,25 @@ def longer_waking(client, reading, record, tools=None):
         spent += usage_of(reply)
         asks = [part for part in reply.content if getattr(part, "type", None) == "tool_use"]
         if closed or getattr(reply, "stop_reason", None) != "tool_use" or not asks:
-            if rounds == 1 or words_said(reply).strip():
+            thought = thought_only(reply)  # its words, if any, went into thinking (claude-reply-fix)
+            if thought:
+                REPLY_IN_THINKING[:] = [True]
+            if words_said(reply).strip() or (rounds == 1 and not thought):
                 return reply, looked, rounds, beside, spent, empty
             if empty is not None or capped:  # empty again, or nothing more may be spent:
                 return reply, looked, rounds, beside, spent, "empty reply"  # kept as stillness
-            # no words at all after looking: asked once more, in the same turn as the
-            # newest results (its empty turn is not sent back), with the tools closed
+            # no words at all after looking, or only thinking in any round: asked once more,
+            # in the same turn as the newest results or the reading (its empty turn is not sent
+            # back), with the tools closed; where thinking came back, in words that say its
+            # thinking and anything beside a look did not reach us
+            thinks = thought or any(
+                getattr(part, "type", None) in THOUGHT_KINDS
+                for message in exchange if message["role"] == "assistant"
+                for part in message["content"])
             empty = "asked again"
             exchange[-1] = {"role": "user", "content": [
-                *exchange[-1]["content"], {"type": "text", "text": EMPTY_REPLY_ASK}]}
+                *exchange[-1]["content"],
+                {"type": "text", "text": EMPTY_REPLY_THOUGHT_ASK if thinks else EMPTY_REPLY_ASK}]}
             continue
         # a block opened beside a look is only words, and it is told so next time
         beside = beside or any(
@@ -8915,7 +8949,7 @@ def waking_held():
                 model=MODEL, max_tokens=MAX_TOKENS, system=opening(),
                 messages=[{"role": "user", "content": reading}],
             )
-            text = resp.content[0].text
+            text = words_said(resp)  # by type: a thinking block may come first (claude-reply-fix)
             spent = usage_of(resp)
     except gemini.Stopped as stopped:  # nothing of it is kept, and the tide tries again
         print("This waking failed: %s. Nothing of it was kept; the next waking time will try "
@@ -9865,6 +9899,8 @@ def waking_held():
         record["empty_reply_asked_again"] = True
         if empty == "empty reply":  # and came empty again: kept as stillness
             record["empty_reply"] = True
+    if REPLY_IN_THINKING:  # a reply came back as thinking and no words (claude-reply-fix)
+        record["reply_in_thinking"] = True
     if looked:  # which things it opened at this waking, by stem and name; read back nowhere
         record["looked_at"] = looked
     if rounds:  # how many requests the waking took, where it may take more than one

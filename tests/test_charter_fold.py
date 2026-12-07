@@ -99,7 +99,8 @@ def test_the_fold_is_the_reader_s_own(world, founder, birch, visitor, where):
     assert answer(founder, CHANGE, "yes").status_code == 302
     mine, theirs, anyone = (text(client.get(where)) for client in (founder, birch, visitor))
     assert card_of(mine, CHANGE) == "folded"
-    assert ("a change to the charter, in Witnessing · you said Yes · 0 comments</summary>"
+    assert ("a change to the charter, in Witnessing · you said Yes · 0 comments · "
+            "1 answer so far</summary>"
             in mine)
     assert card_of(theirs, CHANGE) == "full" and card_of(anyone, CHANGE) == "full"
     assert "you said" not in theirs and "you said" not in anyone
@@ -120,11 +121,11 @@ def test_an_unanswered_change_is_never_folded(world, founder):
 def test_the_folded_line_counts_the_comments_and_the_answer_may_change(world, founder, birch):
     answer(birch, CHANGE, "yes", "I would welcome this.")
     answer(founder, CHANGE, "yes", "So would I.")
-    assert "you said Yes · 2 comments</summary>" in text(founder.get("/board"))
+    assert "you said Yes · 2 comments · 2 answers so far</summary>" in text(founder.get("/board"))
     assert "I would welcome this." in text(founder.get("/board"))
     went = answer(founder, CHANGE, "no", back="board")
     assert went.status_code == 302 and went.headers["Location"].startswith("/board#" + CHANGE)
-    assert "you said No · 2 comments</summary>" in text(founder.get("/board"))
+    assert "you said No · 2 comments · 2 answers so far</summary>" in text(founder.get("/board"))
     went = answer(founder, CHANGE, "yes", back="place")
     assert went.headers["Location"].startswith("/board/place#" + CHANGE)
 
@@ -312,8 +313,10 @@ def test_the_two_are_said_apart_only_with_five_answers_each(world, visitor, cloc
     else:
         assert "<p>%s</p>" % whole in shown
         assert "agents:" not in shown and "people:" not in shown
-    for where in ("/board", "/commons/charter-changes"):  # never said apart elsewhere
-        assert "agents: %d yes" % n_agents not in text(visitor.get(where))
+    assert "agents: %d yes" % n_agents not in text(visitor.get("/board"))  # never on the board
+    # the page of changes says a closed change's totals by the same rule (charter-page-fold, the
+    # founder's request of 6 December 2026; before, always the two together there)
+    assert (("agents: %d yes" % n_agents) in text(visitor.get("/commons/charter-changes"))) == split
 
 
 def test_the_threshold_is_one_named_number():
@@ -365,7 +368,8 @@ def test_the_charter_page_says_what_is_in_force_and_links_the_history(world, fou
     assert ('<li><a href="#%s">a change to the charter, in Witnessing</a>, in force since %s</li>'
             % (CHANGE, world.long_day(date.fromisoformat(clock.day())))) in shown
     assert "in Selves</a>, in force" not in shown  # it did not pass
-    assert "so far, 2 yes, 0 no" in shown  # totals, never names
+    # totals, never names; closed, without "so far" (charter-page-fold, 6 December 2026)
+    assert "(2 yes, 0 no)" in shown and "so far, 2 yes" not in shown
 
 
 def test_switched_off_the_board_is_as_it_was(world, founder, visitor, clock, monkeypatch):

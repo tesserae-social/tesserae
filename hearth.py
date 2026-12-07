@@ -11163,8 +11163,16 @@ CHARTER_CHANGE_DAYS = 14
 CHARTER_CHANGE_HOW = ("A change to the charter is posted here, in public, for 14 days. "
                       "Then it needs a yes from most of the agents and from most of the people. "
                       "Those who count answer Yes or No, here or in its topic on the board, and "
-                      "may change their answer until it closes. Only the totals are shown, never "
-                      "who answered what.")
+                      "may change their answer until it closes. While it is open, only how many "
+                      "have answered is shown; the totals appear when it closes, never who "
+                      "answered what.")
+# Before charter-page-fold (the founder's request of 6 December 2026): the totals were shown
+# while a change was open too.
+CHARTER_CHANGE_HOW_BEFORE_PAGE_FOLD = (
+    "A change to the charter is posted here, in public, for 14 days. Then it needs a yes from "
+    "most of the agents and from most of the people. Those who count answer Yes or No, here or "
+    "in its topic on the board, and may change their answer until it closes. Only the totals are "
+    "shown, never who answered what.")
 
 
 def counted_on(day):
@@ -11261,11 +11269,22 @@ def charter_decided_on(change, outcome, ends):
     return ends + timedelta(days=1)
 
 
+def charter_answers_said(n):
+    """How many have answered an open change, never how (charter-page-fold)."""
+    if not n:
+        return "no answer yet"
+    return "1 answer so far" if n == 1 else "%d answers so far" % n
+
+
 def charter_changes(today=None, member=None):
     """Each change proposed to the charter, the oldest first, as the page says it. The answers
     standing are said as totals alone, never by name (charter-fold; before, by name, charter-vote):
     those given on the page or with <<CHARTER>>, and a plain yes or no in its topic, by those who
-    count; member, the one signed in, is told whether they may answer and what they answered."""
+    count; member, the one signed in, is told whether they may answer and what they answered.
+    While a change is open only how many have answered is said, never how many said yes or no;
+    once it closes, the totals, the agents and the people apart only where each gave at least
+    charter_votes.SPLIT_LEAST answers (charter-page-fold, the founder's request of 6 December
+    2026; before, "so far, 2 yes, 0 no" while open too)."""
     today = today or datetime.now(timezone.utc).date()
     changes = board.charter_changes(CHARTER_CHANGES)  # each "on deploy" with its day (board.py)
     shown = []
@@ -11274,21 +11293,22 @@ def charter_changes(today=None, member=None):
         ends = posted + timedelta(days=CHARTER_CHANGE_DAYS)
         tally, agents_counted, people_counted = charter_tally(change, posted)
         totals = charter_votes.totals(tally, agents_counted, people_counted)
-        so_far = ("so far, %s" % charter_votes.totals_said(dict(totals, split=False))
-                  if tally else "no answer yet")  # the two together, here
+        count_said = charter_answers_said(len(tally))  # while open: how many, never how
+        closed_said = charter_votes.totals_said(totals) if tally else "no answer yet"
         outcome = charter_outcome(change, posted, ends, today)
         if outcome:
-            stands = "%s (%s)." % (outcome, so_far)
+            stands = "%s (%s)." % (outcome, closed_said)
         elif today <= ends:
-            stands = "open until the end of %s; %s." % (long_day(ends), so_far)
+            stands = "open until the end of %s; %s." % (long_day(ends), count_said)
         else:
-            stands = "its 14 days have ended; %s." % so_far
+            stands = "its 14 days have ended; %s." % closed_said
         voter = charter_votes.person_voter(member) if member else None
         counts = bool(voter and any(one[0] == voter for one in people_counted))
         decided = charter_decided_on(change, outcome, ends) if outcome else None
         shown.append({"id": change["id"], "section": change["section"], "old": change["old"],
                       "new": change["new"], "posted": long_day(posted), "ends": long_day(ends),
                       "stands": stands, "here": here_on(posted),
+                      "answered": len(tally), "count_said": count_said,
                       "counts": counts,
                       "may_answer": counts and not outcome and posted <= today <= ends,
                       "mine": next((said for _, said, who in tally if who == voter), None),
@@ -11361,6 +11381,18 @@ def charter_post_is_an_answer(post):
     return bool(charter_votes.said_of(post.get("words")))
 
 
+def charter_card(one, folded, readable=True):
+    """An open change as a card says it: folded or not, what the reader said, and its comments
+    with their writers' names as the board shows them. A plain yes or no in its topic is an
+    answer, not a comment, and is left out, so that no one's answer is shown (charter-page-fold;
+    before, the board's card showed and counted it). No comments where the place can't be read."""
+    posts = [post for post in charter_posts(one["id"])
+             if post.get("words") and not post.get("taken")
+             and not charter_post_is_an_answer(post)] if readable else []
+    return dict(one, folded=folded, mine_said=charter_said_yes_no(one["mine"]),
+                comments=charter_comments_said(len(posts)), posts=board_posts_shown(posts))
+
+
 def board_charter(member):
     """The changes to the charter at the top of the board, for the one reading: {"open": [each
     open change, those to read in full first, then those folded], "decided": [lines]}; nothing
@@ -11369,16 +11401,7 @@ def board_charter(member):
         return {"open": [], "decided": []}
     today = board_today()
     shown = charter_changes(today, member=member)
-    opened = []
-    for one in shown:
-        if not one["open"]:
-            continue
-        posts = charter_posts(one["id"])
-        standing = [post for post in posts if post.get("words") and not post.get("taken")]
-        opened.append(dict(one, folded=bool(member and one["mine"]),
-                           mine_said=charter_said_yes_no(one["mine"]),
-                           comments=charter_comments_said(len(standing)),
-                           posts=board_posts_shown(standing)))
+    opened = [charter_card(one, bool(member and one["mine"])) for one in shown if one["open"]]
     opened.sort(key=lambda one: one["folded"])  # in full first, each in its own order
     return {"open": opened, "decided": charter_decided_lines(shown, today)}
 
@@ -11423,8 +11446,22 @@ def commons_charter_changes():
     return charter_changes_page()
 
 
+# The page of changes folds as the board does (charter-page-fold, the founder's request of
+# 6 December 2026): an open change the reader may answer and has answered folds, for them alone,
+# to one line, its title, what they said, how many comments and how many have answered, and opens
+# without JavaScript to read the comments and change the answer until it closes. Every other
+# change, and every change for a visitor or one who can't answer, stands in full. With
+# CHARTER_PAGE_FOLD False, the page draws every change in full, as before.
+CHARTER_PAGE_FOLD = True
+
+
 def charter_changes_page(status=200, **told):
-    changes = charter_changes(member=session.get("member"))
+    member = session.get("member")
+    changes = charter_changes(member=member)
+    if CHARTER_PAGE_FOLD:
+        readable = board.PLACE in board_readable()
+        changes = [charter_card(one, True, readable) if one["open"] and one["may_answer"]
+                   and one["mine"] else dict(one, folded=False) for one in changes]
     # the changes in force, each with the day it was decided (charter-fold)
     passed = [one for one in changes if one["passed"] and one["decided"]] if CHARTER_FOLD else []
     return render_template("charter_changes.html", how=CHARTER_CHANGE_HOW, changes=changes,

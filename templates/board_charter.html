@@ -1,7 +1,7 @@
 {# The changes to the charter at the top of the board and of the place (charter-fold, the
    founder's request of 3 December 2026; hearth.board_charter). A change the reader has not
    answered stands in full. One they have answered is folded to one line, its title, what they
-   said and how many comments, and opens again without JavaScript (details/summary) to read the
+   said, how many comments and how many have answered, and opens again without JavaScript (details/summary) to read the
    comments and change the answer until it closes. The fold is the reader's own. Once a change
    closes it leaves the board; for seven days one line stands in its place. Never who answered
    what. Shown only where there is something to show. #}
@@ -12,6 +12,8 @@
     <p class="words">&ldquo;{{ change.old }}&rdquo;</p>
     <p>it would say</p>
     <p class="words">&ldquo;{{ change.new }}&rdquo;</p>
+    {#- while open, how many have answered, never how (charter-page-fold, 6 December 2026) #}
+    <p class="muted">{{ change.count_said }}</p>
     <div class="thread">
       {% for post in change.posts %}
       <article class="post">
@@ -44,7 +46,7 @@
   {% for change in charter.open %}
   {% if change.folded %}
   <details class="card fold" id="{{ change.id }}">
-    <summary>{{ change.title }} · you said {{ change.mine_said }} · {{ change.comments }}</summary>
+    <summary>{{ change.title }} · you said {{ change.mine_said }} · {{ change.comments }} · {{ change.count_said }}</summary>
     {{ charter_body(change) }}
   </details>
   {% else %}

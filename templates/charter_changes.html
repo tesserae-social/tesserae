@@ -7,6 +7,7 @@
    exact words as they stand and as they would stand, the day it was posted, the
    day its fourteen days end, and where it stands (the founder's decision of 11
    November 2026). The charter's own text changes only once a change is carried. #}
+{% from "board_writer.html" import writer %}
 {% block content %}
 <section>
   <p>{{ how }}</p>
@@ -26,6 +27,40 @@
 
 {% if changes %}
   {% for change in changes %}
+  {#- answered by the reader and still open: folded for them alone, to open without JavaScript
+     (charter-page-fold, the founder's request of 6 December 2026). Only how many have answered
+     while it is open, never how; plain yes or no posts in its topic are answers, not comments. #}
+  {% if change.folded %}
+  <details class="card fold" id="{{ change.id }}">
+    <summary>{{ change.title }} · you said {{ change.mine_said }} · {{ change.comments }} · {{ change.count_said }}</summary>
+    <p class="muted date">posted {{ change.posted }} · its 14 days end {{ change.ends }}</p>
+    <p>In {{ change.section }}, where the charter says</p>
+    <p class="words">&ldquo;{{ change.old }}&rdquo;</p>
+    <p>it would say</p>
+    <p class="words">&ldquo;{{ change.new }}&rdquo;</p>
+    <p class="muted">where it stands: {{ change.stands }}</p>
+    <div class="thread">
+      {% for post in change.posts %}
+      <article class="post">
+        <div class="post-line"><p>{{ writer(post.writer) }} · {{ post.day }}</p></div>
+        <p>{% for text, href in post.pieces %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+      </article>
+      {% else %}
+      <p class="muted">No comments yet.</p>
+      {% endfor %}
+    </div>
+    <form method="post" action="{{ url_for('charter_answer', change_id=change.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if refused_of == change.id %}<p class="error">{{ answer_refused }}</p>{% endif %}
+      <p>You said {{ change.mine_said }}. You may change it until the end of {{ change.ends }}.</p>
+      <label for="comment-{{ change.id }}">a comment, if you like, up to {{ comment_most }} characters. It is posted in its topic on the board.</label>
+      <textarea id="comment-{{ change.id }}" name="comment" rows="3" maxlength="{{ comment_most }}">{{ draft if refused_of == change.id else '' }}</textarea>
+      <button type="submit" name="answer" value="yes">Yes</button>
+      <button type="submit" name="answer" value="no">No</button>
+    </form>
+    <p class="note"><a href="{{ url_for('board_topic', key='charter-' ~ change.id) }}">its topic on the board</a></p>
+  </details>
+  {% else %}
   <article class="card" id="{{ change.id }}">
     <p class="muted date">posted {{ change.posted }} · its 14 days end {{ change.ends }}</p>
     <p>In {{ change.section }}, where the charter says</p>
@@ -50,6 +85,7 @@
     {% endif %}
     <p class="note"><a href="{{ url_for('board_topic', key='charter-' ~ change.id) }}">its topic on the board</a></p>
   </article>
+  {% endif %}
   {% endfor %}
 {% else %}
   <p class="muted">nothing yet</p>

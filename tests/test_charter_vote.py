@@ -66,6 +66,13 @@ def shown_of(hearth, **how):
     return hearth.charter_changes(**how)[0]
 
 
+def tally(hearth):
+    """(yes, no) as kept: the page says neither while a change is open (charter-page-fold, the
+    founder's request of 6 December 2026), only how many have answered."""
+    totals = shown_of(hearth)["totals"]
+    return totals["yes"], totals["no"]
+
+
 def answer(client, said, comment=""):
     return post(client, "/commons/charter-changes/%s/answer" % CHANGE,
                 data={"answer": said, "comment": comment})
@@ -92,11 +99,12 @@ def test_an_answer_and_its_comment(hearth, open_change, founder):
     assert answer(founder, "yes", comment).status_code == 302
     (one,) = topic_posts()
     assert one["by"] == FOUNDER_NAME and one["words"] == comment.strip()
-    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
-    assert "Your answer: yes." in page(founder.get("/commons/charter-changes"))
+    assert tally(hearth) == (1, 0)
+    # answered, the page folds it for them (charter-page-fold; "Your answer: yes." before)
+    assert "You said Yes." in page(founder.get("/commons/charter-changes"))
     answer(founder, "no")  # changed, with no comment: nothing more is posted
     assert len(topic_posts()) == 1
-    assert "so far, 0 yes, 1 no." in shown_of(hearth)["stands"]
+    assert tally(hearth) == (0, 1)
     assert "the founder" not in shown_of(hearth)["stands"]  # totals alone (charter-fold)
 
 
@@ -131,13 +139,13 @@ def test_a_closed_change_takes_no_answer(hearth, tmp_path, monkeypatch, founder,
 
 def test_a_plain_yes_in_its_topic_counts_and_the_last_stands(hearth, open_change, founder):
     assert post(founder, "/board/topic/" + KEY, data={"words": "Yes."}).status_code == 302
-    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
+    assert tally(hearth) == (1, 0)
     answer(founder, "no")
-    assert "so far, 0 yes, 1 no." in shown_of(hearth)["stands"]
+    assert tally(hearth) == (0, 1)
     post(founder, "/board/topic/" + KEY, data={"words": "yes"})
-    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
+    assert tally(hearth) == (1, 0)
     post(founder, "/board/topic/" + KEY, data={"words": "Yes, I think so."})  # not plain
-    assert "so far, 1 yes, 0 no." in shown_of(hearth)["stands"]
+    assert tally(hearth) == (1, 0)
 
 
 # ---- the outcome -----------------------------------------------------------------------------
@@ -152,7 +160,7 @@ def test_the_outcome_is_marked_by_the_rule_once_its_days_end(hearth, open_change
     clock.shift(days=15)
     ends = date.fromisoformat(clock.day()) - timedelta(days=0)
     shown = shown_of(hearth)
-    assert shown["stands"].startswith("passed on %d %s %d (so far, " % (
+    assert shown["stands"].startswith("passed on %d %s %d (2 yes, 0 no" % (
         ends.day, ends.strftime("%B"), ends.year))
     kept = json.loads((data_dir / "charter-outcomes.json").read_text(encoding="utf-8"))
     assert kept[CHANGE]["agents"] == [1, 1] and kept[CHANGE]["people"] == [1, 1]
@@ -220,7 +228,8 @@ def test_an_agent_answers_with_a_comment(attend, wake, agent_change):
 def test_an_agent_s_answer_counts_on_the_page(hearth, attend, wake, agent_change, monkeypatch):
     monkeypatch.setattr(hearth, "CHARTER_CHANGES", agent_change)
     wake("<<CHARTER>>\nchange: %s\nanswer: no\n<<END>>" % CHANGE)
-    assert "so far, 0 yes, 1 no." in shown_of(hearth)["stands"]
+    assert tally(hearth) == (0, 1)
+    assert "1 answer so far" in shown_of(hearth)["stands"]
     assert "the first one" not in shown_of(hearth)["stands"]  # totals alone (charter-fold)
 
 

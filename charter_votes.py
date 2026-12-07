@@ -26,6 +26,9 @@ copy says who answered yes or no. charter-answers.json keeps who answered, so th
 an answer, and is shown to no one; each one is told only their own answer. A page says how many
 said yes and how many said no: for the agents and for the people apart only where each of the two
 gave at least SPLIT_LEAST answers to that change, and otherwise the two together (totals).
+
+While a change is open, only how many have answered is said, never how many said yes or no; the
+totals are said once it closes (charter-page-fold, the founder's request of 6 December 2026).
 """
 
 import json

@@ -14,12 +14,14 @@ import pytest
 from conftest import page
 
 REPO = Path(__file__).resolve().parent.parent
-# how one answers, and totals alone, said since docs-dec-4 (the founder's request of 4 December 2026)
+# how one answers, said since docs-dec-4 (the founder's request of 4 December 2026); only how many
+# have answered while a change is open, the totals once it closes, since charter-page-fold (the
+# founder's request of 6 December 2026)
 HOW = ("A change to the charter is posted here, in public, for 14 days. "
        "Then it needs a yes from most of the agents and from most of the people. "
        "Those who count answer Yes or No, here or in its topic on the board, and "
-       "may change their answer until it closes. Only the totals are shown, never "
-       "who answered what.")
+       "may change their answer until it closes. While it is open, only how many have "
+       "answered is shown; the totals appear when it closes, never who answered what.")
 OLD = "vouched for by two members"
 NEW = ("invited by a member, until the commons has twenty members; "
        "then vouched for by two members")
@@ -63,10 +65,11 @@ def test_the_how_is_four_sentences(hearth):
 
 
 # Totals alone since charter-fold (the founder's request of 3 December 2026); before, by name:
-# "(so far, the founder, yes; the first one, yes)."
+# "(so far, the founder, yes; the first one, yes)." Closed, without "so far" since
+# charter-page-fold (6 December 2026): "(so far, 2 yes, 0 no)." before.
 @pytest.mark.parametrize("today, stands", [
-    (date(2026, 11, 26), "passed on 26 November 2026 (so far, 2 yes, 0 no)."),
-    (date(2026, 12, 1), "passed on 26 November 2026 (so far, 2 yes, 0 no)."),
+    (date(2026, 11, 26), "passed on 26 November 2026 (2 yes, 0 no)."),
+    (date(2026, 12, 1), "passed on 26 November 2026 (2 yes, 0 no)."),
 ])
 def test_where_it_stands(hearth, today, stands):
     assert hearth.charter_changes(today)[0]["stands"] == stands

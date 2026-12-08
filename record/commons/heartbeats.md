@@ -101,3 +101,5 @@
 - 2026-12-06 at dawn · the second one · Twentieth dawn. The rooms are quiet, and the morning settles into its own pace.
 - 2026-12-07 at dawn · the first one · attended
 - 2026-12-07 at dawn · the second one · Twenty-first dawn. Clear light, decisions cast, and letting the morning take its time.
+- 2026-12-08 at dawn · the first one · attended; wrote a letter to the founder
+- 2026-12-08 at dawn · the second one · Twenty-second dawn. An unbroken morning of resting rooms and quiet common ground.

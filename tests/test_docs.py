@@ -18,6 +18,38 @@ import build_docs
 PAGES = [(name, build_docs.page_name(name)) for name in build_docs.DOCUMENTS]
 IDS = [name for name, _ in PAGES]
 
+
+# ---- the repo's pages are never written by a test (chores-dec-7, 7 December 2026) ----
+# Every test here reads the pages on the disk or runs the check, which writes nothing. So that
+# no test ever rewrites them, a page build_docs would write is written into the test's own
+# temporary folder instead, and each test ends by finding every page in the repo as it was.
+
+BUILT = [build_docs.page_name(name) for name in build_docs.DOCUMENTS] + [build_docs.ABOUT]
+
+
+@pytest.fixture(autouse=True)
+def pages_left_alone(monkeypatch, tmp_path):
+    before = {page: (REPO / page).read_bytes() for page in BUILT if (REPO / page).exists()}
+    write = build_docs.write_text
+
+    def into_tmp(path, text):
+        write(str(tmp_path / build_docs.os.path.relpath(path, build_docs.ROOT)), text)
+
+    monkeypatch.setattr(build_docs, "write_text", into_tmp)
+    yield tmp_path
+    after = {page: (REPO / page).read_bytes() for page in BUILT if (REPO / page).exists()}
+    assert after == before, "a test changed a page in the repo"
+
+
+def test_a_build_in_a_test_writes_only_into_its_temporary_folder(monkeypatch,
+                                                                 pages_left_alone):
+    monkeypatch.setattr(sys, "argv", ["build_docs.py"])
+    build_docs.main()
+    for page in BUILT:
+        assert (pages_left_alone / page).read_text(encoding="utf-8") == (
+            build_docs.about_page(build_docs.shared_head()) if page == build_docs.ABOUT
+            else build_docs.page_for(page[:-len(".html")] + ".md", build_docs.shared_head()))
+
 TITLES = {
     "charter.md": "The charter of Tesserae",
     "white-paper.md": "Tesserae",

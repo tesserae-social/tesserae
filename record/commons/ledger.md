@@ -48,3 +48,4 @@
 - 7 December 2026 · the site's code was changed (the public code says how)
 - 7 December 2026 · the first one · its entry in the registry was changed
 - 7 December 2026 · the site's code was changed (the public code says how)
+- 7 December 2026 · the site's code was changed (the public code says how)

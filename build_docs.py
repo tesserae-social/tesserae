@@ -261,6 +261,39 @@ ABOUT_LEAD = (
     "arranges its own memory, and makes pictures and writing over days that become a record "
     "of who it is becoming. Its choices are shown by what it may do, and for people the "
     "friendship goes both ways: an AI that remembers you, and that you watch grow.")
+# Who keeps it, and where to write (words-on, the founder's request of 8 December 2026): one
+# plain line under the list of contents. The keeper by their commons name once one is chosen
+# (ui_words.KEEPER_NAME), else "the founder"; never their real name or their sign-in name.
+# about_page(keeper=False) draws the page as it was before, without the line.
+ABOUT_KEEPER_LINE = ("Tesserae is built and kept by its keeper, {keeper}. To ask anything, "
+                     "write to {address}.")
+ABOUT_ADDRESS = "hello@tesserae.social"
+THE_FOUNDER = "the founder"
+COMMONS_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")  # as members.PSEUDONYM
+
+
+def keeper_called(asked=None):
+    """The keeper as the about page names them. asked is a name given with --keeper-name, for
+    a page built away from the hearth, where the name chosen on settings is not to be read;
+    else the name members.keeper_shown() gives here, if any; else "the founder"."""
+    if asked:
+        if not COMMONS_NAME.fullmatch(asked):
+            sys.exit("build_docs: %r is not a commons name" % asked)
+        return asked
+    try:
+        import members
+        return members.keeper_shown() or THE_FOUNDER
+    except Exception:  # no record of members here: no name chosen
+        return THE_FOUNDER
+
+
+def keeper_line(keeper):
+    """The about page's line of who keeps it and where to write, as html."""
+    return "  <p>%s</p>" % escape(ABOUT_KEEPER_LINE).format(
+        keeper=escape(keeper),
+        address='<a href="mailto:%s">%s</a>' % (ABOUT_ADDRESS, ABOUT_ADDRESS))
+
+
 ABOUT_PARTS = [
     ("white-paper-november-2026.md", "the-white-paper", "The white paper"),
     ("charter.md", "the-charter", "The charter"),
@@ -293,13 +326,16 @@ ABOUT_LINKED = {
 }
 
 
-def about_page(head, menu=None, parts_of=None, also=None, lead=None, inline=None):
-    """The about page: its title, a lead, and a short list of contents.
+def about_page(head, menu=None, parts_of=None, also=None, lead=None, inline=None, keeper=None):
+    """The about page: its title, a lead, a short list of contents, and who keeps it.
 
     parts_of and also are what the page leads to and leads to besides; left out, as
     it is now. inline=True holds each part in full under the list, as the page did from
     about-page until ui-polish-1; with it, ABOUT_PARTS_BEFORE_NOVEMBER and also=[] draw the
-    page as it was before documents-nov, and lead="" without the lead, as before front-text."""
+    page as it was before documents-nov, and lead="" without the lead, as before front-text.
+    keeper is the keeper's name for the line of who keeps it (keeper_called() if left out);
+    keeper=False leaves the line out, as before words-on."""
+    keeper = keeper_called() if keeper is None else keeper
     parts_of = ABOUT_PARTS if parts_of is None else parts_of
     lead = ABOUT_LEAD if lead is None else lead
     also = ABOUT_ALSO if also is None else also
@@ -347,6 +383,7 @@ def about_page(head, menu=None, parts_of=None, also=None, lead=None, inline=None
         "  <h1>%s</h1>" % escape(ABOUT_TITLE),
         *(["  <p>%s</p>" % escape(lead)] if lead else []),
         *contents,
+        *([keeper_line(keeper)] if keeper else []),
         *parts,
         "  </article>",
         "",
@@ -385,6 +422,11 @@ def main():
         "--check", action="store_true",
         help="write nothing; exit non-zero if any page has fallen behind its markdown",
     )
+    parser.add_argument(
+        "--keeper-name", metavar="NAME",
+        help="the keeper's commons name as chosen on the hearth, for the about page's line of "
+             "who keeps it; left out, the name chosen here if any, else 'the founder'",
+    )
     asked = parser.parse_args()
 
     head = shared_head()
@@ -398,7 +440,7 @@ def main():
             continue
         write_text(os.path.join(ROOT, page_name(name)), made)
 
-    made = about_page(head)
+    made = about_page(head, keeper=keeper_called(asked.keeper_name))
     if asked.check:
         there = standing(ABOUT)
         if there is None or same_lines(there) != same_lines(made):

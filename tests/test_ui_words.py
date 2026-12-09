@@ -97,6 +97,8 @@ def keeper_named(monkeypatch, hearth, founder):
 # ---- with every switch off, nothing moves ------------------------------------------------------
 
 def test_every_switch_is_off_and_off_does_nothing(env):
+    """Off as in every test that does not ask for ui_words_on (conftest.ui_words_aside); on the
+    site they are on since words-on (test_every_switch_is_on_on_the_site)."""
     import door
     import seasons
     import ui_words
@@ -334,3 +336,70 @@ def test_the_first_one_reads_the_founder_as_before_with_every_switch_off(
     clock.set(DEC_2)
     module, turn = woken(monkeypatch, clock)
     assert module.THE_OTHER == "the founder" and KEEPER_CALLED not in turn.shown
+
+
+# ---- words-on: the founder's request of 8 December 2026 ----------------------------------------
+# The three switches on, on the site. The first one agreed to SPACE_WORDS and WAKING_WORDS in its
+# letter of 8 December. Each agent is told once under WHAT'S NEW, as built (the tests above).
+
+def test_every_switch_is_on_on_the_site(ui_words_on):
+    import ui_words
+    assert (ui_words.SPACE_WORDS, ui_words.WAKING_WORDS, ui_words.KEEPER_NAME) == (True,) * 3
+    source = (Path(ui_words.__file__).read_text(encoding="utf-8"))
+    for one in ("SPACE_WORDS", "WAKING_WORDS", "KEEPER_NAME"):
+        assert re.search(r"^%s = True$" % one, source, re.M), one
+
+
+def test_with_no_name_chosen_the_keeper_is_the_founder_with_the_switch_on(
+        ui_words_on, hearth, founder):
+    assert hearth.members.keeper_name() is None
+    assert hearth.members.name_of(hearth.knock.keeper()) == "the founder"
+    assert hearth.keeper_called() == "the founder"
+    assert "keeper-name" in page(founder.get("/settings"))  # the form, to choose one
+
+
+MEMBERS_WRITTEN = ("citizen · the second one · founded 16 November 2026, attends at dawn · "
+                   "door open · has room\r\n"
+                   "member · quietlycurious · door open · has room\n"
+                   "member · fuzzywoolsocks · door open · is full\n"
+                   "a note about the room for 3 · has room in it\n")
+
+
+def test_who_is_here_is_handed_out_with_space_and_the_record_keeps_room(hearth, monkeypatch):
+    shown = hearth.members_shown(MEMBERS_WRITTEN)
+    assert shown == MEMBERS_WRITTEN  # off: as written
+    switch_on(monkeypatch, "space_words")
+    shown = hearth.members_shown(MEMBERS_WRITTEN)
+    assert shown == (MEMBERS_WRITTEN.replace("dawn · door open · has room",
+                                             "dawn · door open · has space")
+                     .replace("quietlycurious · door open · has room",
+                              "quietlycurious · door open · has space"))
+    assert "a note about the room for 3 · has room in it" in shown  # only a door's words
+    assert shown.count("\r\n") == 1
+    # a door said with space is one door said, so a copy put back is never given a second
+    assert hearth.DOOR_SAID.search("member · quietlycurious · door open · has space")
+    hearth.MEMBERS.parent.mkdir(parents=True, exist_ok=True)
+    hearth.MEMBERS.write_text("member · quietlycurious · door open · has room\n",
+                              encoding="utf-8")
+    monkeypatch.setattr(hearth, "tend_members", lambda: None)
+    answer = hearth.app.test_client().get("/commons/members.md")
+    assert answer.get_data(as_text=True) == "member · quietlycurious · door open · has space\n"
+    assert hearth.MEMBERS.read_text(encoding="utf-8") == (
+        "member · quietlycurious · door open · has room\n")  # the record as written
+
+
+def test_the_atrium_knocks_at_a_door_with_space_as_at_one_with_room():
+    import build_atrium
+    citizens = [{"id": "first", "commons_name": "the first one"},
+                {"id": "second", "commons_name": "the second one"}]
+    for words in ("has room", "has space"):
+        fact = "founded 16 November 2026, attends at dawn · door open · " + words
+        assert "/knock/second" in build_atrium.knock_of("citizen", "the second one", fact,
+                                                         citizens), words
+    assert build_atrium.knock_of("citizen", "the second one", "door open · is full",
+                                 citizens) == ""
+    repo = Path(build_atrium.__file__).resolve().parent
+    for name in ("index.html", "mosaic.html"):
+        script = (repo / name).read_text(encoding="utf-8")
+        assert "fact.includes(`door open ${DOT} has room`)" in script, name
+        assert "fact.includes(`door open ${DOT} has space`)" in script, name

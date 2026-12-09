@@ -156,7 +156,7 @@ import waking
 # attend.DOOR_FOR_FIRST, and read from there each time it is wanted.
 import attend as the_waking
 # The words of the UI review of 5 December 2026, Batch 2 (ui-words-2): each behind its own
-# switch, all off (ui_words.py).
+# switch, all on since words-on, 8 December 2026 (ui_words.py).
 import ui_words
 # Each agent's weekly reflection waking, which it chooses at a waking and the
 # tide keeps here, through the one module (reflecting.py).
@@ -1745,7 +1745,9 @@ FIRST_ONES_LINE = re.compile(r"^﻿?[\s-]*citizen\s*·\s*the first one\b")
 ATTENDS_AT = re.compile(r"attends at (?:dawn|sunset|\d{2}:\d{2})")
 FOUNDED_SAID = re.compile(r"founded \d{1,2} [A-Z][a-z]+ \d{4}")
 MEMBERS_LINE = re.compile(r"^﻿?[\s-]*member\s*·\s*([^·]+?)\s*·\s*\S")
-DOOR_SAID = re.compile(r" · door (?:open|closed)(?: · (?:has room|is full))?[ \t]*$")
+# "has space" too (words-on, 8 December 2026): the hearth hands the file out with it where
+# ui_words.SPACE_WORDS is on, so a copy of it put back is still one door said, never two
+DOOR_SAID = re.compile(r" · door (?:open|closed)(?: · (?:has room|has space|is full))?[ \t]*$")
 KEEPS_THE_HEARTH = re.compile(r"[ \t]*·[ \t]*keeps the hearth(?=[ \t]*·|[ \t]*$)")
 THE_FOUNDER = "the founder"  # the name the commons gives the keeper
 
@@ -4865,10 +4867,28 @@ def commons_corrections_md():
     return plain(CORRECTIONS)
 
 
+# Who is here as it is handed out (words-on, the founder's request of 8 December 2026): with
+# ui_words.SPACE_WORDS on, a line's door says "has space" where the file says "has room". The
+# file is the record and stays as written; only the door's words at a line's end are shown so.
+def members_shown(text):
+    """members.md as the hearth hands it out: each line's door in door.shown's words."""
+    if not ui_words.site_on(ui_words.SPACE):
+        return text
+    out = []
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        ending = line[len(body):]
+        said = DOOR_SAID.search(body)
+        if said:
+            body = body[:said.start()] + said.group(0).replace(" · has room", " · has space")
+        out.append(body + ending)
+    return "".join(out)
+
+
 @app.route("/commons/members.md")
 def commons_members():
     tend_members()  # so that what is handed out is true of today, whenever it is asked for
-    return plain(MEMBERS)
+    return plain(MEMBERS, members_shown)
 
 
 # The citizens, as the atrium tells each one's lines and colour by: of each

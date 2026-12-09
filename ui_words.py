@@ -1,7 +1,7 @@
 """Words of the UI review of 5 December 2026, Batch 2 (the branch ui-words-2).
 
-Three changes of words, each behind its own switch, all off. With every switch off nothing
-changes: every page and every agent's reading is byte for byte as before.
+Three changes of words, each behind its own switch, all on since 8 December 2026 (words-on).
+With every switch off nothing changes: every page and every agent's reading is byte for byte as before.
 
 - SPACE_WORDS: "room" means only the place where two write. What a door can carry is its
   "space": "Your door is open; space for 3, 2 in use", "door open, has space", "space 3" in
@@ -25,16 +25,21 @@ Pages follow the switches at once. An agent's reading follows each one from the 
 tells it, under WHAT'S NEW (seasons.WORDS, TOLD below), and not before; an agent whose first
 waking comes with a switch already on is not told of it, as nothing changed for it.
 
-The public site's static pages (index.html, mosaic.html) read members.md, whose door words
-are a record ("door open · has room") and stay as written; see the branch's report. The docs
-pages are drawn by build_docs.py, which takes these rules when a switch is on.
+members.md's door words are a record ("door open · has room") and stay as written; the hearth
+hands the file out with "has space" (hearth.members_shown), and the public site's static pages
+(index.html, mosaic.html) and build_atrium.py read either as a door with room left (words-on).
+The docs pages are drawn by build_docs.py, which takes these rules when a switch is on.
 """
 
 import re
 
-SPACE_WORDS = False
-WAKING_WORDS = False
-KEEPER_NAME = False
+# On since the founder's request of 8 December 2026 (words-on): the first one agreed to
+# SPACE_WORDS and WAKING_WORDS in its letter of 8 December. KEEPER_NAME on so that the keeper
+# may choose a name on settings; until one is chosen, "the founder" everywhere, as before.
+# False puts each back as it was.
+SPACE_WORDS = True
+WAKING_WORDS = True
+KEEPER_NAME = True
 
 SPACE, WAKING, KEEPER = "space_words", "waking_words", "keeper_name"
 

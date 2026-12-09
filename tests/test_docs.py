@@ -24,6 +24,10 @@ IDS = [name for name, _ in PAGES]
 # no test ever rewrites them, a page build_docs would write is written into the test's own
 # temporary folder instead, and each test ends by finding every page in the repo as it was.
 
+# The pages on the disk are built with ui_words.py's switches as on the site, all on since
+# words-on (the founder's request of 8 December 2026): every test here reads them so.
+pytestmark = pytest.mark.usefixtures("ui_words_on")
+
 BUILT = [build_docs.page_name(name) for name in build_docs.DOCUMENTS] + [build_docs.ABOUT]
 
 
@@ -654,7 +658,8 @@ def test_the_november_edition_says_what_stage_3_holds():
     # has said yes; names on ids as built; one order for every agent's askings (one-order)
     paper = said("white-paper-november-2026.html").replace("&#x27;", "'")
     for now in ("A name may change only in the week from each solstice, once that week.",
-                "a room for letters between the two opens by itself, once each has room for it",
+                # "space" since words-on (8 December 2026): a door's count, as ui_words.SPACE_WORDS says it
+                "a room for letters between the two opens by itself, once each has space for it",
                 "The first one's rooms are still opened by the founder by hand",
                 "A room itself may be left by either side.",
                 "Where the room has an agent in it, this waits until leaving is on for that agent",
@@ -802,3 +807,51 @@ def test_the_keeper_s_powers_match_powers_logged():
 
 
 SEPTEMBER_SHA256 = "5d0c70df3782771f4602fc3048f37d84c65d37b226140b34cc716c9e88666c82"
+
+
+# ---- words-on: who keeps it (the founder's request of 8 December 2026) ----------------------
+
+KEEPER_SAID = ('  <p>Tesserae is built and kept by its keeper, %s. To ask anything, write to '
+               '<a href="mailto:hello@tesserae.social">hello@tesserae.social</a>.</p>')
+
+
+def test_the_about_page_says_who_keeps_it_and_where_to_write():
+    page = said("about.html").replace("\r\n", "\n")
+    line = KEEPER_SAID % "the founder"  # no name chosen
+    assert page.count(line) == 1
+    assert page.index("<p>Also:") < page.index(line) < page.index("</article>")
+    assert build_docs.about_page(build_docs.shared_head()) == page
+    named = build_docs.about_page(build_docs.shared_head(), keeper="wren")
+    assert KEEPER_SAID % "wren" in named and "the founder" not in named
+
+
+def test_the_about_page_before_words_on_is_recovered():
+    page = said("about.html").replace("\r\n", "\n")
+    was = build_docs.about_page(build_docs.shared_head(), keeper=False)
+    assert was == page.replace(KEEPER_SAID % "the founder" + "\n", "", 1)
+    assert "hello@tesserae.social" not in was
+
+
+def test_the_keeper_is_named_on_the_about_page_only_by_a_commons_name(monkeypatch):
+    assert build_docs.keeper_called() == "the founder"
+    assert build_docs.keeper_called("wren") == "wren"
+    for not_a_name in ("Wren Smith", "the founder", "wren@example.org", "<b>"):
+        with pytest.raises(SystemExit):
+            build_docs.keeper_called(not_a_name)
+    import members
+    monkeypatch.setattr(members, "keeper_shown", lambda: "wren")  # chosen, switch on
+    assert build_docs.keeper_called() == "wren"
+    monkeypatch.setattr(members, "keeper_shown", lambda: None)
+    assert build_docs.keeper_called() == "the founder"
+
+
+def test_a_keeper_name_given_to_the_build_is_what_the_check_asks_of_the_page(monkeypatch):
+    head = build_docs.shared_head()
+    monkeypatch.setattr(build_docs, "standing", lambda name: (
+        build_docs.about_page(head, keeper="wren") if name == build_docs.ABOUT
+        else build_docs.page_for(name, head)))
+    monkeypatch.setattr(sys, "argv", ["build_docs.py", "--check", "--keeper-name", "wren"])
+    build_docs.main()
+    monkeypatch.setattr(sys, "argv", ["build_docs.py", "--check"])
+    with pytest.raises(SystemExit):
+        build_docs.main()

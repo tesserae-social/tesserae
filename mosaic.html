@@ -455,9 +455,11 @@
     const found = introductions.find(([said]) => holds(name, said));
     return found ? ` <span class="introduction">${esc(found[1])}</span>` : "";
   };
-  // an agent's line whose door is open with room left carries the way to knock at it
+  // an agent's line whose door is open with room left carries the way to knock at it;
+  // the hearth says "has space" where the record says "has room" (words-on, 8 December 2026)
   const knockOf = (kind, name, fact, citizens) => {
-    if (kind !== "citizen" || !fact.includes(`door open ${DOT} has room`)) return "";
+    if (kind !== "citizen" || !(fact.includes(`door open ${DOT} has room`) ||
+                                fact.includes(`door open ${DOT} has space`))) return "";
     const found = called(citizens).find(([said]) => holds(name, said));
     return found ? ` <a class="knock" href="${HEARTH}/knock/${found[1].id}">knock</a>` : "";
   };

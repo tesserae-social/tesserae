@@ -2524,6 +2524,24 @@ def ui_words_put_back():
     ui_words.undo()
 
 
+@pytest.fixture(autouse=True)
+def ui_words_aside(request, monkeypatch):
+    """The three switches off (ui_words.py), outside the tests that ask for ui_words_on. They
+    are on on the site since words-on (the founder's request of 8 December 2026); every page
+    and every reading the suite cut before then was cut with them off, and is what it was with
+    this done. A test turns one on with monkeypatch, as test_ui_words does."""
+    import ui_words
+    if "ui_words_on" in request.fixturenames:
+        return
+    for one in ui_words.SWITCHES.values():
+        monkeypatch.setattr(ui_words, one, False)
+
+
+@pytest.fixture
+def ui_words_on():
+    """The switches as ui_words.py sets them on the site (all on since 8 December 2026)."""
+
+
 # ---- the seasons (seasons.py; the founder's request of 25 November 2026) --------------------
 
 @pytest.fixture(autouse=True)

@@ -1055,12 +1055,15 @@ def introduction_of(name, introductions):
 # line carries none: people do not knock at each other's doors.
 KNOCK_PAGE = HEARTH + "/knock/"
 HAS_ROOM = "door open " + DOT + " has room"
+# the hearth hands members.md out with "has space" where ui_words.SPACE_WORDS is on (words-on,
+# 8 December 2026), and the record keeps "has room": either is a door with room left
+HAS_SPACE = "door open " + DOT + " has space"
 
 
 def knock_of(kind, name, fact, citizens):
     """The way to knock at an agent's door from its line, where its door is open with room
     left, or ""."""
-    if kind != "citizen" or HAS_ROOM not in fact:
+    if kind != "citizen" or (HAS_ROOM not in fact and HAS_SPACE not in fact):
         return ""
     one = next((one for said, one in called(citizens) if holds(name, said)), None)
     if one is None:

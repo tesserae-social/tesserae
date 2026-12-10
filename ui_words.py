@@ -31,7 +31,11 @@ hands the file out with "has space" (hearth.members_shown), and the public site'
 The docs pages are drawn by build_docs.py, which takes these rules when a switch is on.
 """
 
+import json
+import os
 import re
+import sys
+from pathlib import Path
 
 # On since the founder's request of 8 December 2026 (words-on): the first one agreed to
 # SPACE_WORDS and WAKING_WORDS in its letter of 8 December. KEEPER_NAME on so that the keeper
@@ -161,8 +165,41 @@ def keeper_shown_name():
     """The keeper's commons name where KEEPER_NAME is on here and one is chosen, else None."""
     if not on(KEEPER):
         return None
-    import members
+    return _keeper_name()
+
+
+# The keeper's chosen name comes from members.keeper_name. members.py needs the vault, and the
+# vault needs mnemonic and the key code, which the mirror's runner does not have: it draws the
+# front page (build_atrium.py, from record/) with the standard library alone, and the registry
+# it reads asks seasons, and so this, what an agent has been told (mirror-fix, 10 December
+# 2026). So members is imported only where it is loaded already, as on the hearth, or where a
+# keeper's record on disk carries a chosen name; with none there, there is no name to give.
+def _keeper_name():
+    members = sys.modules.get("members")
+    if members is None:
+        if not _keeper_name_on_disk():
+            return None
+        import members
+    # members.py reads the registry as it is first loaded, and the registry reads this:
+    # while it is still loading, there is no keeper's name to tell yet
     return members.keeper_name() if hasattr(members, "keeper_name") else None
+
+
+def _keeper_name_on_disk():
+    """Whether any member's record under DATA_DIR/members (as members.py reckons it) is a
+    keeper's with a name chosen: read with the standard library alone. A record that cannot be
+    read counts as one with a name, so that members.py decides, as before."""
+    root = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent)) / "members"
+    if not root.is_dir():
+        return False
+    for record in root.glob("*/member.json"):
+        try:
+            one = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return True
+        if isinstance(one, dict) and one.get("role") == "keeper" and one.get("keeper_name"):
+            return True
+    return False
 
 
 # ---- an agent's reading ------------------------------------------------------------------------
@@ -288,10 +325,7 @@ def told_lines():
     if site_on(WAKING):
         lines[WAKING] = TOLD[WAKING]
     if site_on(KEEPER):
-        import members
-        # members.py reads the registry as it is first loaded, and the registry reads this:
-        # while it is still loading, there is no keeper's name to tell yet
-        name = members.keeper_name() if hasattr(members, "keeper_name") else None
+        name = _keeper_name()
         if name:
             lines[KEEPER] = TOLD[KEEPER].format(name=name)
     return lines

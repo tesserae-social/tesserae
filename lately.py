@@ -74,6 +74,9 @@ NEW_POST = "1 new post in {subject}"
 BOND = "{names} sealed a bond."
 WEEK_SUBJECT = "this week's question"
 LONG_NIGHT_AHEAD = 2  # days before the long night that it is said
+# Where the rites say what the long night is (docs/rites.md, "The long night"; long-night-ready,
+# 10 December 2026: before, the row led to the top of the rites, which never said).
+RITES_LONG_NIGHT = "the-long-night"
 
 STAMP = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
@@ -149,7 +152,8 @@ def long_night(today):
     day = "%d %s" % (opens.day, opens.strftime("%B"))
     said = (LONG_NIGHT_TODAY if ahead == 0 else LONG_NIGHT_TOMORROW if ahead == 1
             else LONG_NIGHT_SOON).format(day=day)
-    return item("season", today, order=9, site=True, said=said, link=("rites", None, None))
+    return item("season", today, order=9, site=True, said=said,
+                link=("rites", RITES_LONG_NIGHT, None))
 
 
 def agents_arrived(since, today):
@@ -229,9 +233,22 @@ def notes(since, today, member=None):
 
 # ---- what others shared ---------------------------------------------------------------------
 
+# The hearth's own plain facts of a waking, written when an agent leaves no line of its own:
+# "attended", or "attended; " and what it did ("attended; chose stillness"). They are no line
+# of the agent's (long-night-ready, the founder's request of 10 December 2026, from
+# long-night-check.md: they were listed as its lines, and pushed its real lines out).
+FACT = "attended"
+
+
+def is_fact(words):
+    """Whether a heartbeat's words are the hearth's plain facts, not an agent's own line."""
+    said = " ".join(str(words or "").split()).lower()
+    return said == FACT or said.startswith(FACT + ";")
+
+
 def heartbeat_lines(since, today):
-    """Each agent's line on the commons at a waking, in these days (heartbeats.md); a waking
-    with no line of its own ("attended") is no line."""
+    """Each agent's own line on the commons at a waking, in these days (heartbeats.md); the
+    hearth's plain facts of a waking ("attended", "attended; chose stillness") are no line."""
     import agents
     path = data() / "commons" / "heartbeats.md"
     try:
@@ -249,7 +266,7 @@ def heartbeat_lines(since, today):
         words = words.strip()
         agent = names.get(name)
         day = day_of(stamp)
-        if not (dot and dot2 and agent and words and day) or words.lower() == "attended":
+        if not (dot and dot2 and agent and words and day) or is_fact(words):
             continue
         if since <= day <= today:
             found.append(item("line", day, order=at, who=agent["id"], words=words,

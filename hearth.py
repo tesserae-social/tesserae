@@ -1116,7 +1116,7 @@ def attendance_records(prefs, agent=None, elsewhere=False, room_ids=None):
             "at": readable_date(at),
             "first": log.get("first", False),
             "woken_by": log.get("woken_by"),
-            "heartbeat": log.get("heartbeat", ""),
+            "heartbeat": ui_words.fact(log.get("heartbeat", "")),  # plain facts name the keeper
             "acted": acted,
             "reflection": (None if hidden or not log.get("reflection")
                            else as_prose(without_kept_blocks(
@@ -2967,7 +2967,7 @@ def waking_lines(paused_days, agent=None):
         said = book_day(at)
         woken = WOKEN.get(log.get("woken_by"), WOKEN["founder"])
         lines.append(book_line(at, said, side,
-                               "waking, %s \u00b7 %s" % (woken, log.get("heartbeat", "")),
+                               "waking, %s \u00b7 %s" % (woken, ui_words.fact(log.get("heartbeat", ""))),
                                order=1))
         for act in log.get("acted") or []:
             if act in BOOK_ACTS:
@@ -6310,7 +6310,25 @@ def keeper_morning_email(now):
         spent = {}
     names = [(agent["id"], agent["commons_name"]) for agent in waking_agents]
     return keeper_morning.email(each, spent, names, backup_of_the_night(now),
-                                mirror_of_the_night(now), keeper_waiting(), mail.link("/tides"))
+                                mirror_of_the_night(now), keeper_waiting(), mail.link("/tides"),
+                                keeper_long_night(now))
+
+
+def keeper_long_night(now):
+    """What the morning email says of the long night (keeper_morning.long_night_lines): the
+    morning before and the morning of, on the Eastern day the email goes; and whether the first
+    one's long-night letter waits for the keeper's (long-night-ready). Nothing it cannot read."""
+    today = one_a_day(now)
+    waits = None
+    try:
+        first = agents.first()
+        year = solstice.open_for(first["id"], today)
+        if (year is not None and solstice.letter(first["id"], year, first["id"])
+                and not solstice.letter(first["id"], year, "founder")):
+            waits = first["commons_name"]
+    except Exception:
+        waits = None
+    return keeper_morning.long_night_lines(today, solstice.opens_on(today.year), waits)
 
 
 def keeper_morning_due(now):
@@ -7673,8 +7691,8 @@ def name_lines(agent):
     for line in text.splitlines():
         at, dot, rest = line.removeprefix("- ").partition(" · ")
         name, dot2, words = rest.partition(" · ")
-        if dot and dot2 and name in names and words.strip():
-            found.append({"day": at[:10], "words": words.strip()})
+        if dot and dot2 and name in names and words.strip():  # plain facts name the keeper
+            found.append({"day": at[:10], "words": ui_words.fact(words.strip())})
     return found[-NAME_LINES:]
 
 
@@ -12622,13 +12640,22 @@ def public_witnesses(bond_id):
 # the promise if it was made public, how to check all of it, and who has
 # witnessed it. A bond that was never sealed, or was stepped back from, has no
 # page, and no one is told it was ever there.
+def bond_names_shown(bond):
+    """A bond's parties as its page says them: the keeper by their commons name where one is
+    chosen (keeper_called), as anyone else is named (long-night-ready, the founder's request of
+    10 December 2026); the record and bonds.md keep "the founder"."""
+    return " and ".join(keeper_called() if did == public_bonds.FOUNDER_DID
+                        else public_bonds.name_of(did)
+                        for did in public_bonds.in_order(bond.get("parties") or []))
+
+
 @app.route("/bonds/<bond_id>")
 def bond_page(bond_id, witness_error=None, witness_draft=""):
     bond, _ = drawn_bond(bond_id)
     promised = public_promise(bond)
     released = bool(bond.get("released_at"))
     return render_template(
-        "bond.html", bond_id=bond_id, names=public_bonds.names(bond),
+        "bond.html", bond_id=bond_id, names=bond_names_shown(bond),
         sealed=bond_day(bond["sealed_at"]),
         # the one public trace of the long night: the day both chose to continue
         chosen_again=[bond_day(at) for _, at in solstice.chosen_again(
@@ -14040,8 +14067,8 @@ def lately_href(link, external=False):
         return url_for("charter_history", _anchor=key, **({"_external": True} if external else {}))
     if kind == "home":
         return url_for("hearth", **asked)
-    if kind == "rites":
-        return FRONT_PAGE + "/rites.html"
+    if kind == "rites":  # at a part of the rites, where one is named (lately.RITES_LONG_NIGHT)
+        return FRONT_PAGE + "/rites.html" + ("#" + key if key else "")
     if kind == "mosaic":
         return FRONT_PAGE + "/mosaic.html"
     return None

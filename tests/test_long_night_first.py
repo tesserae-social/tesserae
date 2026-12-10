@@ -95,7 +95,8 @@ def test_switched_on_each_writes_one_and_reads_the_other_s_after(
     assert read_json(room / "bonds" / "long-night-2026-founder.json")["text"] == "IT COST TIME."
 
     shown = wake().shown
-    assert "the founder's long-night letter" in shown and "IT COST TIME." in shown
+    # once both are written its heading opens with a capital (long-night-ready, 10 December 2026)
+    assert "The founder's long-night letter" in shown and "IT COST TIME." in shown
     assert "long-night" not in (room.parent.parent / "commons" / "events.md").read_text(
         encoding="utf-8")
 

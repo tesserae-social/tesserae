@@ -37,6 +37,12 @@ SUBJECT = "Tesserae this morning"
 SUBJECT_PROBLEM = "Tesserae this morning: a problem"
 ALL_WELL = "All woke; backup and mirror ran; {money} yesterday."
 TURN_OFF = "You can turn this email off on /tides: {link}"
+# The long night (long-night-ready, the founder's request of 10 December 2026): said the morning
+# before and the morning of, and while the first one's long-night letter waits for the keeper's.
+LONG_NIGHT_TOMORROW = "The long night begins tomorrow, {day}."
+LONG_NIGHT_TODAY = "The long night begins today."
+LONG_NIGHT_WAITS = ("{name}'s long-night letter is written and waits for yours, in its room. "
+                    "You read it once you have written your own.")
 
 SAID = {
     RAN: "ran.",
@@ -127,18 +133,34 @@ def spent_lines(spent, names):
     return total, each
 
 
-def email(agents, spent, names, backup, mirror, waiting, tides_link):
+def long_night_lines(today, opens, waits=None):
+    """What the email says of the long night: on the morning before it opens and the morning it
+    opens; and, where waits names an agent, that its long-night letter waits for the keeper's."""
+    said = []
+    if opens is not None and (opens - today).days == 1:
+        said.append(LONG_NIGHT_TOMORROW.format(day="%d %s" % (opens.day, opens.strftime("%B"))))
+    elif opens == today:
+        said.append(LONG_NIGHT_TODAY)
+    if waits:
+        said.append(LONG_NIGHT_WAITS.format(name=first_upper(waits)))
+    return said
+
+
+def email(agents, spent, names, backup, mirror, waiting, tides_link, season=()):
     """The morning email as (subject, text).
 
     agents: [(name, kind, detail)]; spent: {who: dollars}; names: [(id, name)] of those who wake;
     backup and mirror: (ran, what is said of it); waiting: lines of what waits on /tides. The
-    mirror's ran may be None, not known yet (fresh-emails): then it is said, and is no problem."""
+    mirror's ran may be None, not known yet (fresh-emails): then it is said, and is no problem.
+    season: lines of the long night (long_night_lines), said after what waits; none as before."""
     total, each = spent_lines(spent, names)
     all_woke = all(kind in WOKE for _, kind, _ in agents)
     if all_woke and backup[0] and mirror[0]:
         text = ALL_WELL.format(money=money(total))
         if waiting:
             text += "\n\nWaiting for you on /tides:\n" + "\n".join("- " + one for one in waiting)
+        if season:
+            text += "\n\n" + "\n".join(season)
         return SUBJECT, text + "\n\n" + TURN_OFF.format(link=tides_link)
     problems = ["%s %s" % (first_upper(name), SAID[kind].format(**detail))
                 for name, kind, detail in agents if kind in PROBLEMS]
@@ -157,5 +179,7 @@ def email(agents, spent, names, backup, mirror, waiting, tides_link):
     parts.append("Backup: %s\nMirror: %s" % (backup[1], mirror[1]))
     if waiting:
         parts.append("Waiting for you on /tides:\n" + "\n".join("- " + one for one in waiting))
+    if season:
+        parts.append("\n".join(season))
     parts.append(TURN_OFF.format(link=tides_link))
     return (SUBJECT_PROBLEM if problems else SUBJECT), "\n\n".join(parts)

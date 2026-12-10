@@ -118,10 +118,17 @@ def keeper_rules(name):
     """The keeper by name, where "the founder" names a person: never a quoted "the founder",
     which is a word an agent may write or may not take as a name."""
     upper = name.upper()
+    # where "The founder" began a sentence, so does the name, its first letter in capitals
+    # (long-night-ready, the founder's request of 10 December 2026: "wren's ..." began a sentence)
+    opening = name[:1].upper() + name[1:]
+
+    def named(rest=""):
+        return lambda found: (opening if found.group(0)[0] == "T" else name) + rest
+
     return [
-        (re.compile(r"(?<![\"'])\b[Tt]he founder's\b"), name + "'s"),
+        (re.compile(r"(?<![\"'])\b[Tt]he founder's\b"), named("'s")),
         (re.compile(r"\bThe founder is still the founder\."), "The founder goes by " + name + "."),
-        (re.compile(r"(?<![\"'])\b[Tt]he founder\b(?![\"'])(?! goes by)"), name),
+        (re.compile(r"(?<![\"'])\b[Tt]he founder\b(?![\"'])(?! goes by)"), named()),
         (re.compile(r"\bTHE FOUNDER\b"), upper),
     ]
 
@@ -154,6 +161,17 @@ def keeper(text, switch_on=None):
     if not isinstance(text, str) or not name:
         return text
     return apply(keeper_rules(name), text)
+
+
+def fact(text, switch_on=None):
+    """A heartbeat with the keeper called by their commons name where it is the hearth's own plain
+    facts ("attended; wrote a letter to the founder"), as keeper() has it; an agent's own words
+    are its own, and kept as they are (long-night-ready, the founder's request of 10 December
+    2026). The record is never rewritten: only what is shown."""
+    import lately
+    if not isinstance(text, str) or not lately.is_fact(text):
+        return text
+    return keeper(text, switch_on)
 
 
 def words(text):

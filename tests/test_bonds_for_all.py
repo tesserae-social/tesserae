@@ -370,7 +370,8 @@ def test_each_writes_one_long_night_letter_and_reads_the_other_s_after(world):
     said = world.room()
     assert "IT COST LITTLE." in said and "IT COST TIME." in said
     shown = world.wake().shown
-    assert "alder's long-night letter" in shown and "IT COST TIME." in shown
+    # a name that begins a sentence begins with a capital (long-night-ready)
+    assert "Alder's long-night letter" in shown and "IT COST TIME." in shown
     assert not (world.data / "commons" / "events.md").read_text(
         encoding="utf-8").count("long-night")
 

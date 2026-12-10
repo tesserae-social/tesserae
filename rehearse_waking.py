@@ -50,6 +50,14 @@ and nothing of this window's environment besides, so a waking that needs somethi
 list leaves out fails here as it would at dawn. The model is still stubbed, and a stand-in
 is handed in place of each model key. (the founder's request of 4 December 2026)
 
+--as-of <day> holds each waking as it would be on that day: 2026-12-21, or a moment such as
+2026-12-21T12:20 (UTC; a day alone is taken at noon UTC). Inside the rehearsal's own process the
+clock is set to that moment before attend.py is loaded, so its reading is built as it would be
+then, from the copy as it stands now. Its line says only the reading's size: its words, its
+blocks, and its sections (each "=== ... ===" heading). Use it to see whether the heaviest reading
+of the year fits, e.g. --agent first --as-of 2026-12-21. (long-night-ready, the founder's request
+of 10 December 2026)
+
 Nothing in DATA_DIR is written. The exit code is 0 when every rehearsed waking
 completed, 1 when one did not, and 2 when nothing could be rehearsed.
 """
@@ -93,6 +101,9 @@ INSIDE = "--inside"  # how the rehearsal runs itself as the process that holds o
 LAUNCH_AS_HEARTH = "--launch-as-hearth"  # each waking started with child_env's environment
 RESULT = "TESSERAE_REHEARSAL_RESULT"  # where that process writes what it found
 SAYS = "TESSERAE_REHEARSAL_SAYS"  # the sentences asked after with --says, as a JSON list
+AS_OF = "TESSERAE_REHEARSAL_AS_OF"  # the moment asked for with --as-of, as an ISO moment
+# A section of a reading: a line that is a heading of attend.py's, "=== THE LONG NIGHT ===".
+SECTION = re.compile(r"^=== .+ ===$", re.MULTILINE)
 # A sentence asked after by name: one of attend.py's own, in capitals.
 SENTENCE_NAME = re.compile(r"[A-Z][A-Z0-9_]+")
 
@@ -118,6 +129,45 @@ def close_the_doors():
     socket.socket.connect_ex = refuse
     socket.create_connection = refuse
     os.environ.pop("RESEND_API_KEY", None)
+
+
+def set_the_clock(at):
+    """Set this process's clock to a moment, for --as-of: datetime.datetime itself is made one
+    whose now() and utcnow() answer with it, before attend.py and the modules it reads are
+    loaded, so each takes it up as it takes up datetime. Nothing outside this process."""
+    import datetime as clock
+
+    real = clock.datetime
+
+    class AsOf(real):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:  # a naive local moment, as the standard library gives one
+                return at.astimezone().replace(tzinfo=None)
+            return at.astimezone(tz)
+
+        @classmethod
+        def utcnow(cls):
+            return at.astimezone(clock.timezone.utc).replace(tzinfo=None)
+
+    clock.datetime = AsOf
+    return AsOf
+
+
+def moment_of(said):
+    """An --as-of moment as an aware UTC datetime: a day alone at noon UTC; or None."""
+    try:
+        at = datetime.fromisoformat(said.strip())
+    except (AttributeError, ValueError):
+        return None
+    if len(said.strip()) == 10:
+        at = at.replace(hour=12)
+    return at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at.astimezone(timezone.utc)
+
+
+def sections_in(reading):
+    """How many sections a reading has: its "=== ... ===" headings."""
+    return len(SECTION.findall(reading or ""))
 
 
 class Stub:
@@ -241,14 +291,18 @@ def where_it_failed(error):
     return type(error).__name__ + (" at " + place if place else "")
 
 
-def hold_inside(result=None, says=None):
+def hold_inside(result=None, says=None, as_of=None):
     """Hold one waking, with the model stubbed, and write down what was found. Where it is
-    started as the hearth starts attend.py, the place for what it found and the sentences
-    asked after come as arguments, so its environment is child_env's and nothing more."""
+    started as the hearth starts attend.py, the place for what it found, the sentences
+    asked after and the moment asked for come as arguments, so its environment is child_env's
+    and nothing more."""
     close_the_doors()
     stub = Stub()
     import anthropic
     anthropic.Anthropic = stub.client  # before attend.py, or the screen, take it up
+    as_of = as_of if as_of is not None else os.environ.get(AS_OF)
+    if as_of:  # after the model's client, before anything of the project is loaded (--as-of)
+        set_the_clock(moment_of(as_of))
     found = {}
     said = io.StringIO()
     attend = None
@@ -276,6 +330,8 @@ def hold_inside(result=None, says=None):
         found["reason"] = where_it_failed(error)
     if stub.requests:
         found["reading"] = stub.requests[0]
+        if as_of:  # its sections too, said with --as-of alone
+            found["reading"]["sections"] = sections_in(stub.readings[0])
     found["requests"] = len(stub.requests)
     asked = json.loads(says if says is not None else os.environ.get(SAYS) or "[]")
     if asked:  # only whether each is there: the reading itself goes nowhere
@@ -297,13 +353,16 @@ def leaving_out(record):
     return left_out
 
 
-def child_environment(copy, agent_id, result, says=()):
+def child_environment(copy, agent_id, result, says=(), as_of=None):
     """The environment one rehearsed waking runs in: the copy, never the record."""
     environment = os.environ.copy()
     environment["DATA_DIR"] = str(copy)
     environment["TESSERAE_AGENT"] = agent_id
     environment[RESULT] = str(result)
     environment[SAYS] = json.dumps(list(says))
+    environment.pop(AS_OF, None)
+    if as_of:
+        environment[AS_OF] = as_of
     environment["PYTHONIOENCODING"] = "utf-8"
     environment.pop("RESEND_API_KEY", None)
     environment.pop("GOOGLE_API_KEY", None)  # Google's SDK would take it before any other
@@ -325,16 +384,17 @@ def hearth_environment(copy, agent_id, source=None):
     return environment
 
 
-def rehearse(agent, copy, results, says=(), as_hearth=False):
+def rehearse(agent, copy, results, says=(), as_hearth=False, as_of=None):
     """Hold one agent's waking against the copy, and say what was found. as_hearth: start it
     as the hearth starts attend.py, from the repository, with child_env's environment only."""
     result = results / (agent["id"] + ".json")
     if as_hearth:
-        command = [sys.executable, Path(__file__).name, INSIDE, str(result), json.dumps(list(says))]
+        command = [sys.executable, Path(__file__).name, INSIDE, str(result), json.dumps(list(says)),
+                   *([as_of] if as_of else [])]
         environment = hearth_environment(copy, agent["id"])
     else:
         command = [sys.executable, str(Path(__file__).resolve()), INSIDE]
-        environment = child_environment(copy, agent["id"], result, says)
+        environment = child_environment(copy, agent["id"], result, says, as_of)
     try:
         subprocess.run(command, cwd=REPO, env=environment,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIMEOUT)
@@ -343,6 +403,19 @@ def rehearse(agent, copy, results, says=(), as_hearth=False):
     if not result.exists():
         return {"outcome": "failed", "reason": "the rehearsal's own process stopped early"}
     return json.loads(result.read_text(encoding="utf-8"))
+
+
+def as_of_line(agent, found, copy, at):
+    """With --as-of: one line of the agent, the day, the outcome, and its reading's size alone."""
+    said = "%s (%s), as of %d %s %d: %s" % (agent["commons_name"], agent["id"], at.day,
+                                           at.strftime("%B"), at.year, found["outcome"])
+    if found.get("reason"):
+        said += ": " + found["reason"].replace(str(copy), "DATA_DIR")
+    reading = found.get("reading")
+    if reading:
+        said += "; its reading %d words in %d blocks and %d sections" % (
+            reading["words"], reading["blocks"], reading.get("sections", 0))
+    return said
 
 
 def line_for(agent, found, copy, new_model=None, says=()):
@@ -391,7 +464,16 @@ def main(argv=None):
     asked.add_argument(LAUNCH_AS_HEARTH, action="store_true",
                        help="start each waking as the hearth does, with child_env's "
                             "environment only")
+    asked.add_argument("--as-of", metavar="DAY",
+                       help="hold each waking as on this day (2026-12-21, or 2026-12-21T12:20 "
+                            "UTC) and say only the size of its reading")
     options = asked.parse_args(argv)
+    at = None
+    if options.as_of is not None:
+        at = moment_of(options.as_of)
+        if at is None:
+            print("--as-of was not a day such as 2026-12-21; nothing was copied.")
+            return 2
     if any(not one.strip() for one in options.says):
         print("--says was given no sentence; nothing was copied.")
         return 2
@@ -432,6 +514,8 @@ def main(argv=None):
         (copy / REHEARSAL_COPY).write_text("a copy of the record, for a rehearsal\n",
                                            encoding="utf-8")
         print("The record was copied to %s (tokens/ left out); the model is stubbed." % room)
+        if at:
+            print("Each waking is held as at %s UTC." % at.strftime("%Y-%m-%d %H:%M"))
         if options.launch_as_hearth:
             print("Each waking is started as the hearth starts it, with child_env's "
                   "environment only.")
@@ -447,9 +531,11 @@ def main(argv=None):
                     brought[agent["id"]] = False
         lines, everyone = [], True
         for agent in chosen:
-            found = rehearse(agent, copy, results, options.says, options.launch_as_hearth)
+            found = rehearse(agent, copy, results, options.says, options.launch_as_hearth,
+                             at.isoformat() if at else None)
             everyone = everyone and found["outcome"] == "completed"
-            lines.append(line_for(agent, found, copy, brought.get(agent["id"]), options.says))
+            lines.append(as_of_line(agent, found, copy, at) if at else
+                         line_for(agent, found, copy, brought.get(agent["id"]), options.says))
         for line in lines:
             print(line)
     finally:
@@ -461,6 +547,6 @@ def main(argv=None):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == [INSIDE]:
-        hold_inside(*sys.argv[2:4])
+        hold_inside(*sys.argv[2:5])
     else:
         sys.exit(main())

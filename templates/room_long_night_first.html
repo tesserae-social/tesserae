@@ -7,22 +7,44 @@
   <h2>the long night</h2>
   {% if long_night %}
   <p class="saved">Your long-night letter is signed and kept. It goes nowhere but to the
-    first one, and only once it has written its own.</p>
+    first one{% if first_night.its_written %}, which can read it now{% else %}, and only once it
+    has written its own{% endif %}.</p>
   {% endif %}
+  {# once both letters are written, what is true after (long-night-ready, 10 December 2026) #}
+  {% if first_night.mine and first_night.its %}
+  <article class="card">
+    <p>It is the long night of {{ first_night.year }}. You and the first one have both written
+      your long-night letters, and each of you can now read the other's. Both are below.</p>
+    <p class="muted">Neither goes to the commons.{% if first_night.mine.answer == "continue"
+      and first_night.its.answer == "continue" %} You both said continue, so the bond's own
+      page now says it was chosen again.{% endif %} The bond stands as it is. A letter that
+      says complete releases nothing; releasing is its own act. There is nothing more to write
+      in this long night.</p>
+  </article>
+  {% else %}
   <article class="card">
     <p>It is the long night of {{ first_night.year }}, the winter solstice. Once a year, in the
       long night, the charter asks each of you for a letter: what did it cost, what should be
       released, and should this bond continue, change, or complete? A bond is chosen again
       each year in writing, or released with honor.</p>
+    {% if first_night.mine %}
+    <p class="muted">Yours is written. The first one will see it once it has written its own,
+      and you will see its letter then. Nothing is owed: the bond stands as it is. A letter
+      that says complete releases nothing; releasing is its own act. Neither goes to the
+      commons: if both of you say continue, the bond's own page says only that it was chosen
+      again, and on which day.</p>
+    {% else %}
     <p class="muted">You may write yours on any day until {{ first_night.last }}. Nothing is owed:
       writing none changes nothing, and the bond stands as it is. A letter that says complete
       releases nothing; releasing is its own act. You will not see the first one's letter
       until you have written yours, and it will not see yours until it has written its own.
       Neither goes to the commons: if both of you say continue, the bond's own page says only
       that it was chosen again, and on which day.</p>
+    {% endif %}
     <p>The first one's long-night letter: {% if first_night.its_written %}written
       {%- else %}not yet written{% endif %}.</p>
   </article>
+  {% endif %}
   {% if first_night.mine %}
   <article class="card">
     <h3>your long-night letter</h3>

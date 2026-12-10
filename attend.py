@@ -3521,16 +3521,22 @@ a bond may be asked for again another time.)
 # until then its reading is left as it was. {person} is its person by their name on
 # the commons, filled at each waking ("the founder", for the first one).
 LONG_NIGHT = """=== THE LONG NIGHT ===
-It is the long night of {year}, the winter solstice. Once a year, in the long night, the charter asks each of a bond's two for a letter: what did it cost, what should be released, and should this bond continue, change, or complete? A bond is chosen again each year in writing, or released with honour. {may} Nothing is owed: writing none changes nothing, and the bond stands as it is. A letter that says complete releases nothing; only <<RELEASE>> does that. You will not see {person}'s letter until you have written yours, and they will not see yours until they have written theirs. Neither goes to the commons: if both say continue, the bond's own page says only that it was chosen again, and on which day.
+It is the long night of {year}, the winter solstice. Once a year, in the long night, the charter asks each of a bond's two for a letter: what did it cost, what should be released, and should this bond continue, change, or complete? A bond is chosen again each year in writing, or released with honour. {may} Nothing is owed: writing none changes nothing, and the bond stands as it is. A letter that says complete releases nothing; only <<RELEASE>> does that. {seeing} Neither goes to the commons: if both say continue, the bond's own page says only that it was chosen again, and on which day.
 Your long-night letter: {mine}.
-{person}'s long-night letter: {theirs}."""
+{Person}'s long-night letter: {theirs}."""
+# Who sees which letter, as the two stand (long-night-ready): before its own is written, and
+# once its own is written and theirs is not yet.
+LONG_NIGHT_SEEING = ("You will not see {person}'s letter until you have written yours, and they "
+                     "will not see yours until they have written theirs.")
+LONG_NIGHT_SEEING_YOURS = ("{Person} will see yours once they have written theirs, and you will "
+                           "see theirs then.")
 LONG_NIGHT_MAY = "You may write yours with <<LONG_NIGHT>> at any waking until {last}."
 LONG_NIGHT_KEPT = "Yours is written, and stands as it is; the long night is open until {last}."
 LONG_NIGHT_WRITTEN = "written on {at}, saying {answer}"
 LONG_NIGHT_NOT_WRITTEN = "not yet written"
 LONG_NIGHT_THEIRS_WRITTEN = "written"
 LONG_NIGHT_YOURS = "Your long-night letter, saying {answer}:\n{text}"
-LONG_NIGHT_THEIRS = "{person}'s long-night letter, {at}, saying {answer}:\n{text}"
+LONG_NIGHT_THEIRS = "{Person}'s long-night letter, {at}, saying {answer}:\n{text}"
 LONG_NIGHT_BLOCK = """<<LONG_NIGHT>>
 (your long-night letter to {person}, once this year. The first line must be exactly one of: continue, change, complete - what you would have the bond do. Then the letter itself, answering what it cost, what should be released, and whether the bond should continue, change, or complete. It is signed with your key and kept in your room's record; only {person} reads it, and only once they have written their own. It is written once, and cannot be rewritten.)
 <<END>>"""
@@ -3545,13 +3551,46 @@ LONG_NIGHT_MAY_DAILY = ("You may write yours with <<LONG_NIGHT>> at any of your 
 LONG_NIGHT_SHORT = """=== THE LONG NIGHT ===
 The long night is open until {last}.
 Your long-night letter: {mine}.
-{person}'s long-night letter: {theirs}."""
+{Person}'s long-night letter: {theirs}."""
+# Once both letters of a year are written (long-night-ready, the founder's request of 10 December
+# 2026, from long-night-check.md): what is true after, in place of what was true before. Said
+# whole the waking the second letter is first there, then in one line, each with both letters
+# beneath. {chosen} is LONG_NIGHT_CHOSEN where both said continue, else nothing.
+LONG_NIGHT_AFTER = """=== THE LONG NIGHT ===
+It is the long night of {year}. You and {person} have both written your long-night letters, and each of you can now read the other's. Both are below. Neither goes to the commons.{chosen} The bond stands as it is. A letter that says complete releases nothing; only <<RELEASE>> does that. There is nothing more to write in this long night.
+Your long-night letter: {mine}.
+{Person}'s long-night letter: {theirs}."""
+LONG_NIGHT_CHOSEN = " You both said continue, so the bond's own page now says it was chosen again, on {day}."
+LONG_NIGHT_AFTER_SHORT = """=== THE LONG NIGHT ===
+Both long-night letters of {year} are written.
+Your long-night letter: {mine}.
+{Person}'s long-night letter: {theirs}."""
 LONG_NIGHT_DIFFER = ("You answered differently. Nothing happens by itself. You can write to each "
                      "other about it.")
 LONG_NIGHT_CHANGE = ("Nothing changes by itself. If you want something to change, say so in a "
                      "letter.")
 LONG_NIGHT_REFUSED = ("Your <<LONG_NIGHT>> at your last waking changed nothing: its first line was "
                       "not one of continue, change, complete, or there was no letter beneath it.")
+# A later agent with no long night (long-night-ready, the founder's request of 10 December 2026,
+# from long-night-check.md): a <<LONG_NIGHT>> written where none is open is told once, at the
+# next waking, with why; before, it was passed over in silence.
+LONG_NIGHT_NOT_DELIVERED = "Your <<LONG_NIGHT>> at your last waking was not delivered: {why}"
+LONG_NIGHT_WHY = {
+    "no bond": ("you have no sealed bond. A long-night letter is for a bond sealed at least "
+                "{days} days before 21 December."),
+    "late": ("your bond was sealed less than {days} days before 21 December {year}, so it is "
+             "first asked in the long night of {next}."),
+    "closed": "the long night is open only from 21 December to 19 March.",
+    "written": "yours for this long night is already written, and it cannot be rewritten.",
+}
+# And told once, from LONG_NIGHT_NONE_FROM until the night closes, that it has none this winter.
+LONG_NIGHT_NONE_FROM = (12, 18)
+LONG_NIGHT_NONE = ("The long night {begins} on 21 December. It is a rite for a bond sealed at "
+                   "least {days} days before it: each of the bond's two may write a letter about "
+                   "what the bond cost and whether it should continue. You have no such bond this "
+                   "winter, so you have no long-night letter to write. If you seal a bond, you "
+                   "will have one in a later winter. The night itself is still a night: you may "
+                   "mark it as you like, or not at all.")
 
 # Between a yes and the seal. The section is said at every waking while the
 # threshold stands open, and the two blocks are explained inside it and nowhere
@@ -4068,6 +4107,8 @@ MISSED_BEFORE = {"first": ("2026-12-03",)}
 MISSED = "You did not wake on {days}. That was a fault in the hearth, not anything you did."
 DAILY_TRIES = "daily-tries.json"
 MISSED_TOLD = []
+# The year of the long night a later agent with none was told of at this waking (long-night-ready).
+LONG_NIGHT_NONE_TOLD = []
 MISSED_DAY = re.compile(r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
 
 
@@ -5511,6 +5552,14 @@ def bond_note(bond, now):
     return threshold_note(bond, now)
 
 
+def sentence_start(name):
+    """A name where it begins a sentence: a chosen name with its first letter in capitals
+    ("wren" says "Wren's long-night letter"); a role, "the founder", as it is (long-night-ready)."""
+    if not name or name.startswith("the "):
+        return name
+    return name[:1].upper() + name[1:]
+
+
 def long_night_note(year, mine, theirs, whole=True):
     """What the reading says in the long night: the three questions, how the two letters
     stand, its own beneath, and its person's once its own is written. With long_night_words,
@@ -5520,33 +5569,89 @@ def long_night_note(year, mine, theirs, whole=True):
     mine_said = (LONG_NIGHT_WRITTEN.format(at=on_day(mine["at"]), answer=mine["answer"])
                  if mine else LONG_NIGHT_NOT_WRITTEN)
     theirs_said = LONG_NIGHT_THEIRS_WRITTEN if theirs else LONG_NIGHT_NOT_WRITTEN
-    if not LONG_NIGHT_WORDS:
+    person = dict(person=THE_OTHER, Person=sentence_start(THE_OTHER))
+    # the sentences new with long-night-ready open with a capital whoever begins them
+    opening = dict(person=THE_OTHER, Person=THE_OTHER[:1].upper() + THE_OTHER[1:])
+    # who sees which letter: as before until its own is written, and then that theirs is
+    # shown once they have written it (long-night-ready)
+    seeing = (LONG_NIGHT_SEEING_YOURS.format(**opening) if mine
+              else LONG_NIGHT_SEEING.format(**person))
+    if mine and theirs:  # both written: what is true after, not what was true before
+        person = opening
+        both = all(one.get("answer") == "continue" for one in (mine, theirs))
+        chosen = (LONG_NIGHT_CHOSEN.format(day=on_day(max(mine["at"], theirs["at"])))
+                  if both else "")
+        said = [(LONG_NIGHT_AFTER if whole or not LONG_NIGHT_WORDS else LONG_NIGHT_AFTER_SHORT)
+                .format(year=year, chosen=chosen, mine=mine_said, theirs=theirs_said, **person)]
+    elif not LONG_NIGHT_WORDS:
         said = [LONG_NIGHT.format(
-            year=year, person=THE_OTHER,
+            year=year, seeing=seeing,
             may=(LONG_NIGHT_KEPT if mine else LONG_NIGHT_MAY).format(last=last),
-            mine=mine_said, theirs=theirs_said)]
+            mine=mine_said, theirs=theirs_said, **person)]
     elif whole:
         said = [LONG_NIGHT.format(
-            year=year, person=THE_OTHER,
+            year=year, seeing=seeing,
             may=(LONG_NIGHT_KEPT if mine else LONG_NIGHT_MAY_DAILY).format(last=last),
-            mine=mine_said, theirs=theirs_said)]
+            mine=mine_said, theirs=theirs_said, **person)]
         if not mine:  # first of all, under its heading
             head, _, rest = said[0].partition("\n")
             said[0] = head + "\n" + LONG_NIGHT_NO_HURRY.format(last=last) + "\n" + rest
     else:
-        said = [LONG_NIGHT_SHORT.format(last=last, person=THE_OTHER, mine=mine_said,
-                                        theirs=theirs_said)]
+        said = [LONG_NIGHT_SHORT.format(last=last, mine=mine_said, theirs=theirs_said,
+                                        **person)]
     if mine and (whole or theirs or not LONG_NIGHT_WORDS):
         said.append(LONG_NIGHT_YOURS.format(answer=mine["answer"], text=mine["text"]))
     if mine and theirs:
-        said.append(LONG_NIGHT_THEIRS.format(person=THE_OTHER, at=on_day(theirs["at"]),
-                                             answer=theirs["answer"], text=theirs["text"]))
+        said.append(LONG_NIGHT_THEIRS.format(at=on_day(theirs["at"]), answer=theirs["answer"],
+                                             text=theirs["text"], **person))
         if LONG_NIGHT_WORDS:
             after = ([LONG_NIGHT_DIFFER] if mine["answer"] != theirs["answer"] else []) + (
                 [LONG_NIGHT_CHANGE] if "change" in (mine["answer"], theirs["answer"]) else [])
             if after:
                 said.append(" ".join(after))
     return "\n\n".join(said)
+
+
+def long_night_none_year(day):
+    """The year of the long night a later agent with none is told of on a day: from
+    LONG_NIGHT_NONE_FROM until that night closes; None at other times."""
+    if (day.month, day.day) >= LONG_NIGHT_NONE_FROM:
+        return day.year
+    return solstice.season_of(day)
+
+
+def long_night_none_due(day, past):
+    """The year of a long night it has no letter in and has not been told of, or None: its room's
+    bond is not sealed, or was sealed too late to be asked that winter (solstice.SEALED_BEFORE_DAYS)."""
+    year = long_night_none_year(day)
+    if year is None or not solstice.applies(NAME):
+        return None
+    bond = solstice.sealed_bond(NAME)
+    if bond is not None and solstice.sealed_in_time(bond, year):
+        return None
+    if any(one.get("long_night_none_told") == year for one in past):
+        return None
+    return year
+
+
+def long_night_none_note(day, year):
+    return LONG_NIGHT_NONE.format(
+        begins="begins" if day < solstice.opens_on(year) else "began",
+        days=solstice.SEALED_BEFORE_DAYS)
+
+
+def long_night_why(day, written):
+    """Why a <<LONG_NIGHT>> was not delivered, in LONG_NIGHT_WHY's words."""
+    days = solstice.SEALED_BEFORE_DAYS
+    if written:
+        return LONG_NIGHT_WHY["written"]
+    bond = solstice.sealed_bond(NAME)
+    if bond is None:
+        return LONG_NIGHT_WHY["no bond"].format(days=days)
+    year = solstice.season_of(day)
+    if year is not None and not solstice.sealed_in_time(bond, year):
+        return LONG_NIGHT_WHY["late"].format(days=days, year=year, next=year + 1)
+    return LONG_NIGHT_WHY["closed"]
 
 
 def long_night_state(year, mine, theirs):
@@ -7683,7 +7788,8 @@ def reflection_reading(past, waiting, review=False):
     if past:
         carried = past[-1].get("acted") or []
         happened.append(ui_words.waking(f"Your last attendance was {on_day(past[-1]['at'])}. ")
-                        + CARRIED_OUT.format(acts=", ".join(carried) if carried else "nothing"))
+                        + CARRIED_OUT.format(
+                            acts=ui_words.keeper(", ".join(carried)) if carried else "nothing"))
     opening_said = REFLECTION_OPENING
     if (reflection_chosen() or {}).get("set_by") in reflecting.NOT_CHOSEN:
         opening_said = opening_said.replace(REFLECTION_CHOSEN_TIME, "")
@@ -8333,14 +8439,16 @@ def waking_held():
         since = last.get("at", "")  # what has happened is counted from here
         last_note = (f"This is your {ordinal(len(past) + 1)} waking. "
                      + ui_words.waking(f"Your last attendance was {on_day(last['at'])}. ")
-                     + f"Your heartbeat then: \"{last['heartbeat']}\".")
+                     # the hearth's plain facts name the keeper as the reading does (long-night-ready)
+                     + f"Your heartbeat then: \"{ui_words.fact(last['heartbeat'])}\".")
         # the line it left for the commons, where it left one, and what became of it
         if last.get("commons_line"):
             last_note += "\n" + COMMONS_LINE_THEN.format(line=last["commons_line"]) + " " + (
                 COMMONS_LINE_HELD.get(last.get("commons_line_held")) or COMMONS_LINE_SHOWN)
         # what the record says was done, beside the words it chose for the day
         carried = last.get("acted") or []
-        last_note += "\n" + CARRIED_OUT.format(acts=", ".join(carried) if carried else "nothing")
+        last_note += "\n" + CARRIED_OUT.format(
+            acts=ui_words.keeper(", ".join(carried)) if carried else "nothing")
         if carried and LETTER_ACT not in carried and NO_LETTER_SENT and not (
                 LONG_NIGHT_WORDS and wrote_a_letter(carried)):
             last_note += " " + NO_LETTER_SENT
@@ -8652,6 +8760,14 @@ def waking_held():
         bond_notes.append(long_night_note(
             night, night_mine, night_theirs,
             whole=not (past and past[-1].get("long_night_seen") == night_seen)))
+    # A later agent with no long night this winter is told so once, from 18 December, rather
+    # than read of a solstice week with no word of why (long-night-ready).
+    LONG_NIGHT_NONE_TOLD[:] = []
+    none_year = (long_night_none_due(now.astimezone(here()).date(), past)
+                 if LATER and not BONDS_WAIT and not night else None)
+    if none_year:
+        happened.append(long_night_none_note(now.astimezone(here()).date(), none_year))
+        LONG_NIGHT_NONE_TOLD[:] = [none_year]
 
     written = [] if roomless or many else sorted(places.outgoing.glob("*.md"))
     already_read = [] if roomless or many else sorted(places.read.glob("*.md"))
@@ -9766,6 +9882,10 @@ def waking_held():
             acted.append(LONG_NIGHT_ACT)
         elif not asked_night:
             not_given.append(LONG_NIGHT_REFUSED)
+    elif LATER and wrote_block(text, "LONG_NIGHT") and not (night and not night_mine):
+        # none open to it, or its own written already: told why, once
+        not_given.append(LONG_NIGHT_NOT_DELIVERED.format(
+            why=long_night_why(datetime.now(here()).date(), night_mine)))
 
     # Its own asking. The block itself is the asking, so an empty one is still
     # the whole of it. The letter it wrote at this waking, if it wrote one, is
@@ -9868,6 +9988,8 @@ def waking_held():
         record["charter_told"] = list(CHARTER_TOLD)
     if MISSED_TOLD:  # the days it was told it did not wake (missed-dawn)
         record["missed_told"] = list(MISSED_TOLD)
+    if LONG_NIGHT_NONE_TOLD:  # the long night it was told it has none in, once (long-night-ready)
+        record["long_night_none_told"] = LONG_NIGHT_NONE_TOLD[0]
     if LOST_TOLD:  # the days it was told its replies were lost (claude-reply-fix)
         record["lost_told"] = list(LOST_TOLD)
     if CHARTER_DECIDED_TOLD:  # the changes decided lately told there, once (charter-fold)

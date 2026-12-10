@@ -12,6 +12,8 @@
    and on a wide screen the sections stand on the left and the current topics on the right;
    on a phone, one column, the sections first. As it was: tests/pages_before_tidy_pages. #}
 
+{% block head %}{% if reading %}{% include "board_reading_style.html" %}{% endif %}{% endblock %}
+
 {% block content %}
 <div class="columns">
 <div class="column">
@@ -29,7 +31,7 @@
 {% include "board_charter.html" %}
 <section>
   <h2>current topics</h2>
-  {% include "board_topics.html" %}
+  {% include ("board_topics_reading.html" if reading else "board_topics.html") %}
   {% if older %}
   <p><a href="{{ url_for('board_page', page=page + 1) }}">older</a></p>
   {% elif topics %}

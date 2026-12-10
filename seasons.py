@@ -157,6 +157,21 @@ def words():
     return ui_words.told_lines()
 
 
+# Told last, to every agent but the first one, while lately.LATELY is on (lately-and-board, the
+# founder's request of 9 December 2026): what lately adds to a note on the commons. Only to one
+# whose note on the commons is on (its_own_choice); with LATELY off there is nothing, and nothing
+# is told.
+LATELY_LINE = ("Your note on the commons now also lists, at most two lines, what else was "
+               "shared lately: others' lines on the commons and bonds sealed.")
+
+
+def lately_told(who):
+    import lately
+    if not lately.LATELY or who in lately.NOT_FOR:
+        return {}
+    return {lately.FEATURE: LATELY_LINE}
+
+
 # The preferences, in the order shown, each with its plain name and one line on what it does.
 PREFERENCES = {
     "commons_window": ("a note on the commons",
@@ -340,7 +355,7 @@ def settings_of(features, off=()):
 def told_of(who):
     """What this agent is told of as new, in order: {switch: its line}."""
     return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS, **CLEARER,
-            **words()}
+            **words(), **lately_told(who)}
 
 
 def said_no(who, switch):
@@ -364,6 +379,8 @@ def its_own_choice(who, one, features):
     """Whether a new default is left as it is, the agent having chosen, or not having it."""
     if one == WEEKLY_REFLECTION:
         return not reflection_unset(who, features)
+    if one == "lately":  # lately-and-board: only with the note on the commons on
+        return "commons_window" not in features
     if one == OUTWARD:  # one written already is its own, or what it began with
         import outward
         return (data() / "packets" / who / outward.RECORD).exists()

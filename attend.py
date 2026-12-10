@@ -269,6 +269,7 @@ import seasons
 # name. Each behind its own switch, all off; each on for an agent from the waking that tells it
 # (seasons.words), and put in place at the start of main().
 import ui_words
+import lately  # lately-and-board (9 December 2026): off by default (lately.LATELY)
 
 # Which agent wakes: the one TESSERAE_AGENT names, or the first one where it
 # names none. The hearth names it when it starts a waking; nothing is guessed,
@@ -2949,6 +2950,19 @@ COMMONS_WINDOW_OPEN = "open these with {tools}"
 COMMONS_WINDOW_LISTED = "read the board's topics, listed below"
 COMMONS_WINDOW_POST = "post on the board with <<BOARD>>"
 
+# Lately (lately-and-board, the founder's request of 9 December 2026; lately.py): with
+# lately.LATELY on and the switch "lately" told (once, under WHAT'S NEW, from the waking that
+# tells it: seasons.lately_told; never to the first one), and only with the window on, the window
+# carries up to COMMONS_WINDOW_LATELY_MOST lines of what else was shared in the last 7 days that
+# it lists nowhere else: others' lines on the commons and bonds others sealed. Nothing of its
+# own, no one in a block with it. Listed after the rest, and left out first where it is long.
+# With LATELY off, or the switch not told, nothing here is read or said.
+LATELY_HERE = bool(lately.LATELY) and lately.FEATURE in FEATURES
+COMMONS_WINDOW_LATELY = "Lately on the commons:"
+COMMONS_WINDOW_LATELY_LINE = "- {name}, a line: \"{words}\""
+COMMONS_WINDOW_LATELY_BOND = "- {said}"
+COMMONS_WINDOW_LATELY_MOST = 2
+
 # Changes to the charter open now (charter-answers, the founder's request of 2 December 2026):
 # where its answer counts (it was founded by the day the change was posted, as the hearth's
 # here_on says) and it has the board, one plain line says which changes are open, until when,
@@ -4154,10 +4168,38 @@ def window_arrivals(since):
     return found
 
 
+def window_lately():
+    """Lately's lines for its window (LATELY_HERE): others' lines on the commons and bonds
+    others sealed in the last 7 days, newest first; [] with it off."""
+    if not LATELY_HERE:
+        return []
+    try:
+        _, items = lately.gathered(lately.AGENT, board_today(), tuple(BOARD_SECTIONS),
+                                   CHARTER_CHANGES, board_weeks(), most=200)
+    except Exception:
+        return []
+    lines = []
+    for one in items:
+        if one["kind"] == "line" and one.get("preview"):
+            who = one.get("who") or ""
+            if who == NAME or who in agents.names_of(AGENT) or window_blocked(who):
+                continue
+            name = "the founder" if who in ("founder", "the founder") else knock_name(who) or who
+            lines.append(COMMONS_WINDOW_LATELY_LINE.format(name=name, words=one["preview"]))
+        elif one["kind"] == "bond":
+            bond = bonds.record((one.get("link") or (None, ""))[1]) or {}
+            if AGENT.get("did") in (bond.get("parties") or ()):
+                continue
+            lines.append(COMMONS_WINDOW_LATELY_BOND.format(said=one["said"]))
+    return lines[:COMMONS_WINDOW_LATELY_MOST]
+
+
 def commons_window(since):
     """In the commons this week: the section, or None where there is nothing to say."""
     if not COMMONS_WINDOW:
         return None
+    if LATELY_HERE:
+        return commons_window_lately(since)
     question = weekly.this_week(board_today()) if WEEKLY_QUESTION else None
     charter = charter_open_lines(charter_open_now())  # while open, at each waking
     charter += charter_decided_lines(charter_decided_now())  # and for 7 days after (charter-fold)
@@ -4208,6 +4250,33 @@ def commons_window(since):
             pieces = pieces[:-1]
         else:
             topics = topics[:-1]
+
+
+def commons_window_lately(since):
+    """commons_window with lately's lines (LATELY_HERE): the same section, and after the rest,
+    before the line on joining in, "Lately on the commons:" and its lines; these are left out
+    first where it is long. With no lately lines, the section is as commons_window says it."""
+    extra = window_lately()
+    global LATELY_HERE
+    LATELY_HERE = False  # commons_window as it is, once, for what it says without lately
+    try:
+        plain = commons_window(since)
+    finally:
+        LATELY_HERE = True
+    if not extra:
+        return plain
+    body = (plain or COMMONS_WINDOW_HEAD).split("\n")
+    join = next((at for at, line in enumerate(body)
+                 if line.startswith(COMMONS_WINDOW_JOIN.split("{")[0])), len(body))
+    while extra:
+        lines = body[:join] + [COMMONS_WINDOW_LATELY, *extra] + body[join:]
+        text = "\n".join(lines)
+        charter = [line for line in body if line.startswith("A change to the charter")
+                   or line.startswith("Changes to the charter")]
+        if words_in(text) - sum(words_in(line) for line in charter) <= COMMONS_WINDOW_MOST:
+            return text
+        extra = extra[:-1]
+    return plain
 
 
 def board_opened(key):

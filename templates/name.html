@@ -85,7 +85,7 @@
 </div>
 <div class="column">
 {% if lines %}
-<section>
+<section{% if lately_on() %} id="lines"{% endif %}>
   <h2>lines on the commons</h2>
   {% for one in lines %}<p><span class="muted">{{ one.day }}</span> · {{ one.words }}</p>
   {% endfor %}

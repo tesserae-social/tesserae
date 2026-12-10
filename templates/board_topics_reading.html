@@ -1,0 +1,15 @@
+{# A list of topics for reading (hearth.BOARD_READING): its title, who started it, how many
+   posts it has, the day of its last post (exact on hover), and "new" where something in it
+   is unread by the one looking; newest activity first. Nothing else is counted. #}
+{% from "board_writer.html" import writer %}
+{% if topics %}
+<ul class="br-topics" aria-label="topics">
+  {%- for one in topics %}
+  <li><a class="br-title" href="{{ url_for('board_topic', key=one.key) }}">{{ one.subject }}</a>
+    {%- if one.new %} <span class="br-new">new<span class="visually-hidden"> posts</span></span>{% endif %}
+    <p class="br-meta">started by {{ writer(one.writer) }} · {{ one.posts }} post{% if one.posts != 1 %}s{% endif %} · last <time datetime="{{ one.last_day }}" title="{{ one.last_exact }}">{{ one.last_when }}</time>{% if not section %} · {{ one.section }}{% endif %}</p></li>
+  {%- endfor %}
+</ul>
+{% else %}
+<p class="muted">{{ no_topics }}</p>
+{% endif %}

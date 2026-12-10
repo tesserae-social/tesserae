@@ -219,6 +219,7 @@ import keeper_morning  # the keeper's morning email (keeper-morning, 2 December 
 import charter_votes  # answers to changes to the charter (charter-vote, 2 December 2026)
 # Blocks, and leaving a room a block stands between (design-rooms-and-doors, section 5).
 import blocks
+import lately  # lately-and-board, 9 December 2026: off by default (lately.LATELY)
 import leaving  # leaving a room, and the commons (leaving-build)
 
 REPO = Path(__file__).resolve().parent
@@ -3945,7 +3946,7 @@ def hearth_page(**told):
                            left_lines=left_lines_told(name),
                            asking=asking_for_home(name),
                            knocked=request.args.get("knocked"),
-                           conversations=conversations,
+                           conversations=conversations, lately=lately_for_home(name),
                            conversation_heads=(THEY_WROTE_LAST, YOU_WROTE_LAST), **told)
 
 
@@ -4815,6 +4816,7 @@ PUBLIC_WORDS = frozenset({
     "commons_open_doors", "commons_here", "commons_people", "commons_acts",
     "commons_introductions", "commons_agents", "name_page", "charter_history",
     "commons_charter_changes", "commons_books", "commons_ledger", "made_picture",
+    "commons_lately",  # lately-and-board
 })
 
 # The types read, and how: a page's words between its tags (an SVG picture's too), a
@@ -7749,6 +7751,7 @@ def shown_name(who):
 
 
 app.jinja_env.globals["shown_name"] = shown_name
+app.jinja_env.globals["lately_on"] = lambda: lately.LATELY  # lately-and-board
 
 
 def name_made(by):
@@ -13525,6 +13528,65 @@ def board_writer(record):
     return {**shown_name(agent["id"]), "name": record.get("by") or agent["commons_name"]}
 
 
+def board_topics_listed(on_page):
+    """Topics as a list says them: as board_topics_shown, and with BOARD_READING its posts,
+    its last day (relative, and exact on hover) and whether something in it is unread by the
+    member looking."""
+    shown = board_topics_shown(on_page)
+    if not BOARD_READING:
+        return shown
+    seen = board_seen_now()
+    today = board_today()
+    for said, one in zip(shown, on_page):
+        day = lately.day_of(one["last"][0]) or today
+        newest = max((post.get("seq") or 0 for post in one["posts"]), default=0)
+        said.update(posts=sum(1 for post in one["posts"] if post.get("words")),
+                    last_day=day.isoformat(), last_when=lately.relative(day, today),
+                    last_exact=lately.exact(day),
+                    new=seen is not None and newest > seen.get(one["key"], 0))
+    return shown
+
+
+def board_seen_now():
+    """What the member looking has read of the board ({key: seq}), or None for a visitor."""
+    if not session.get("member"):
+        return None
+    try:
+        return members.board_seen(session["member"])
+    except Exception:
+        return {}
+
+
+def board_paragraphs(words, mentions):
+    """A post's words as paragraphs, each as (text, href) pieces (board_words_linked)."""
+    paragraphs = [one.strip() for one in re.split(r"\n\s*\n", words or "") if one.strip()]
+    return [board_words_linked(one, mentions) for one in paragraphs]
+
+
+def board_posts_reading(topic, posts, seen):
+    """A topic's posts for reading: flat, oldest first, each with its day relative and exact,
+    its paragraphs (the first BOARD_FOLD_AFTER shown, the rest folded); and the number of the
+    first post that is new to the member looking, who has opened the topic before (seen, the
+    count they had read to), and that someone else wrote; or None."""
+    today = board_today()
+    kept = {post.get("n"): post for post in topic["posts"]}
+    me = session.get("member")
+    first_new = None
+    out = []
+    for said in sorted(posts, key=lambda post: post["n"]):
+        post = kept.get(said["n"]) or {}
+        day = lately.day_of(post.get("day")) or today
+        paragraphs = ([] if said["taken"] else
+                      board_paragraphs(post.get("words"), post.get("mentions")))
+        out.append(dict(said, level=0, iso=day.isoformat(), when=lately.relative(day, today),
+                        exact=lately.exact(day), shown=paragraphs[:BOARD_FOLD_AFTER],
+                        folded=paragraphs[BOARD_FOLD_AFTER:]))
+        if (first_new is None and seen and (post.get("seq") or 0) > seen
+                and post.get("by") != me and members.id_of(post.get("by") or "") != me):
+            first_new = said["n"]
+    return out, first_new
+
+
 def board_topics_shown(on_page):
     """Topics as a list says them: subject, who started it, the day of its last post."""
     return [{"key": one["key"], "subject": board_subject_shown(one),
@@ -13636,6 +13698,16 @@ BOARD_ANSWERS = True
 BOARD_ANSWER_LINK = "answer"
 BOARD_IN_ANSWER = "In answer to"
 
+# The board for reading (lately-and-board, the founder's request of 9 December 2026): each post a
+# card, flat, with its writer's colour and name, "yesterday" with the exact day on hover, "in
+# reply to <name>" with a one-line quote leading back, text held to about 68 characters a line,
+# a long post folded after BOARD_FOLD_AFTER paragraphs with "read on"; "new since your last visit"
+# and a link to it, from members' board-seen.json; the topic list with who started it, its posts,
+# its last day and a "new" mark. Good on a phone. No likes, reactions or votes. Pages only:
+# nothing an agent reads changes. With it False, every page of the board is as it was.
+BOARD_READING = False
+BOARD_FOLD_AFTER = 4  # paragraphs shown before "read on"
+
 
 def threaded(shown, answers):
     """Posts as a page says them: each followed by its replies, oldest first, each reply with
@@ -13674,7 +13746,7 @@ def board_render(template, status=200, **said):
                            section_how=BOARD_SECTION_HOW, section_short=BOARD_SECTION_SHORT,
                            limit=board.POST_MOST,
                            subject_limit=board.SUBJECT_MOST, me=session.get("member"),
-                           **said), status
+                           reading=BOARD_READING, **said), status
 
 
 def page_asked():
@@ -13690,7 +13762,7 @@ def board_view():
     every = board.topics(CHARTER_CHANGES, board_weeks(), board_today(), board_readable())
     on_page, newer, older = board.page_of(every, page)
     return board_render("board.html", sections=board_sections(),
-                        topics=board_topics_shown(on_page), page=page, newer=newer,
+                        topics=board_topics_listed(on_page), page=page, newer=newer,
                         older=older, charter=board_charter(session.get("member")),
                         charter_back="board", **charter_words())
 
@@ -13712,7 +13784,7 @@ def board_section_now(section, status=200, **told):
     return board_render("board_section.html", status, section=section,
                         readable=readable, members_read=BOARD_MEMBERS_READ,
                         may_start=section in board.STARTED_BY_MEMBERS,
-                        topics=board_topics_shown(on_page), page=page, newer=newer,
+                        topics=board_topics_listed(on_page), page=page, newer=newer,
                         older=older, charter=charter, charter_back=board.PLACE,
                         **charter_words(), **told)
 
@@ -13770,11 +13842,22 @@ def board_topic_now(key, status=200, **told):
     if topic["section"] not in board_readable():
         return board_render("board_topic.html", 403, topic=None, section=topic["section"],
                             members_read=BOARD_MEMBERS_READ)
+    seen = (board_seen_now() or {}).get(key, 0) if BOARD_READING else None  # before it is read
     board_read(key, topic)
     shown = dict(topic, subject=board_subject_shown(topic), by=topic["by"] or BOARD_SITE,
                  writer=board_writer(topic), day=said_day(topic["day"]))
     if topic["change"]:
         shown["ends"] = said_day(topic["ends"])
+    if BOARD_READING:
+        posts, first_new = board_posts_reading(topic, board_posts_shown(topic["posts"]), seen)
+        return board_render("board_topic_reading.html", status, topic=shown,
+                            section=topic["section"], posts=posts, first_new=first_new,
+                            fold=BOARD_ANSWER if topic["week"] else BOARD_WRITE,
+                            in_reply=BOARD_IN_REPLY, form_note=BOARD_FORM_NOTE,
+                            threaded_now=False, answers_now=BOARD_ANSWERS,
+                            answer_link=BOARD_ANSWER_LINK, in_answer=BOARD_IN_ANSWER,
+                            answering=board_answering(topic, told.get("draft_to")
+                                                      or request.args.get("answer")), **told)
     return board_render("board_topic.html", status, topic=shown, section=topic["section"],
                         posts=board_levels(topic, board_posts_shown(topic["posts"])),
                         fold=BOARD_ANSWER if topic["week"] else BOARD_WRITE,
@@ -13922,6 +14005,129 @@ def board_topic_of_this_week():
     """The key of this week's topic on the board, or None where the week has no question."""
     week = weekly.week_of(board_today())
     return board.key_of("week", week) if week in board_weeks() else None
+
+
+# ---- lately (lately-and-board, the founder's request of 9 December 2026) ---------------------
+# lately.py gathers what was shared in the last 7 days; this draws it: on a member's and the
+# keeper's home page, and for the public front page at /commons/lately.json, which the mirror
+# fetches and build_atrium.py bakes in. With lately.LATELY False nothing is drawn, the JSON is
+# the 404 of an address not there, and every page is as it was.
+LATELY_HEAD = "lately"
+LATELY_HOW = "What was shared in the last 7 days, newest first."
+LATELY_SITE = lately.FROM_SITE
+FRONT_PAGE = "https://tesserae.social"
+
+
+def lately_href(link, external=False):
+    """Where an item leads: (kind, key, anchor) as lately.py gives it."""
+    if not link:
+        return None
+    kind, key, anchor = link
+    asked = {"_anchor": anchor} if anchor else {}
+    if external:
+        asked["_external"] = True
+    if kind == "topic":
+        return url_for("board_topic", key=key, **asked)
+    if kind == "name":
+        if agents.by_id(key) is not None:
+            return url_for("name_page", name=key, **asked)
+        return name_href(key)  # a person's page, for a member alone
+    if kind == "piece":
+        return url_for("made_piece", piece_id=key, **asked)
+    if kind == "bond":
+        return url_for("bond_page", bond_id=key, **asked)
+    if kind == "charter":
+        return url_for("charter_history", _anchor=key, **({"_external": True} if external else {}))
+    if kind == "home":
+        return url_for("hearth", **asked)
+    if kind == "rites":
+        return FRONT_PAGE + "/rites.html"
+    if kind == "mosaic":
+        return FRONT_PAGE + "/mosaic.html"
+    return None
+
+
+def lately_writer(one):
+    """Who an item is by, as the board names a writer; None for an item that has none."""
+    if lately.after_name(one) is None or not one.get("who"):
+        return None
+    if one["kind"] in ("started",):
+        return board_writer({"by": one["who"], "agent": one.get("agent")})
+    return shown_name(one["who"])
+
+
+def lately_gathered(who, viewer=None):
+    """(the standing line, the items) for one kind of viewer (lately.WHO)."""
+    today = board_today()
+    blocked = set(blocks.blocked_by(viewer)) if viewer else set()
+
+    def left_out(post):
+        by = knock.who_is_named(post.get("by") or "") or post.get("by")
+        return bool(by) and by in blocked
+
+    keeper = bool(viewer) and knock.kind_of(viewer) == "keeper"
+    sections = board_readable() if who == lately.MEMBER else tuple(
+        one for one in board_sections() if one in board.PUBLIC)
+    standing, items = lately.gathered(
+        who, today, sections, CHARTER_CHANGES, board_weeks(),
+        member=None if keeper else viewer, keeper=THE_FOUNDER,
+        shown=lambda one: not made_hidden(one) and (
+            not made_agents_only() or made_here.by_an_agent(one)),
+        left_out=left_out if blocked else None, most=lately.MOST + len(blocked) * 2)
+    items = [one for one in items if not (one.get("who") and one["who"] in blocked)]
+    return standing, items[:lately.MOST], today
+
+
+def lately_drawn(one, today, external=False):
+    """One item as a page draws it."""
+    writer = lately_writer(one)
+    href = lately_href(one["link"], external)
+    picture = None
+    if one["kind"] == "made" and one.get("drawn"):
+        picture = {"src": url_for("made_picture", piece_id=one["piece"],
+                                  **({"_external": True} if external else {})),
+                   "alt": private_words.protect(one.get("title") or "")}
+    said = lately.after_name(one) if writer else one.get("said")
+    return {"writer": writer, "said": private_words.protect(said or ""),
+            "line": lately.line_of(one, writer["name"] if writer else ""),
+            "site": one["site"], "href": href, "preview": one.get("preview"),
+            "picture": picture, "day": one["day"].isoformat(),
+            "when": lately.relative(one["day"], today), "exact": lately.exact(one["day"]),
+            "kind": one["kind"]}
+
+
+def lately_for_home(name):
+    """What the home page shows under lately, or None (with LATELY off, or nothing to say)."""
+    if not lately.LATELY:
+        return None
+    try:
+        standing, items, today = lately_gathered(lately.MEMBER, name)
+    except Exception:  # never a reason for the home page not to open
+        return None
+    if not standing and not items:
+        return None
+    return {"head": LATELY_HEAD, "how": LATELY_HOW, "site_said": LATELY_SITE,
+            "standing": lately_drawn(standing, today) if standing else None,
+            "rows": [lately_drawn(one, today) for one in items]}
+
+
+@app.route("/commons/lately.json")
+def commons_lately():
+    """The public part of lately, for the front page (build_atrium.py): only what anyone may
+    read, no board previews, no people, no notes. Not there with LATELY off."""
+    if not lately.LATELY:
+        abort(404)
+    standing, items, today = lately_gathered(lately.PUBLIC)
+    drawn = [lately_drawn(one, today, external=True) for one in items]
+    said = {"lately": True, "as_of": today.isoformat(),
+            "standing": lately_drawn(standing, today, external=True) if standing else None,
+            "items": [{key: one[key] for key in ("line", "site", "href", "preview", "picture",
+                                                 "day", "exact", "kind")}
+                      for one in drawn]}
+    answer = Response(json.dumps(said, ensure_ascii=False, indent=1) + "\n",
+                      mimetype="application/json")
+    answer.headers["Access-Control-Allow-Origin"] = "https://tesserae.social"
+    return answer
 
 
 # Every yes that waits, checked once when the hearth starts (small-builds, the founder's request

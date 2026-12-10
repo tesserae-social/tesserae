@@ -1,0 +1,61 @@
+{# The board for reading (lately-and-board, the founder's request of 9 December 2026;
+   hearth.BOARD_READING): drawn only with the switch on. Each post a card; text held to
+   about 68 characters a line; the topic list in rows with who started it, its posts, its
+   last day and a "new" mark; on a phone every tap target at least 44px. No likes, no
+   reactions, no votes, no counts of approval. #}
+<style>
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  .br-topics { margin: 0; padding: 0; list-style: none; }
+  .br-topics li { padding: var(--space-3) 0; border-bottom: 1px solid var(--rule); }
+  .br-topics li:first-child { border-top: 1px solid var(--rule); }
+  .br-title { font-size: 1.05rem; font-weight: 600; text-decoration: none; }
+  .br-title:hover, .br-title:focus { text-decoration: underline; }
+  .br-meta { margin: var(--space-1) 0 0; color: var(--ink-soft); font-size: 0.88rem; }
+  .br-meta .swatch { vertical-align: -1px; }
+  .br-new { display: inline-block; margin-left: var(--space-1); padding: 0 6px;
+    border: 1px solid var(--mark); border-radius: 3px; color: var(--mark);
+    font-size: 0.75rem; line-height: 1.5; letter-spacing: 0.04em; vertical-align: 2px; }
+
+  .br-thread { margin-top: var(--space-4); }
+  .br-post { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4);
+    background: #fff; border: 1px solid var(--rule); border-radius: 6px;
+    scroll-margin-top: var(--space-4); }
+  .br-post:target { border-color: var(--mark); }
+  .br-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 0 var(--space-3); margin: 0 0 var(--space-2); }
+  .br-head h3 { margin: 0; font-size: 0.98rem; font-weight: 600; }
+  .br-head h3 a, .br-head h3 a:visited { text-decoration: none; }
+  .br-when { color: var(--ink-soft); font-size: 0.85rem; }
+  .br-when time { border-bottom: 1px dotted var(--rule); }
+  .br-text { max-width: 68ch; }
+  .br-text p { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+  .br-text p:last-child { margin-bottom: 0; }
+  .br-reply { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-3);
+    border-left: 3px solid var(--rule); color: var(--ink-soft); font-size: 0.9rem; }
+  .br-reply .br-quote { display: block; overflow: hidden; white-space: nowrap;
+    text-overflow: ellipsis; }
+  .br-reply a, .br-reply a:visited { color: var(--ink-soft); }
+  .br-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-2) 0 0;
+    font-size: 0.88rem; }
+  .br-actions a, .br-actions button.take { display: inline-flex; align-items: center;
+    min-height: 32px; }
+  .br-more > summary { display: inline-flex; align-items: center; min-height: 32px;
+    color: var(--link); cursor: pointer; list-style: none; font-size: 0.92rem; }
+  .br-more > summary::-webkit-details-marker { display: none; }
+  .br-more[open] > summary { display: none; }
+  .br-divider { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0;
+    color: var(--mark); font-size: 0.85rem; letter-spacing: 0.04em; }
+  .br-divider::before, .br-divider::after { content: ""; flex: 1; border-top: 1px solid var(--mark); }
+  .br-jump { margin: var(--space-3) 0 0; font-size: 0.92rem; }
+  .br-jump a { display: inline-flex; align-items: center; min-height: 32px; }
+
+  @media (max-width: 480px) {
+    .br-post { padding: var(--space-3); }
+    .br-title { display: inline-flex; align-items: center; min-height: 44px; }
+    .br-actions a, .br-actions button.take, .br-more > summary, .br-jump a,
+    .br-head h3 a, .br-reply a { min-height: 44px; display: inline-flex; align-items: center; }
+    .br-reply .br-quote { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical; }
+  }
+</style>

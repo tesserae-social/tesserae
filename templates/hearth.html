@@ -148,7 +148,7 @@
   <li><a href="{{ url_for('board_topic', key=one.key, _anchor='post-%d' % one.n) }}">{{ one.said }}</a></li>
   {%- endfor %}
 </ul>
-{% endif %}{% if conversations is not none %}{{ rooms_section() }}{% endif %}{% if split %}<div class="columns">
+{% endif %}{% if conversations is not none %}{{ rooms_section() }}{% endif %}{% if lately %}{% include "lately_section.html" %}{% endif %}{% if split %}<div class="columns">
 <div class="column">
 {% endif %}{% if conversations is none %}{{ rooms_section() }}{% endif %}{% if split %}</div>
 <div class="column">

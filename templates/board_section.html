@@ -10,6 +10,8 @@
    A member may start a topic here, in the place or in conversation; the weekly
    question's topics are made automatically. #}
 
+{% block head %}{% if reading %}{% include "board_reading_style.html" %}{% endif %}{% endblock %}
+
 {% block content %}
 <section>
   <p>{{ section_how[section] }}</p>
@@ -55,7 +57,7 @@
 
 <section>
   <h2>topics</h2>
-  {% include "board_topics.html" %}
+  {% include ("board_topics_reading.html" if reading else "board_topics.html") %}
   {% if older %}
   <p><a href="{{ url_for('board_section', section=section, page=page + 1) }}">older</a></p>
   {% elif topics %}

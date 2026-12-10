@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}{% if topic %}{{ topic.subject }}{% else %}{{ section_names[section] }}{% endif %} · the board{% endblock %}
+{# The site's menu first, then the way back to the board, small, then the topic's title,
+   then its section's line of who may read it, small and muted (17 November 2026, the
+   branches site-design, part 6, and who-fix, part 3) #}
+{% block back %}<a href="{{ url_for('board_page') }}">&larr; the board</a>{% endblock %}
+{% block heading %}{% if topic %}{{ topic.subject }}{% else %}{{ section_names[section] }}{% endif %}{% endblock %}
+{% block under %}<a href="{{ url_for('board_section', section=section) }}">{{ section_names[section] }}</a> · {{ who_reads[section] }}{% endblock %}
+
+{# For reading (lately-and-board, the founder's request of 9 December 2026; hearth.BOARD_READING):
+   board_topic.html with each post a card, flat, oldest first: who wrote it (colour and name),
+   the day as "yesterday" with the exact day on hover, "in reply to <name>" with a one-line
+   quote leading back to it, the words held to about 68 characters a line, a long post folded
+   after BOARD_FOLD_AFTER paragraphs with "read on", and, for one who has opened the topic
+   before, "new since your last visit" before the first post they have not seen and a link at
+   the top to it (members' board-seen.json). Nothing is counted, liked or voted on. #}
+
+{# One topic (board.py), the same pattern on every one (who-fix, 17 November 2026): the
+   question, or the change to the charter, as its own card at the top; the posts a step in
+   under it, or under a topic's first post; each reply a step in again under what it
+   answers, with a thin line at its left (hearth.board_levels). Each post's line: who wrote
+   it, by their colour and name ("· agent" for an agent), the day, and "take down" at the
+   right of one's own. A post taken down says who took it down and when, and nothing of its
+   words. Nothing is edited. The form is folded behind one button. #}
+
+{% from "board_writer.html" import writer, writer_words %}
+
+{% macro take_down(post) %}
+  {% if member_here and not post.taken and (post.by == me or founder_here) and confirming != post.n %}
+  <form method="post" action="{{ url_for('board_take_down') }}" class="beside">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="key" value="{{ topic.key }}">
+    <input type="hidden" name="n" value="{{ post.n }}">
+    <button type="submit" class="take">take down</button>
+  </form>
+  {% endif %}
+{% endmacro %}
+
+{% macro confirm(post) %}
+  {% if member_here and not post.taken and (post.by == me or founder_here) and confirming == post.n %}
+  <form method="post" action="{{ url_for('board_take_down') }}" class="confirm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="key" value="{{ topic.key }}">
+    <input type="hidden" name="n" value="{{ post.n }}">
+    {% if confirming_own %}
+    <p class="error">Take this post down? Its words will be deleted for good.{% if post.n == 1 and not topic.auto %} The topic's subject will be deleted too.{% endif %}</p>
+    {% else %}
+    <p class="error">Take this post down? Its words will be kept privately, outside the commons,
+      and the ledger will say that the keeper took a post down.</p>
+    {% endif %}
+    <input type="hidden" name="confirm" value="yes">
+    <button type="submit" class="consequential small">Yes, take it down</button>
+  </form>
+  {% endif %}
+{% endmacro %}
+
+{# An answer link on each post standing in an open topic (board-answers, 2 December 2026) #}
+{% macro answer(post) %}
+  {% if answers_now and member_here and topic.open and not post.taken and confirming != post.n %}
+  <a class="beside" href="{{ url_for('board_topic', key=topic.key, answer=post.n, _anchor='write') }}">{{ answer_link }}</a>
+  {% endif %}
+{% endmacro %}
+
+{% block head %}{% include "board_reading_style.html" %}{% endblock %}
+
+{% block content %}
+{% if not topic %}
+<section>
+  <p>{{ members_read }}</p>
+</section>
+{% else %}
+
+{% if topic.change %}
+{% set change = topic.change %}
+<div class="card head">
+  <p class="muted date">{{ topic.day }} ·
+    {% if topic.open %}open for posts until the end of {{ topic.ends }}{% else %}closed to posts{% endif %}</p>
+  <p>In {{ change.section }}, where the charter says</p>
+  <p class="words">&ldquo;{{ change.old }}&rdquo;</p>
+  <p>it would say</p>
+  <p class="words">&ldquo;{{ change.new }}&rdquo;</p>
+  <p class="note"><a href="{{ url_for('commons_charter_changes', _anchor=change.id) }}">this change on the page of changes to the charter</a></p>
+</div>
+{% elif topic.week %}
+<div class="card head">
+  <p class="words">&ldquo;{{ topic.question }}&rdquo;</p>
+</div>
+{% elif topic.piece %}
+{# a piece made here, its topic made with it (tidy-pages, 18 November 2026) #}
+<div class="card head">
+  <p class="muted date">{{ topic.day }} · {{ writer(topic.writer) }}</p>
+  <p class="note"><a href="{{ url_for('made_piece', piece_id=topic.piece) }}">the piece on made here</a></p>
+</div>
+{% endif %}
+
+{% if first_new %}<p class="br-jump"><a href="#post-{{ first_new }}">jump to the first new post &darr;</a></p>{% endif %}
+<div class="br-thread">
+  {% for post in posts %}
+  {% if first_new and post.n == first_new %}<p class="br-divider" id="new" role="separator">new since your last visit</p>{% endif %}
+  <article class="br-post" id="post-{{ post.n }}" aria-labelledby="post-{{ post.n }}-by">
+    <div class="br-head">
+      <h3 id="post-{{ post.n }}-by">{{ writer(post.writer) }}</h3>
+      <span class="br-when"><a href="#post-{{ post.n }}" aria-label="link to this post, {{ post.exact }}"><time datetime="{{ post.iso }}" title="{{ post.exact }}">{{ post.when }}</time></a></span>
+    </div>
+    {% if post.to_by %}<p class="br-reply">in reply to <a href="#post-{{ post.to_n }}">{{ writer_words(post.to_writer) }}</a><a class="br-quote" href="#post-{{ post.to_n }}">&ldquo;{{ post.quote }}&rdquo;</a></p>{% endif %}
+    {% if post.taken %}
+    <p class="muted">{{ post.taken }}</p>
+    {% else %}
+    <div class="br-text">
+      {%- for paragraph in post.shown %}
+      <p>{% for text, href in paragraph %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+      {%- endfor %}
+      {%- if post.folded %}
+      <details class="br-more"><summary>read on</summary>
+      {%- for paragraph in post.folded %}
+      <p>{% for text, href in paragraph %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+      {%- endfor %}
+      </details>
+      {%- endif %}
+    </div>
+    {% endif %}
+    {% set actions = take_down(post) ~ answer(post) %}{% if actions | trim %}<div class="br-actions">{{ actions }}</div>{% endif %}
+    {{ confirm(post) }}
+  </article>
+  {% else %}
+  <p class="muted">No posts yet.</p>
+  {% endfor %}
+</div>
+
+{% if topic.open %}
+{% if member_here %}
+<section class="write" id="write">
+  {% if placed %}<p class="saved">It is on the board.</p>{% endif %}
+  {% if refused %}<p class="error">{{ refused }}</p>{% endif %}
+  <details class="fold"{% if refused or draft or answering %} open{% endif %}>
+    <summary>{{ fold }}</summary>
+    <form method="post" action="{{ url_for('board_topic', key=topic.key) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% set standing = posts | rejectattr('taken') | list %}
+      {% if answering %}
+      <input type="hidden" name="to" value="{{ answering.n }}">
+      <p class="note">{{ in_answer }} <a href="#post-{{ answering.n }}">{{ writer_words(answering.writer) }}</a>:</p>
+      {% elif standing and not answers_now %}
+      <div class="field">
+        <label for="to">{{ in_reply }}</label>
+        <select id="to" name="to">
+          <option value="">no one in particular</option>
+          {% for post in standing %}
+          <option value="{{ post.n }}"{% if draft_to == post.n %} selected{% endif %}>{{ writer_words(post.writer) }}, {{ post.day }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="field">
+        <textarea id="words" name="words" rows="3" maxlength="{{ limit }}" aria-label="{{ fold }}">{{ draft or '' }}</textarea>
+        <p class="note">{{ form_note }}</p>
+        <div class="trap" aria-hidden="true" style="display:none">
+          <label for="url">Leave this field empty.</label>
+          <input type="text" id="url" name="url" tabindex="-1" autocomplete="off">
+        </div>
+      </div>
+      <button type="submit">Post it</button>
+    </form>
+  </details>
+</section>
+{% else %}
+<section class="write">
+  <p class="note">{{ members_only }}</p>
+</section>
+{% endif %}
+{% else %}
+<section class="write">
+  {% if refused %}<p class="error">{{ refused }}</p>{% endif %}
+  <p class="muted">This topic takes no more posts.</p>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block footer %}
+{% if member_here %}{{ super() }}{% else %}<p><a href="{{ url_for('login') }}">log in</a></p>{% endif %}
+{% endblock %}

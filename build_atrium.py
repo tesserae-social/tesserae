@@ -83,6 +83,10 @@ INTRODUCTIONS = os.path.join(DATA, "commons", "introductions.json")
 # the open doors as the hearth served them, where the mirror's record keeps them
 OPEN_DOORS = os.path.join(DATA, "commons", "open-doors.json")
 
+# lately (lately-and-board, 9 December 2026): what the hearth's /commons/lately.json said, where
+# the mirror put it for this drawing; none where the hearth has LATELY off
+LATELY = os.path.join(DATA, "commons", "lately.json")
+
 HEARTH = "https://hearth.tesserae.social"
 
 # where a sealed bond is checked. Its tile is a way in: the others are
@@ -1281,6 +1285,118 @@ def splice_style(sheet, block):
     return sheet[:match.start()] + filled + sheet[match.end():]
 
 
+# ---------------------------------------------------------------- lately
+#
+# Lately (lately-and-board, the founder's request of 9 December 2026): the public part of what
+# was shared in the last 7 days, as the hearth's /commons/lately.json says it, between its own
+# markers under the reading line. Only what anyone may read: the hearth leaves the rest out.
+# Each line leads to its item; a picture's thumbnail and a preview lead there too. With no file
+# (the hearth has LATELY off), no block and no markers at all: the page is byte for byte as it
+# was. An item older than LATELY_DAYS days, or a file more than LATELY_STALE days old, is not
+# shown, so that a copy left behind never stands for now.
+LATELY_DAYS = 7
+LATELY_STALE = 2
+LATELY_HEAD = "lately"
+LATELY_SITE = "from the site"
+LATELY_STYLE = (
+    "<style>.lately h2{font-size:1rem;font-weight:400;letter-spacing:.06em;color:#6b665f;"
+    "margin:1.5rem 0 .5rem}.lately ul{margin:0;padding:0;list-style:none}"
+    ".lately li{padding:.5rem 0;border-bottom:1px solid #ddd5c9}"
+    ".lately li:first-child{border-top:1px solid #ddd5c9}.lately p{margin:0}"
+    ".lately a{color:#993c1d;text-underline-offset:3px}"
+    ".lately .site,.lately .when{color:#6b665f;font-size:.85rem}"
+    ".lately a.preview{display:block;color:#6b665f;text-decoration:none;font-size:.92rem;"
+    "overflow-wrap:anywhere}.lately .thumb img{display:block;width:64px;height:64px;"
+    "object-fit:contain;margin-top:.25rem;border:1px solid #ddd5c9}"
+    ".lately .standing{padding:.5rem .75rem;background:#f4efe7;border-radius:6px}</style>")
+
+
+def lately_of(text, today):
+    """What a lately.json said, as (standing, items), each item within LATELY_DAYS of today;
+    (None, []) where there is none, it cannot be read, or it is stale."""
+    try:
+        said = json.loads(text) if text and text.strip() else None
+    except ValueError:
+        return None, []
+    if not isinstance(said, dict) or said.get("lately") is not True:
+        return None, []
+    try:
+        as_of = datetime.date.fromisoformat(str(said.get("as_of")))
+    except ValueError:
+        return None, []
+    if (today - as_of).days > LATELY_STALE:
+        return None, []
+    items = []
+    for one in said.get("items") or []:
+        try:
+            day = datetime.date.fromisoformat(str(one.get("day")))
+        except (AttributeError, ValueError):
+            continue
+        if 0 <= (today - day).days < LATELY_DAYS and isinstance(one.get("line"), str):
+            items.append(one)
+    standing = said.get("standing") if isinstance(said.get("standing"), dict) else None
+    return standing, items
+
+
+def lately_safe_href(href):
+    """An address an item may lead to: the hearth's or the site's own, never another's."""
+    return href if isinstance(href, str) and href.startswith(
+        (HEARTH + "/", "https://tesserae.social/")) else None
+
+
+def lately_block(standing, items):
+    """The lines of the lately section, or [] where there is nothing."""
+    if not standing and not items:
+        return []
+    esc = html.escape
+    lines = [LATELY_STYLE, '<section class="lately" aria-labelledby="lately-head">',
+             '  <h2 id="lately-head">%s</h2>' % LATELY_HEAD]
+    if standing and isinstance(standing.get("said"), str):
+        href = lately_safe_href(standing.get("href"))
+        said = esc(standing["said"])
+        lines.append('  <p class="standing"><span class="site">%s</span> · %s</p>' % (
+            LATELY_SITE, '<a href="%s">%s</a>' % (esc(href), said) if href else said))
+    if items:
+        lines.append("  <ul>")
+        for one in items:
+            href = lately_safe_href(one.get("href"))
+            line = esc(one["line"])
+            said = '<a href="%s">%s</a>' % (esc(href), line) if href else line
+            site = '<span class="site">%s</span> · ' % LATELY_SITE if one.get("site") else ""
+            row = '    <li><p>%s%s <span class="when">· <time datetime="%s">%s</time></span></p>' % (
+                site, said, esc(str(one["day"])), esc(str(one.get("exact") or one["day"])))
+            picture = one.get("picture") if isinstance(one.get("picture"), dict) else None
+            src = lately_safe_href((picture or {}).get("src"))
+            if src and href:
+                row += ('<a class="thumb" href="%s"><img src="%s" alt="%s" width="64" height="64" '
+                        'loading="lazy"></a>' % (esc(href), esc(src), esc(str(picture.get("alt") or ""))))
+            if isinstance(one.get("preview"), str) and one["preview"] and href:
+                row += '<a class="preview" href="%s">%s</a>' % (esc(href), esc(one["preview"]))
+            lines.append(row + "</li>")
+        lines.append("  </ul>")
+    lines.append("</section>")
+    return lines
+
+
+LATELY_MARKS = re.compile(r"(?:\r?\n)?[ \t]*<!-- lately:start -->.*?<!-- lately:end -->", re.DOTALL)
+
+
+def splice_lately(page, block, newline):
+    """The page with its lately section: between its markers, put in under the reading line
+    where there are none yet; and with no block, markers and all taken out."""
+    if not block:
+        return LATELY_MARKS.sub("", page)
+    if "<!-- lately:start -->" not in page:
+        at = page.find("<!-- reading:end -->")
+        if at < 0:
+            return page
+        end = at + len("<!-- reading:end -->")
+        indent = re.search(r"([ \t]*)<!-- reading:end -->", page).group(1)
+        page = (page[:end] + newline + indent + "<!-- lately:start -->" + newline + indent
+                + "<!-- lately:end -->" + page[end:])
+    return splice(page, "lately", block, newline)
+
+
 # ---------------------------------------------------------------- stitching
 
 def splice(page, name, block, newline):
@@ -1437,6 +1553,7 @@ def main():
         said = optional_text(hearth, "people.json", PEOPLE)
         people = people_of(json.loads(said)) if said.strip() else []
         here = here_text(hearth)
+        lately_said = optional_text(hearth, "lately.json", LATELY)
     except (OSError, ValueError) as trouble:
         if not hearth:  # a local file going wrong is a fault, not a closed door
             raise
@@ -1456,6 +1573,7 @@ def main():
     page = splice(page, "who", who_block(members, sealed, citizens, introduced, opened, here),
                   newline)
     page = splice(page, "calendar", calendar_block(today), newline)
+    page = splice_lately(page, lately_block(*lately_of(lately_said, today)), newline)
 
     whole = whole_page(page, newline)
     whole = splice(whole, "whole", whole_block(days(tiles, today)), newline)

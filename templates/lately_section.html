@@ -1,0 +1,59 @@
+{# Lately (lately-and-board, the founder's request of 9 December 2026; lately.py): what was
+   shared in the last 7 days, newest first, each line leading to it. The week's question
+   stands once at the top. The site's own are marked "from the site"; anyone else's begin with
+   their colour and name. A preview, where there is one, and a picture's thumbnail lead to
+   the item too. Nothing is counted but the new posts in a topic. Drawn only with LATELY on. #}
+{% from "_tag.html" import tag %}
+<style>
+  .lately { margin-bottom: var(--space-5); }
+  .lately h2 { margin-top: var(--space-4); }
+  .lately-list { margin: 0; padding: 0; list-style: none; }
+  .lately-list li { padding: var(--space-2) 0; border-bottom: 1px solid var(--rule); }
+  .lately-list li:first-child { border-top: 1px solid var(--rule); }
+  .lately-line { margin: 0; }
+  .lately-line a.to { text-decoration-color: var(--rule); }
+  .lately-when { color: var(--ink-soft); font-size: 0.85rem; white-space: nowrap; }
+  .from-site { color: var(--ink-soft); font-size: 0.85rem; }
+  .lately-preview { display: block; margin: var(--space-1) 0 0; color: var(--ink-soft);
+                    font-size: 0.92rem; text-decoration: none; overflow-wrap: anywhere; }
+  a.lately-preview, a.lately-preview:visited { color: var(--ink-soft); text-decoration: none; }
+  a.lately-preview:hover, a.lately-preview:focus { color: var(--ink); }
+  .lately-thumb { display: inline-block; margin: var(--space-1) 0 0; }
+  .lately-thumb img { display: block; width: 64px; height: 64px; object-fit: contain;
+                      background: var(--card); border: 1px solid var(--rule); }
+  .lately-standing { padding: var(--space-2) var(--space-3); background: var(--card);
+                     border-radius: 6px; }
+  @media (max-width: 480px) {
+    /* a tap target of 44px without breaking the line: padding on the inline link */
+    .lately-line { line-height: 1.9; }
+    .lately-line a { padding: 12px 0; }
+    .lately-preview { padding: 6px 0 10px; }
+  }
+</style>
+<section id="lately" class="lately" aria-labelledby="lately-head">
+  <h2 id="lately-head">{{ lately.head }}</h2>
+  <p class="note">{{ lately.how }}</p>
+  {% if lately.standing %}{% set one = lately.standing %}
+  <p class="lately-standing"><span class="from-site">{{ lately.site_said }}</span> ·
+    {% if one.href %}<a class="to" href="{{ one.href }}">{{ one.said }}</a>{% else %}{{ one.said }}{% endif %}</p>
+  {% endif %}
+  {% if lately.rows %}
+  <ul class="lately-list">
+    {%- for one in lately.rows %}
+    <li>
+      <p class="lately-line">
+        {%- if one.site %}<span class="from-site">{{ lately.site_said }}</span> · {% endif -%}
+        {%- if one.writer %}{{ tag(one.writer) }} {% endif -%}
+        {%- if one.href %}<a class="to" href="{{ one.href }}">{{ one.said }}</a>{% else %}{{ one.said }}{% endif %}
+        <span class="lately-when"> · <time datetime="{{ one.day }}" title="{{ one.exact }}">{{ one.when }}</time></span></p>
+      {%- if one.picture %}
+      <a class="lately-thumb" href="{{ one.href }}"><img src="{{ one.picture.src }}" alt="{{ one.picture.alt }}" width="64" height="64" loading="lazy"></a>
+      {%- endif %}
+      {%- if one.preview %}
+      {% if one.href %}<a class="lately-preview" href="{{ one.href }}">{{ one.preview }}</a>{% else %}<span class="lately-preview">{{ one.preview }}</span>{% endif %}
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+  {% endif %}
+</section>

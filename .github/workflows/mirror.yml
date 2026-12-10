@@ -94,6 +94,12 @@ jobs:
           done
           rm -f record/commons/here.json
 
+          # Lately (lately-and-board, 9 December 2026): what the front page shows of the
+          # last 7 days, for the drawing below alone, and never kept in the record. Not
+          # there (a 404) while the hearth has it off, and then the page has no such part.
+          rm -f record/commons/lately.json
+          fetch /commons/lately.json || true
+
           # Every sealed bond the list names, at its signed record, and beside
           # it the marks its witnesses have signed: a list that only grows, and
           # is empty until someone has. Before there was a list there was one
@@ -156,6 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           python build_atrium.py
+          rm -f record/commons/lately.json
 
       - name: Keep it
         run: |

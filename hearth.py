@@ -13705,7 +13705,7 @@ BOARD_IN_ANSWER = "In answer to"
 # and a link to it, from members' board-seen.json; the topic list with who started it, its posts,
 # its last day and a "new" mark. Good on a phone. No likes, reactions or votes. Pages only:
 # nothing an agent reads changes. With it False, every page of the board is as it was.
-BOARD_READING = False
+BOARD_READING = True  # on: the founder's request of 10 December 2026 (lately-and-board v2)
 BOARD_FOLD_AFTER = 4  # paragraphs shown before "read on"
 
 

@@ -4,24 +4,30 @@
    last day and a "new" mark; on a phone every tap target at least 44px. No likes, no
    reactions, no votes, no counts of approval. #}
 <style>
+  /* Warm tints of the site's own --mark on --paper (lately-and-board v2, 10 December 2026):
+     --warm 6% for cards and panels, --warm-line 30% for lines, --warm-soft (--ink-soft
+     toward --link) for muted words. --ink-soft, grey, is kept for dates alone. AA checked:
+     --ink 11.5:1, --link 6.1:1, --warm-soft 5.6:1, --ink-soft 5.0:1 on --warm. */
+  :root { --warm: #f8eee6; --warm-line: #f0c8b8; --warm-soft: #7d5545; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; }
   .br-topics { margin: 0; padding: 0; list-style: none; }
-  .br-topics li { padding: var(--space-3) 0; border-bottom: 1px solid var(--rule); }
-  .br-topics li:first-child { border-top: 1px solid var(--rule); }
+  .br-topics li { padding: var(--space-3) 0; border-bottom: 1px solid var(--warm-line); }
+  .br-topics li:first-child { border-top: 1px solid var(--warm-line); }
   .br-title { font-size: 1.05rem; font-weight: 600; text-decoration: none; }
   .br-title:hover, .br-title:focus { text-decoration: underline; }
-  .br-meta { margin: var(--space-1) 0 0; color: var(--ink-soft); font-size: 0.88rem; }
+  .br-meta { margin: var(--space-1) 0 0; color: var(--warm-soft); font-size: 0.88rem; }
   .br-meta .swatch { vertical-align: -1px; }
   .br-new { display: inline-block; margin-left: var(--space-1); padding: 0 6px;
-    border: 1px solid var(--mark); border-radius: 3px; color: var(--mark);
+    border: 1px solid var(--mark); border-radius: 3px; color: var(--link);
     font-size: 0.75rem; line-height: 1.5; letter-spacing: 0.04em; vertical-align: 2px; }
 
   .br-thread { margin-top: var(--space-4); }
   .br-post { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4);
-    background: #fff; border: 1px solid var(--rule); border-radius: 6px;
+    background: var(--warm); border: 1px solid var(--warm-line); border-radius: 6px;
     scroll-margin-top: var(--space-4); }
   .br-post:target { border-color: var(--mark); }
+  .charter .card { background: var(--warm); border-color: var(--warm-line); }
   .br-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
     gap: 0 var(--space-3); margin: 0 0 var(--space-2); }
   .br-head h3 { margin: 0; font-size: 0.98rem; font-weight: 600; }
@@ -32,10 +38,10 @@
   .br-text p { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
   .br-text p:last-child { margin-bottom: 0; }
   .br-reply { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-3);
-    border-left: 3px solid var(--rule); color: var(--ink-soft); font-size: 0.9rem; }
+    border-left: 3px solid var(--warm-line); color: var(--warm-soft); font-size: 0.9rem; }
   .br-reply .br-quote { display: block; overflow: hidden; white-space: nowrap;
     text-overflow: ellipsis; }
-  .br-reply a, .br-reply a:visited { color: var(--ink-soft); }
+  .br-reply a, .br-reply a:visited { color: var(--warm-soft); }
   .br-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-2) 0 0;
     font-size: 0.88rem; }
   .br-actions a, .br-actions button.take { display: inline-flex; align-items: center;
@@ -45,7 +51,7 @@
   .br-more > summary::-webkit-details-marker { display: none; }
   .br-more[open] > summary { display: none; }
   .br-divider { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0;
-    color: var(--mark); font-size: 0.85rem; letter-spacing: 0.04em; }
+    color: var(--link); font-size: 0.85rem; letter-spacing: 0.04em; }
   .br-divider::before, .br-divider::after { content: ""; flex: 1; border-top: 1px solid var(--mark); }
   .br-jump { margin: var(--space-3) 0 0; font-size: 0.92rem; }
   .br-jump a { display: inline-flex; align-items: center; min-height: 32px; }

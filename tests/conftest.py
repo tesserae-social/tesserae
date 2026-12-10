@@ -711,6 +711,8 @@ def load(name):
         conversations_not_yet(module, None)  # hearth fixture turns conversations on if asked
         people_pages_not_yet(module, None)  # and the people page, likewise (people-pages)
     person_rooms_not_yet(module)  # and notes between people, likewise (person-rooms)
+    if name == "hearth" and not BOARD_READING_ON:  # and the board as before (lately_and_board_aside)
+        module.BOARD_READING = False
     missed_before_aside(module)  # and the first one's missed 3 December, likewise (missed-dawn)
     return module
 
@@ -2535,6 +2537,29 @@ def ui_words_aside(request, monkeypatch):
         return
     for one in ui_words.SWITCHES.values():
         monkeypatch.setattr(ui_words, one, False)
+
+
+# Lately and the board for reading (lately.LATELY, hearth.BOARD_READING) are on on the site
+# since lately-and-board v2 (the founder's request of 10 December 2026). Every page and reading
+# the suite cut before was cut with them off: outside the tests that turn one on (with
+# monkeypatch, as test_lately_and_board does, or by asking for board_reading_on), both are off,
+# and nothing cut before is recut. load() keeps BOARD_READING off on each fresh hearth.
+BOARD_READING_ON = False
+
+
+@pytest.fixture(autouse=True)
+def lately_and_board_aside(monkeypatch):
+    import lately
+    monkeypatch.setattr(lately, "LATELY", False)
+
+
+@pytest.fixture
+def board_reading_on():
+    """The board for reading as on the site, wherever the hearth is loaded in this test."""
+    global BOARD_READING_ON
+    BOARD_READING_ON = True
+    yield
+    BOARD_READING_ON = False
 
 
 @pytest.fixture

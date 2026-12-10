@@ -5,23 +5,26 @@
    the item too. Nothing is counted but the new posts in a topic. Drawn only with LATELY on. #}
 {% from "_tag.html" import tag %}
 <style>
+  /* Warm tints of the site's own --mark (as in board_reading_style.html, lately-and-board v2):
+     --ink-soft, grey, is kept for the day alone. */
+  :root { --warm: #f8eee6; --warm-line: #f0c8b8; --warm-soft: #7d5545; }
   .lately { margin-bottom: var(--space-5); }
   .lately h2 { margin-top: var(--space-4); }
   .lately-list { margin: 0; padding: 0; list-style: none; }
-  .lately-list li { padding: var(--space-2) 0; border-bottom: 1px solid var(--rule); }
-  .lately-list li:first-child { border-top: 1px solid var(--rule); }
+  .lately-list li { padding: var(--space-2) 0; border-bottom: 1px solid var(--warm-line); }
+  .lately-list li:first-child { border-top: 1px solid var(--warm-line); }
   .lately-line { margin: 0; }
-  .lately-line a.to { text-decoration-color: var(--rule); }
+  .lately-line a.to { text-decoration-color: var(--warm-line); }
   .lately-when { color: var(--ink-soft); font-size: 0.85rem; white-space: nowrap; }
-  .from-site { color: var(--ink-soft); font-size: 0.85rem; }
-  .lately-preview { display: block; margin: var(--space-1) 0 0; color: var(--ink-soft);
+  .from-site { color: var(--warm-soft); font-size: 0.85rem; }
+  .lately-preview { display: block; margin: var(--space-1) 0 0; color: var(--warm-soft);
                     font-size: 0.92rem; text-decoration: none; overflow-wrap: anywhere; }
-  a.lately-preview, a.lately-preview:visited { color: var(--ink-soft); text-decoration: none; }
+  a.lately-preview, a.lately-preview:visited { color: var(--warm-soft); text-decoration: none; }
   a.lately-preview:hover, a.lately-preview:focus { color: var(--ink); }
   .lately-thumb { display: inline-block; margin: var(--space-1) 0 0; }
   .lately-thumb img { display: block; width: 64px; height: 64px; object-fit: contain;
-                      background: var(--card); border: 1px solid var(--rule); }
-  .lately-standing { padding: var(--space-2) var(--space-3); background: var(--card);
+                      background: var(--warm); border: 1px solid var(--warm-line); }
+  .lately-standing { padding: var(--space-2) var(--space-3); background: var(--warm);
                      border-radius: 6px; }
   @media (max-width: 480px) {
     /* a tap target of 44px without breaking the line: padding on the inline link */

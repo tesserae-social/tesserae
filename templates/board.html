@@ -28,9 +28,11 @@
 </section>
 </div>
 <div class="column">
-{% include "board_charter.html" %}
+{#- with BOARD_READING (lately-and-board v2) the changes to the charter stand below the topics #}
+{% if not reading %}{% include "board_charter.html" %}{% endif %}
 <section>
   <h2>current topics</h2>
+  {% if reading and charter and (charter.open or charter.decided) %}<p class="br-jump"><a href="#charter">{{ charter_head }}, below</a></p>{% endif %}
   {% include ("board_topics_reading.html" if reading else "board_topics.html") %}
   {% if older %}
   <p><a href="{{ url_for('board_page', page=page + 1) }}">older</a></p>
@@ -39,6 +41,7 @@
   {% endif %}
   {% if newer %}<p><a href="{{ url_for('board_page', page=page - 1) }}">newer</a></p>{% endif %}
 </section>
+{% if reading %}{% include "board_charter.html" %}{% endif %}
 </div>
 </div>
 {% endblock %}

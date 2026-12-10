@@ -51,9 +51,14 @@ def lately_part(html):
 
 # ---- both off: nothing changes --------------------------------------------------------------
 
-def test_both_switches_are_off_by_default(world):
-    assert lately.LATELY is False
-    assert world.BOARD_READING is False
+def test_both_switches_are_on_on_the_site(world):
+    """On since lately-and-board v2 (10 December 2026); the suite sets both aside outside the
+    tests that turn them on (conftest.lately_and_board_aside), so these read the files."""
+    from pathlib import Path
+    assert re.search(r"^LATELY = True", Path(lately.__file__).read_text(encoding="utf-8"), re.M)
+    assert re.search(r"^BOARD_READING = True", Path(world.__file__).read_text(encoding="utf-8"),
+                     re.M)
+    assert lately.LATELY is False and world.BOARD_READING is False  # set aside here
 
 
 def test_off_no_lately_anywhere_and_its_address_is_not_there(world, birch, visitor, data_dir,
@@ -346,3 +351,59 @@ def test_a_stale_copy_of_lately_is_never_shown(atrium):
     said = json.dumps({"lately": True, "as_of": "2026-10-01", "standing": None,
                        "items": [{"line": "old", "day": "2026-10-01"}]})
     assert atrium.lately_of(said, date(2026, 10, 15)) == (None, [])
+
+
+# ---- v2 (the founder's request of 10 December 2026): colour and order -----------------------
+
+WARM, WARM_LINE, WARM_SOFT, INK_SOFT = "#f8eee6", "#f0c8b8", "#7d5545", "#6b665f"
+
+
+def contrast(one, other):
+    """WCAG's contrast ratio of two colours as #rrggbb."""
+    def lum(colour):
+        parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        parts = [p / 12.92 if p <= 0.03928 else ((p + 0.055) / 1.055) ** 2.4 for p in parts]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+    high, low = sorted((lum(one), lum(other)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_the_warm_tint_keeps_every_word_on_it_at_aa():
+    for words in ("#33302c", "#993c1d", WARM_SOFT, INK_SOFT):  # ink, link, warm-soft, ink-soft
+        assert contrast(words, WARM) >= 4.5 and contrast(words, "#faf7f2") >= 4.5
+
+
+def test_cards_lately_and_the_front_page_use_the_warm_tint_not_grey(world, lately_on, reading_on,
+                                                                   birch, alder, data_dir, clock):
+    from pathlib import Path
+    templates = Path(world.__file__).parent / "templates"
+    for name in ("board_reading_style.html", "lately_section.html"):
+        style = (templates / name).read_text(encoding="utf-8")
+        assert "--warm: %s; --warm-line: %s; --warm-soft: %s;" % (WARM, WARM_LINE, WARM_SOFT) in style
+        assert "var(--card)" not in style and "#fff" not in style
+        # grey (--ink-soft, --rule) is kept for the day alone, the exact day on hover
+        for rule in re.findall(r"[^{}]*\{[^}]*var\(--(?:ink-soft|rule)\)[^}]*\}", style):
+            assert "when" in rule, rule
+    import build_atrium
+    assert "#ddd5c9" not in build_atrium.LATELY_STYLE and "#f4efe7" not in build_atrium.LATELY_STYLE
+    assert WARM in build_atrium.LATELY_STYLE and WARM_LINE in build_atrium.LATELY_STYLE
+    a_line(data_dir, clock.day(), "A line on the commons.")
+    assert "var(--warm)" in page(birch.get("/"))
+    key = key_of(start(birch, "The first post.", "Lanterns"))
+    assert "background: var(--warm); border: 1px solid var(--warm-line)" in page(
+        birch.get("/board/topic/" + key))
+
+
+@pytest.mark.parametrize("path", ["/board", "/board/place"])
+def test_the_charter_changes_stand_below_the_topics_with_reading(world, birch, monkeypatch, path):
+    start(birch, "The first post.", "Lanterns")
+    drawn = page(birch.get(path))
+    assert 'id="charter"' in drawn  # the change open on the board's day
+    topics = drawn.index("topics</h2>")
+    assert drawn.index('id="charter"') < topics and 'href="#charter"' not in drawn  # off: as before
+    monkeypatch.setattr(world, "BOARD_READING", True)
+    drawn = page(birch.get(path))
+    topics = drawn.index("topics</h2>")
+    assert drawn.index('id="charter"') > topics
+    assert drawn.count('id="charter"') == 1
+    assert drawn.index('href="#charter"') < drawn.index('id="charter"')  # easy to find

@@ -36,7 +36,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 
-LATELY = False
+LATELY = True  # on: the founder's request of 10 December 2026 (lately-and-board v2)
 
 FEATURE = "lately"  # an agent's, told once under WHAT'S NEW (seasons.lately_told)
 NOT_FOR = ("first",)  # never told to the first one; its reading is asked of it first

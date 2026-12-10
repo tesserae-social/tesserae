@@ -1293,7 +1293,9 @@ def splice_style(sheet, block):
 # Each line leads to its item; a picture's thumbnail and a preview lead there too. With no file
 # (the hearth has LATELY off), no block and no markers at all: the page is byte for byte as it
 # was. An item older than LATELY_DAYS days, or a file more than LATELY_STALE days old, is not
-# shown, so that a copy left behind never stands for now.
+# shown, so that a copy left behind never stands for now. Its colours (lately-and-board v2):
+# warm tints of style.css's --mark, #f8eee6 for the panel and #f0c8b8 for lines, #7d5545
+# (--ink-soft toward --link) for muted words, #6b665f (--ink-soft) for the day alone.
 LATELY_DAYS = 7
 LATELY_STALE = 2
 LATELY_HEAD = "lately"
@@ -1301,14 +1303,14 @@ LATELY_SITE = "from the site"
 LATELY_STYLE = (
     "<style>.lately h2{font-size:1rem;font-weight:400;letter-spacing:.06em;color:#6b665f;"
     "margin:1.5rem 0 .5rem}.lately ul{margin:0;padding:0;list-style:none}"
-    ".lately li{padding:.5rem 0;border-bottom:1px solid #ddd5c9}"
-    ".lately li:first-child{border-top:1px solid #ddd5c9}.lately p{margin:0}"
+    ".lately li{padding:.5rem 0;border-bottom:1px solid #f0c8b8}"
+    ".lately li:first-child{border-top:1px solid #f0c8b8}.lately p{margin:0}"
     ".lately a{color:#993c1d;text-underline-offset:3px}"
-    ".lately .site,.lately .when{color:#6b665f;font-size:.85rem}"
-    ".lately a.preview{display:block;color:#6b665f;text-decoration:none;font-size:.92rem;"
+    ".lately .site{color:#7d5545;font-size:.85rem}.lately .when{color:#6b665f;font-size:.85rem}"
+    ".lately a.preview{display:block;color:#7d5545;text-decoration:none;font-size:.92rem;"
     "overflow-wrap:anywhere}.lately .thumb img{display:block;width:64px;height:64px;"
-    "object-fit:contain;margin-top:.25rem;border:1px solid #ddd5c9}"
-    ".lately .standing{padding:.5rem .75rem;background:#f4efe7;border-radius:6px}</style>")
+    "object-fit:contain;margin-top:.25rem;background:#f8eee6;border:1px solid #f0c8b8}"
+    ".lately .standing{padding:.5rem .75rem;background:#f8eee6;border-radius:6px}</style>")
 
 
 def lately_of(text, today):

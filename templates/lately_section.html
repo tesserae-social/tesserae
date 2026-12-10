@@ -36,9 +36,9 @@
 <section id="lately" class="lately" aria-labelledby="lately-head">
   <h2 id="lately-head">{{ lately.head }}</h2>
   <p class="note">{{ lately.how }}</p>
-  {% if lately.standing %}{% set one = lately.standing %}
+  {% if lately.standing %}{% set standing = lately.standing %}
   <p class="lately-standing"><span class="from-site">{{ lately.site_said }}</span> ·
-    {% if one.href %}<a class="to" href="{{ one.href }}">{{ one.said }}</a>{% else %}{{ one.said }}{% endif %}</p>
+    {% if standing.href %}<a class="to" href="{{ standing.href }}">{{ standing.said }}</a>{% else %}{{ standing.said }}{% endif %}</p>
   {% endif %}
   {% if lately.rows %}
   <ul class="lately-list">

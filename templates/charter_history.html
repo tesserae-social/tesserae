@@ -18,6 +18,10 @@
 {% else %}
 <section>
   <p>{{ how }}</p>
+  {#- the founder's correction of 10 December 2026 (words-for-people) #}
+  {%- if counted_note %}
+  <p class="note">{{ counted_note }}</p>
+  {%- endif %}
 </section>
 {% for change in changes %}
 <article class="card" id="{{ change.id }}">

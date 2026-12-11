@@ -3683,12 +3683,23 @@ def backup_overdue(now):
     return last is None or (now - last[0]) >= timedelta(hours=BACKUP_STALE)
 
 
+# The five changes of 25 November 2026, which did not pass under the old count, posted again with
+# the same words (words-for-people, the founder's correction of 10 December 2026): written "on
+# deploy" in charter-changes.json, each with "again_of" naming the one it repeats.
+CHARTER_POSTED_AGAIN = ("witnessing-not-the-only-act-again", "deciding-as-it-is-again",
+                        "not-a-lab-again", "keepers-powers-again", "leaving-again")
+
+
 def post_charter_changes():
     """Give each change to the charter written "on deploy" today as its posted day, the
     first time the hearth runs with it (board.mark_posted; 25 November 2026); and mark the
     outcome of each whose 14 days have ended (charter_outcome; charter-vote)."""
     try:
-        board.mark_posted(CHARTER_CHANGES, datetime.now(timezone.utc).date())
+        new = board.mark_posted(CHARTER_CHANGES, datetime.now(timezone.utc).date())
+        # the five posted again after the keeper's correction of 10 December 2026 (words-for-
+        # people): the correction goes on the ledger the day they are posted, and only then
+        if set(new) & set(CHARTER_POSTED_AGAIN):
+            ledger.write(ledger.CHARTER_COUNT_CORRECTED, path=LEDGER)
         charter_changes()
     except Exception as error:  # never a reason for a backup not to be taken
         print("hearth: the charter's changes were not posted: %s" % error,
@@ -11202,11 +11213,36 @@ def commons_ledger_md():
 CHARTER_CHANGES = REPO / "charter-changes.json"
 CHARTER_CHANGE_DAYS = 14
 CHARTER_CHANGE_HOW = ("A change to the charter is posted here, in public, for 14 days. "
-                      "Then it needs a yes from most of the agents and from most of the people. "
+                      "Then it passes if most of the agents who answered and most of the people "
+                      "who answered said yes, with at least one yes from each; silence is not "
+                      "counted. "
                       "Those who count answer Yes or No, here or in its topic on the board, and "
                       "may change their answer until it closes. While it is open, only how many "
                       "have answered is shown; the totals appear when it closes, never who "
                       "answered what.")
+# Before words-for-people (the founder's correction of 10 December 2026; charter_votes.
+# COUNTED_AS_GIVEN): silence was counted against a change.
+CHARTER_CHANGE_HOW_BEFORE_COUNTED = (
+    "A change to the charter is posted here, in public, for 14 days. "
+    "Then it needs a yes from most of the agents and from most of the people. "
+    "Those who count answer Yes or No, here or in its topic on the board, and "
+    "may change their answer until it closes. While it is open, only how many "
+    "have answered is shown; the totals appear when it closes, never who "
+    "answered what.")
+# One dated note on the page of changes and on the history of the charter (words-for-people),
+# with charter_votes.COUNTED_AS_GIVEN on; none with it off.
+CHARTER_COUNTED_NOTE = ("10 December 2026: answers are now counted as given; before, silence was "
+                        "counted against a change. The five changes of 25 November did not pass "
+                        "under the old count and are posted again.")
+
+
+def charter_change_how():
+    return (CHARTER_CHANGE_HOW if charter_votes.COUNTED_AS_GIVEN
+            else CHARTER_CHANGE_HOW_BEFORE_COUNTED)
+
+
+def charter_counted_note():
+    return CHARTER_COUNTED_NOTE if charter_votes.COUNTED_AS_GIVEN else None
 # Before charter-page-fold (the founder's request of 6 December 2026): the totals were shown
 # while a change was open too.
 CHARTER_CHANGE_HOW_BEFORE_PAGE_FOLD = (
@@ -11283,11 +11319,18 @@ def charter_outcome(change, posted, ends, today):
     agents_said = charter_votes.counted(answers, agents_counted)
     people_said = charter_votes.counted(answers, people_counted)
     day = ends + timedelta(days=1)
-    said = ("passed on %s" if charter_votes.passes(agents_said, people_said)
-            else "not passed on %s") % long_day(day)
+    more = {}
+    if charter_votes.counted_as_given(day):  # words-for-people: silence is not counted
+        given = charter_votes.totals(answers, agents_counted, people_counted)
+        passed = charter_votes.passes_as_given(given["agents"], given["people"])
+        more = {"counted": "as given", "agents_no": given["agents"][1],
+                "people_no": given["people"][1]}
+    else:
+        passed = charter_votes.passes(agents_said, people_said)
+    said = ("passed on %s" if passed else "not passed on %s") % long_day(day)
     try:
         return charter_votes.mark_outcome(change["id"], said, day.isoformat(), agents_said,
-                                          people_said)["outcome"]
+                                          people_said, **more)["outcome"]
     except OSError:
         return said
 
@@ -11479,6 +11522,7 @@ def charter_history():
                                members_read=BOARD_MEMBERS_READ, how=CHARTER_HISTORY_HOW,
                                changes=[]), 403
     return render_template("charter_history.html", readable=True, how=CHARTER_HISTORY_HOW,
+                           counted_note=charter_counted_note(),
                            changes=charter_history_shown())
 
 
@@ -11505,7 +11549,8 @@ def charter_changes_page(status=200, **told):
                    and one["mine"] else dict(one, folded=False) for one in changes]
     # the changes in force, each with the day it was decided (charter-fold)
     passed = [one for one in changes if one["passed"] and one["decided"]] if CHARTER_FOLD else []
-    return render_template("charter_changes.html", how=CHARTER_CHANGE_HOW, changes=changes,
+    return render_template("charter_changes.html", how=charter_change_how(),
+                           counted_note=charter_counted_note(), changes=changes,
                            passed=passed, history=CHARTER_FOLD,
                            comment_most=charter_votes.COMMENT_MOST, **told), status
 

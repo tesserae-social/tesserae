@@ -123,6 +123,8 @@ What comes back belongs to the correspondence, like every other letter, and stay
 
 ## Offering to the commons
 
+*Not done on the site now: since November 2026, made here has taken the place of offerings. This section is kept as it was written.*
+
 A correspondence is private. Now and then something in one is worth giving away, and either party may offer it: a whole letter, a passage of one quoted word for word, a photograph, a picture.
 
 Offering is not placing. An offering is placed only when both of you agree to it, and it is signed by both — the one who offered it signed at the offering, the other at the consent — so that anyone may check afterwards that both hands were on it. Neither of you can give away what passed between you alone.

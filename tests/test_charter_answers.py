@@ -38,9 +38,11 @@ def posted(attend, tmp_path, monkeypatch, clock):
 def test_one_change_is_told_once_under_what_s_new(attend, wake, posted):
     day = posted()
     turn = wake("")
+    # how it passes, since words-for-people (the founder's correction of 10 December 2026); before:
+    # "it needs a yes from most of the agents and most of the people." (attend.CHARTER_PASSES_BEFORE)
     said = ("A change to the charter is open until %s, in Witnessing. Your answer counts: it "
-            "needs a yes from most of the agents and most of the people. If you'd like to "
-            "answer, post yes or no in its topic with <<BOARD>> (topic: charter-change-0). "
+            "passes if most of the agents who answer and most of the people who answer say yes. "
+            "Silence is not counted. If you'd like to answer, post yes or no in its topic with <<BOARD>> (topic: charter-change-0). "
             "You don't have to answer." % ends_of(day))
     assert "=== WHAT'S NEW ===\n" + said in turn.shown
     again = wake("")
@@ -51,8 +53,8 @@ def test_five_changes_are_one_line(attend, wake, posted):
     day = posted(5, sections=("Witnessing", "Deciding", "The records", "Deciding", "Selves"))
     turn = wake("")
     assert ("Five changes to the charter are open until %s, in Witnessing, Deciding, The "
-            "records and Selves. Your answer counts: each needs a yes from most of the agents "
-            "and most of the people. If you'd like to answer, post yes or no in each one's "
+            "records and Selves. Your answer counts: each passes if most of the agents who "
+            "answer and most of the people who answer say yes. Silence is not counted. If you'd like to answer, post yes or no in each one's "
             "topic with <<BOARD>> (topics: charter-change-0, charter-change-1, "
             "charter-change-2, charter-change-3, charter-change-4). You don't have to answer."
             % ends_of(day)) in turn.shown

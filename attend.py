@@ -2988,6 +2988,15 @@ CHARTER_HOW = ("If you'd like to answer, use <<CHARTER>>, or post yes or no in i
 CHARTER_HOW_MANY = ("If you'd like to answer, use a <<CHARTER>> for each, or post yes or no in "
                     "each one's topic with <<BOARD>> (topics: {keys}).")
 assert CHARTER_HOW_BEFORE in CHARTER_OPEN_ONE and CHARTER_HOW_MANY_BEFORE in CHARTER_OPEN_MANY
+# How a change passes, since the founder's correction of 10 December 2026 (words-for-people;
+# charter_votes.COUNTED_AS_GIVEN): counted as given, silence not counted. With it off, as above.
+CHARTER_PASSES_BEFORE = "it needs a yes from most of the agents and most of the people."
+CHARTER_PASSES_MANY_BEFORE = "each needs a yes from most of the agents and most of the people."
+CHARTER_PASSES = ("it passes if most of the agents who answer and most of the people who answer "
+                  "say yes. Silence is not counted.")
+CHARTER_PASSES_MANY = ("each passes if most of the agents who answer and most of the people who "
+                       "answer say yes. Silence is not counted.")
+assert CHARTER_PASSES_BEFORE in CHARTER_OPEN_ONE and CHARTER_PASSES_MANY_BEFORE in CHARTER_OPEN_MANY
 CHARTER_NUMBERS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven",
                    8: "Eight", 9: "Nine"}
 CHARTER_TOLD = []  # the changes told at this waking, kept in its record
@@ -4038,6 +4047,9 @@ def charter_open_lines(changes):
                               ", ".join(sections[:-1]) + " and " + sections[-1]),
                     keys=", ".join(board.key_of("charter", one["id"]) for one in these))
         one, many = CHARTER_OPEN_ONE, CHARTER_OPEN_MANY
+        if charter_votes.COUNTED_AS_GIVEN:  # words-for-people
+            one = one.replace(CHARTER_PASSES_BEFORE, CHARTER_PASSES)
+            many = many.replace(CHARTER_PASSES_MANY_BEFORE, CHARTER_PASSES_MANY)
         if CHARTER_VOTE:  # <<CHARTER>> named first (charter-vote)
             one = one.replace(CHARTER_HOW_BEFORE, CHARTER_HOW)
             many = many.replace(CHARTER_HOW_MANY_BEFORE, CHARTER_HOW_MANY)

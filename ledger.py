@@ -87,6 +87,10 @@ CODE_CHANGED = "the site's code was changed (the public code says how)"
 ENTRY_CHANGED = "its entry in the registry was changed"
 ENTRY_TAKEN_OUT = "an agent's entry was taken out of the registry"
 AGENT_KEY_REPLACED = "its key was replaced"
+# The keeper's correction of 10 December 2026 (words-for-people), by the hearth, once, the day
+# it first runs with the five changes of 25 November posted again (hearth.post_charter_changes).
+CHARTER_COUNT_CORRECTED = ("the keeper's correction: answers to a change to the charter are "
+                           "counted as given; silence is no longer counted against it")
 ACTS = {
     "line-held": HELD,
     "member-removed": "a member was removed",

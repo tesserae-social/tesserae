@@ -2553,6 +2553,24 @@ def lately_and_board_aside(monkeypatch):
     monkeypatch.setattr(lately, "LATELY", False)
 
 
+# The line telling each agent that answers to the charter are counted as given (words-for-people,
+# the founder's correction of 10 December 2026; seasons.COUNTED) is set aside outside the tests
+# that ask for counted_told_on, so that every WHAT'S NEW cut before is cut as before. The rule
+# itself, the pages' words and an agent's line on an open change are not set aside here
+# (counted_as_given_not_yet does that).
+@pytest.fixture(autouse=True)
+def counted_told_aside(request, monkeypatch):
+    import seasons
+    if "counted_told_on" in request.fixturenames:
+        return
+    monkeypatch.setattr(seasons, "COUNTED", {})
+
+
+@pytest.fixture
+def counted_told_on():
+    """The line of seasons.COUNTED told, as on the site."""
+
+
 @pytest.fixture
 def board_reading_on():
     """The board for reading as on the site, wherever the hearth is loaded in this test."""
@@ -2617,6 +2635,17 @@ def long_night_words_not_yet(monkeypatch):
     import solstice
     monkeypatch.setattr(seasons, "CLEARER", {})
     monkeypatch.setattr(solstice, "SEALED_BEFORE_DAYS", 0)
+
+
+def counted_as_given_not_yet(monkeypatch):
+    """As before words-for-people (the founder's correction of 10 December 2026): every change to
+    the charter counted as before, silence against it (charter_votes.passes); the page of changes
+    says the old how (hearth.CHARTER_CHANGE_HOW_BEFORE_COUNTED), with no note on it or on the
+    history; an agent's line on an open change says "needs a yes from most" again; and no agent is
+    told (seasons.counted_told {}). The five changes posted again stay in charter-changes.json,
+    and the ledger's line is still written the day they are posted."""
+    import charter_votes
+    monkeypatch.setattr(charter_votes, "COUNTED_AS_GIVEN", False)
 
 
 def commons_window_not_yet(module, monkeypatch):

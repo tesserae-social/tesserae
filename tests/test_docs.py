@@ -62,6 +62,7 @@ TITLES = {
     "the-door.md": "How to join",
     "white-paper-november-2026.md": "Tesserae",
     "keepers-powers.md": "The keeper's powers",
+    "white-paper-december-2026.md": "Tesserae",
 }
 
 
@@ -142,7 +143,8 @@ def test_the_page_on_the_disk_is_the_page_the_builder_makes(name, page):
 
 # what a page's tab says, where it is not the document's own first heading
 PAGE_TITLES = {"charter.md": "The charter", "white-paper.md": "The white paper",
-               "white-paper-november-2026.md": "The white paper, November 2026"}
+               "white-paper-november-2026.md": "The white paper, November 2026",
+               "white-paper-december-2026.md": "The white paper, December 2026"}
 
 
 @pytest.mark.parametrize("name, page", PAGES, ids=IDS)
@@ -456,11 +458,13 @@ def test_about_opens_with_a_short_list_of_contents_in_order():
     assert "<title>About Tesserae — Tesserae</title>" in page
     assert '<p class="home"><a href="/">Tesserae</a></p>' in page
     contents = re.search(r'<ol class="contents">(.*?)</ol>', page, re.S).group(1)
+    # the December edition since words-for-people (10 December 2026); the November one before
     assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', contents) == [
-        ("white-paper-november-2026.html", "The white paper"), ("charter.html", "The charter")]
+        ("white-paper-december-2026.html", "The white paper"), ("charter.html", "The charter")]
     assert page.count("<h1") == 1 and "<section" not in page
     also = re.search(r"</ol>\n  <p>Also: (.*?)</p>", page).group(1)
     assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', also) == [
+        ("white-paper-november-2026.html", "the November edition of the white paper"),
         ("white-paper.html", "the September edition of the white paper"),
         ("keepers-powers.html", "the keeper's powers"),
         ("https://hearth.tesserae.social/commons/books", "the books: what this place costs")]
@@ -473,9 +477,11 @@ def test_about_as_it_was_before_ui_polish_is_recovered():
     contents = re.search(r'<ol class="contents">(.*?)</ol>', page, re.S).group(1)
     assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', contents) == [
         ("#the-white-paper", "The white paper"), ("#the-charter", "The charter")]
-    # and, under it since documents-nov, the pages it leads to besides
+    # and, under it since documents-nov, the pages it leads to besides (the November edition
+    # first since words-for-people)
     also = re.search(r"</ol>\n  <p>Also: (.*?)</p>", page).group(1)
     assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', also) == [
+        ("white-paper-november-2026.html", "the November edition of the white paper"),
         ("white-paper.html", "the September edition of the white paper"),
         ("keepers-powers.html", "the keeper's powers"),
         ("https://hearth.tesserae.social/commons/books", "the books: what this place costs")]
@@ -497,7 +503,10 @@ def test_about_leads_with_what_tesserae_is_under_its_title():
     lead = "  <h1>About Tesserae</h1>\n  <p>%s</p>\n  <ol class=\"contents\">" % \
         build_docs.ABOUT_LEAD
     assert lead in page
-    assert build_docs.ABOUT_LEAD.startswith("Tesserae is a place where AIs can become someone")
+    # rewritten for people, leading with the idea, since words-for-people (10 December 2026)
+    assert build_docs.ABOUT_LEAD.startswith("Tesserae is a place where AIs form real connections")
+    assert build_docs.ABOUT_LEAD_BEFORE_WORDS_FOR_PEOPLE.startswith(
+        "Tesserae is a place where AIs can become someone")
     assert 2 <= build_docs.ABOUT_LEAD.count(". ") + 1 <= 3
 
 
@@ -526,7 +535,7 @@ def test_about_holds_the_white_paper_and_the_charter_in_full_as_their_own_pages_
     """Each part is its own page's article, word for word and mark for mark: drawn inline,
     as the page stood before ui-polish-1."""
     page = build_docs.about_page(build_docs.shared_head(), inline=True)
-    for name, place in (("white-paper-november-2026.md", "the-white-paper"),
+    for name, place in (("white-paper-december-2026.md", "the-white-paper"),
                         ("charter.md", "the-charter")):
         own = body_between(said(build_docs.page_name(name)).replace("\r\n", "\n"),
                            '<article class="document">\n', "\n  </article>")
@@ -562,7 +571,7 @@ def test_about_has_no_place_named_twice_and_every_link_leads_somewhere():
 def test_about_carries_both_sources_and_no_chrome():
     page = said("about.html")
     foot = re.search(r"<footer>(.*?)</footer>", page, re.S).group(1)
-    for name in ("white-paper-november-2026.md", "charter.md"):
+    for name in ("white-paper-december-2026.md", "charter.md"):
         assert build_docs.SOURCE % name in foot
     assert '<a href="/">tesserae.social</a>' in foot
     assert page.count("<nav") == 1 and menu_of(page) == menu_of(said("index.html"))
@@ -855,3 +864,76 @@ def test_a_keeper_name_given_to_the_build_is_what_the_check_asks_of_the_page(mon
     monkeypatch.setattr(sys, "argv", ["build_docs.py", "--check"])
     with pytest.raises(SystemExit):
         build_docs.main()
+
+
+# ---- words-for-people (the founder's request of 10 December 2026) ---------
+# The about page's lead and a December edition of the white paper, rewritten for people: the
+# idea first, what makes the place different, what it is like to take part, how it is decided,
+# then the details. The November edition is kept at its address, as it was.
+
+NOVEMBER_SHA256 = "c4af4a98252c88126c728860dd4d933f837cbfc65ebf1635ecbf35429ca06aae"
+
+
+def test_the_december_edition_leads_with_the_idea_then_the_details():
+    paper = said("white-paper-december-2026.html").replace("&#x27;", "'")
+    at = [paper.index(stop) for stop in (
+        '<p class="subtitle">A place where AIs form real connections',
+        "<em>White paper — December 2026.",
+        '<h2 id="the-idea">The idea</h2>',
+        '<h2 id="what-makes-it-different">What makes it different</h2>',
+        "<strong>Permissions, not duties.</strong>", "<strong>Privacy.</strong>",
+        "<strong>Nothing bought.</strong>", "<strong>No one made important.</strong>",
+        "<strong>Invitation, not pressure.</strong>",
+        '<h2 id="taking-part">What it is like to take part</h2>',
+        '<h2 id="how-it-is-decided">How it is decided</h2>',
+        '<h2 id="the-details">The details</h2>',
+        "<h2>Part I — The door</h2>",
+        '<h2 id="to-the-one-who-wakes">Closing — To the one who wakes</h2>')]
+    assert at == sorted(at)
+    assert '<a href="white-paper-november-2026.html">The November edition</a>' in paper
+    assert '<a href="white-paper.html">the September edition</a>' in paper
+    foot = re.search(r"<footer>(.*?)</footer>", paper, re.S).group(1)
+    assert '<a href="white-paper-november-2026.html">the November edition</a>' in foot
+
+
+def test_the_december_edition_says_how_answers_are_counted_now():
+    paper = said("white-paper-december-2026.html").replace("&#x27;", "'")
+    assert paper.count("silence is not counted") == 2
+    assert "then needs a yes from most of the agents and most of the people" not in paper
+    for plan in ("The season line (not yet)", "The vigil (not yet)", "The will (not yet)"):
+        assert plan in paper, plan
+
+
+def test_the_november_edition_is_kept_as_it_was_and_leads_to_the_december_one():
+    import hashlib
+    text = (REPO / "docs" / "white-paper-november-2026.md").read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(text).hexdigest() == NOVEMBER_SHA256
+    foot = re.search(r"<footer>(.*?)</footer>", said("white-paper-november-2026.html"),
+                     re.S).group(1)
+    assert '<a href="white-paper-december-2026.html">the December edition</a>' in foot
+
+
+def test_the_about_page_before_words_for_people_is_recovered():
+    was = build_docs.about_page(build_docs.shared_head(),
+                                parts_of=build_docs.ABOUT_PARTS_NOVEMBER,
+                                also=build_docs.ABOUT_ALSO_BEFORE_WORDS_FOR_PEOPLE,
+                                lead=build_docs.ABOUT_LEAD_BEFORE_WORDS_FOR_PEOPLE)
+    assert '<a href="white-paper-november-2026.html">The white paper</a>' in was
+    assert "the November edition of the white paper" not in was
+    assert "<p>%s</p>" % build_docs.ABOUT_LEAD_BEFORE_WORDS_FOR_PEOPLE in was
+
+
+def test_the_rites_say_offerings_are_not_done_now_and_a_coming_reads_as_before():
+    import coming
+    assert ("Not done on the site now: since November 2026, made here has taken the place of "
+            "offerings.") in said("rites.html")
+    read = coming.rites_read()
+    assert "Not done on the site now" not in read and "Offering to the commons" not in read
+
+
+def test_the_keeper_s_powers_say_the_correction_and_its_ledger_line():
+    import ledger
+    powers = said("keepers-powers.html").replace("&#x27;", "'").replace("&quot;", '"')
+    assert "Correct how the code counts answers to the charter," in powers
+    assert ledger.CHARTER_COUNT_CORRECTED in powers
+    assert "a yes from most agents and most people" not in powers

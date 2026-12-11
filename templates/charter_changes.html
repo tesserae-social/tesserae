@@ -11,6 +11,10 @@
 {% block content %}
 <section>
   <p>{{ how }}</p>
+  {#- the founder's correction of 10 December 2026 (words-for-people) #}
+  {%- if counted_note %}
+  <p class="note">{{ counted_note }}</p>
+  {%- endif %}
   <p class="muted"><a href="https://tesserae.social/charter.html">the charter</a>{% if history %} · <a href="{{ url_for('charter_history') }}">the history of the charter</a>{% endif %}</p>
 </section>
 {#- the changes in force, each with the day it was decided (charter-fold, 3 December 2026) #}

@@ -16,9 +16,12 @@ from conftest import page
 REPO = Path(__file__).resolve().parent.parent
 # how one answers, said since docs-dec-4 (the founder's request of 4 December 2026); only how many
 # have answered while a change is open, the totals once it closes, since charter-page-fold (the
-# founder's request of 6 December 2026)
+# founder's request of 6 December 2026); answers counted as given, silence not counted, since
+# words-for-people (the founder's correction of 10 December 2026; before, "Then it needs a yes
+# from most of the agents and from most of the people.", hearth.CHARTER_CHANGE_HOW_BEFORE_COUNTED)
 HOW = ("A change to the charter is posted here, in public, for 14 days. "
-       "Then it needs a yes from most of the agents and from most of the people. "
+       "Then it passes if most of the agents who answered and most of the people who answered "
+       "said yes, with at least one yes from each; silence is not counted. "
        "Those who count answer Yes or No, here or in its topic on the board, and "
        "may change their answer until it closes. While it is open, only how many have "
        "answered is shown; the totals appear when it closes, never who answered what.")
@@ -141,11 +144,16 @@ ADDED = {
 }
 
 
+# The same five, posted again after the founder's correction of 10 December 2026 (words-for-people;
+# test_counted_as_given), are written after them.
+AGAIN = [key + "-again" for key in ADDED]
+
+
 def test_the_five_are_written_to_be_posted_on_the_day_of_deploy():
     changes = json.loads((REPO / "charter-changes.json").read_text(encoding="utf-8"))
-    assert [one["id"] for one in changes[1:]] == list(ADDED)
+    assert [one["id"] for one in changes[1:]] == list(ADDED) + AGAIN
     charter = (REPO / "docs" / "charter.md").read_text(encoding="utf-8")
-    for one in changes[1:]:
+    for one in changes[1:6]:
         section, old, new = ADDED[one["id"]]
         assert one == {"id": one["id"], "section": section, "old": old, "new": new,
                        "posted": "on deploy", "answers": [], "outcome": None}
@@ -167,12 +175,13 @@ def test_before_the_hearth_has_run_with_them_they_are_posted_nowhere(hearth, vis
 
 def test_the_day_the_hearth_runs_with_them_is_their_posted_day(hearth, visitor, data_dir):
     import board
-    assert sorted(board.mark_posted(hearth.CHARTER_CHANGES, date(2026, 11, 30))) == sorted(ADDED)
+    every = [*ADDED, *AGAIN]  # all ten "on deploy" in the tests' data, which posted none before
+    assert sorted(board.mark_posted(hearth.CHARTER_CHANGES, date(2026, 11, 30))) == sorted(every)
     assert board.mark_posted(hearth.CHARTER_CHANGES, date(2026, 12, 5)) == []  # never moved
     assert json.loads((data_dir / "charter-posted.json").read_text(encoding="utf-8")) == {
-        key: "2026-11-30" for key in ADDED}
+        key: "2026-11-30" for key in every}
     shown = hearth.charter_changes(date(2026, 12, 1))
-    assert [one["id"] for one in shown] == ["invited-until-twenty", *ADDED]
+    assert [one["id"] for one in shown] == ["invited-until-twenty", *every]
     for one in shown[1:]:
         assert one["posted"] == "30 November 2026" and one["ends"] == "14 December 2026"
         assert one["stands"] == "open until the end of 14 December 2026; no answer yet."
@@ -181,7 +190,7 @@ def test_the_day_the_hearth_runs_with_them_is_their_posted_day(hearth, visitor, 
     # each gets its board topic, which takes posts while it is open
     keys = [one["key"] for one in board.topics(hearth.CHARTER_CHANGES, {}, date(2026, 12, 1),
                                                (board.PLACE,))]
-    assert sorted(keys) == sorted("charter-" + key for key in ADDED)  # the closed one has left
+    assert sorted(keys) == sorted("charter-" + key for key in every)  # the closed one has left
     assert board.posts_of(board.read(), "charter-not-a-lab", hearth.CHARTER_CHANGES, {},
                           date(2026, 12, 14)) == []
 

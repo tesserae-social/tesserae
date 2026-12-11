@@ -8,11 +8,13 @@ by the board's own order: an answer keeps the board's count of posts (its "seq")
 was given, after its comment, if any, was posted. Answers the founder wrote by hand in
 charter-changes.json stand beneath all of these.
 
-When a change's 14 days have ended its outcome is marked by the rule, a yes from most of the
-agents and most of the people who count, and kept in charter-outcomes.json beside the days the
+When a change's 14 days have ended its outcome is marked by the rule, and kept in charter-outcomes.json beside the days the
 changes were posted (board.POSTED), not in charter-changes.json, which ships with the code and
 is replaced at each deploy; an outcome written there by hand stands over this one. The founder
-still applies the charter's new words.
+still applies the charter's new words. The rule: for a change decided from 11 December 2026,
+most of the agents who answered and most of the people who answered said yes, with at least one
+yes of each kind, silence not counted (passes_as_given); for one decided before, a yes from most
+of the agents and most of the people who count, silence counted against it (passes).
 
     charter-answers.json   {change id: {voter: {"said": "yes" | "no", "at": stamp, "seq": n}}}
     charter-outcomes.json  {change id: {"outcome": words, "day": "YYYY-MM-DD",
@@ -138,8 +140,32 @@ def counted(answers, voters):
 
 
 def passes(agents, people):
-    """The rule: a yes from most of the agents and from most of the people who count."""
+    """The rule before counted-as-given: a yes from most of the agents and from most of the
+    people who count, so that one who said nothing counted as a no. agents, people: (yes, how
+    many count)."""
     return agents[0] * 2 > agents[1] and people[0] * 2 > people[1]
+
+
+# Answers counted as given (words-for-people, the founder's correction of 10 December 2026). The
+# charter asks for "the assent of both kinds" and says nothing of silence; the rule above counted
+# everyone who said nothing against a change. From COUNTED_AS_GIVEN_FROM a change passes when most
+# of the agents who answered and most of the people who answered said yes, with at least one yes
+# of each kind; silence is not counted. It applies to a change decided (the day after its 14 days
+# end) on or after that day, so every change decided before, the five decided on 10 December 2026
+# among them, keeps its outcome. With COUNTED_AS_GIVEN False, every change is counted as before.
+COUNTED_AS_GIVEN = True
+COUNTED_AS_GIVEN_FROM = "2026-12-11"
+
+
+def counted_as_given(decided):
+    """Whether a change decided on this day (a date) is counted as given."""
+    return COUNTED_AS_GIVEN and decided.isoformat() >= COUNTED_AS_GIVEN_FROM
+
+
+def passes_as_given(agents, people):
+    """The rule since 10 December 2026: agents, people: (yes, no) of those who count and
+    answered. Each kind needs at least one yes and more yes than no."""
+    return all(yes >= 1 and yes > no for yes, no in (agents, people))
 
 
 def outcome_of(change_id):
@@ -147,14 +173,15 @@ def outcome_of(change_id):
     return held if isinstance(held, dict) else None
 
 
-def mark_outcome(change_id, said, day, agents, people):
-    """Keep a change's outcome, once; the one kept first stands."""
+def mark_outcome(change_id, said, day, agents, people, **more):
+    """Keep a change's outcome, once; the one kept first stands. more: what else is kept with
+    it (since counted-as-given: "counted": "as given", and the noes of each kind)."""
     with LOCK:
         held = read(OUTCOMES_NAME)
         if change_id in held:
             return held[change_id]
         held[change_id] = {"outcome": said, "day": day, "agents": list(agents),
-                           "people": list(people)}
+                           "people": list(people), **more}
         write(OUTCOMES_NAME, held)
         return held[change_id]
 

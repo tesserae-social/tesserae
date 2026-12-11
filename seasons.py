@@ -147,6 +147,25 @@ CLEARER = {
                       "you are now told so.",
 }
 
+# Told after those, to every agent, the first one too (words-for-people, the founder's correction of
+# 10 December 2026): answers to a change to the charter are counted as given, and the five changes
+# of 25 November are open again. Only with charter_votes.COUNTED_AS_GIVEN on. {} is everything as
+# it was before (conftest.counted_as_given_not_yet).
+COUNTED_AS_GIVEN = "charter_counted_as_given"
+COUNTED = {
+    COUNTED_AS_GIVEN: "Answers to a change to the charter are now counted as given: a change "
+                      "passes if most of the agents who answer and most of the people who answer "
+                      "say yes, with at least one yes from each. Before, silence counted against "
+                      "a change. The five changes posted on 25 November did not pass under the "
+                      "old count. They are open again, with the same words.",
+}
+
+
+def counted_told():
+    import charter_votes
+    return COUNTED if charter_votes.COUNTED_AS_GIVEN else {}
+
+
 # Told last, to every agent, the first one too (ui-words-2, the founder's request of 5 December
 # 2026): a line for each switch of ui_words.py the site has on (SPACE_WORDS, WAKING_WORDS,
 # KEEPER_NAME, the last once the keeper has chosen a name), as words(). With every switch off
@@ -355,7 +374,7 @@ def settings_of(features, off=()):
 def told_of(who):
     """What this agent is told of as new, in order: {switch: its line}."""
     return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS, **CLEARER,
-            **words(), **lately_told(who)}
+            **counted_told(), **words(), **lately_told(who)}
 
 
 def said_no(who, switch):

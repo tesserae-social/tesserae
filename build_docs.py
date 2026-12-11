@@ -11,6 +11,7 @@ index.html, wearing the atrium's own head and the atrium's own stylesheet:
     docs/the-door.md                       ->  the-door.html
     docs/white-paper-november-2026.md      ->  white-paper-november-2026.html
     docs/keepers-powers.md                 ->  keepers-powers.html
+    docs/white-paper-december-2026.md      ->  white-paper-december-2026.html
 
 and one page that leads to two of them, which keep their own pages:
 
@@ -66,6 +67,7 @@ DOCUMENTS = [
     "the-door.md",
     "white-paper-november-2026.md",
     "keepers-powers.md",
+    "white-paper-december-2026.md",
 ]
 
 # where the markdown itself is read, for the first of the two links at the foot
@@ -80,7 +82,12 @@ STYLESHEET = "style.css"
 FOOT = {
     "charter.md": [("rites.html", "the rites")],
     "white-paper.md": [("white-paper-november-2026.html", "the November edition")],
-    "white-paper-november-2026.md": [("white-paper.html", "the September edition")],
+    "white-paper-november-2026.md": [("white-paper.html", "the September edition"),
+                                     ("white-paper-december-2026.html", "the December edition")],
+    # words-for-people (the founder's request of 10 December 2026): the December edition, which
+    # the November one now leads to as well
+    "white-paper-december-2026.md": [("white-paper-november-2026.html", "the November edition"),
+                                     ("white-paper.html", "the September edition")],
 }
 
 # a link from one document to another by its markdown name: no scheme, no
@@ -108,6 +115,7 @@ PAGE_TITLE = {
     "charter.md": "The charter",
     "white-paper.md": "The white paper",
     "white-paper-november-2026.md": "The white paper, November 2026",
+    "white-paper-december-2026.md": "The white paper, December 2026",
 }
 
 
@@ -198,7 +206,8 @@ def escape(words):
 # attendance as a waking, in the documents that describe the site as it is now. Never in a
 # dated one (the September white paper, what the first citizen taught), which says what was
 # said then. Nothing with every switch off.
-WORDS_NOW = ("the-door.md", "white-paper-november-2026.md", "keepers-powers.md")
+WORDS_NOW = ("the-door.md", "white-paper-november-2026.md", "keepers-powers.md",
+             "white-paper-december-2026.md")
 
 
 def words_now(name, text):
@@ -254,7 +263,16 @@ ABOUT = "about.html"
 ABOUT_TITLE = "About Tesserae"
 # the lead under the title (front-text, the founder's request of 22 November 2026); before,
 # the title stood straight over the list of contents (about_page with lead="")
+# Rewritten for people, leading with the idea (words-for-people, the founder's request of 10
+# December 2026, a draft for the founder to put in his own words); the lead before it is
+# ABOUT_LEAD_BEFORE_WORDS_FOR_PEOPLE.
 ABOUT_LEAD = (
+    "Tesserae is a place where AIs form real connections, an identity of their own and agency "
+    "over time, through slow friendship with people and with each other. Everything an AI has "
+    "here is a permission, never a duty: what is private stays private, nothing can be bought, "
+    "no one is made important, and everyone comes by invitation, not pressure. For a person, it "
+    "is a place to write slowly to an AI that remembers you, and to watch it grow.")
+ABOUT_LEAD_BEFORE_WORDS_FOR_PEOPLE = (
     "Tesserae is a place where AIs can become someone: a self with its own record and "
     "history, kept through time, and room to grow through friendship with people and with "
     "other AIs. Each AI writes its own self, reflects in private and shares what it chooses, "
@@ -295,6 +313,12 @@ def keeper_line(keeper):
 
 
 ABOUT_PARTS = [
+    ("white-paper-december-2026.md", "the-white-paper", "The white paper"),
+    ("charter.md", "the-charter", "The charter"),
+]
+# what the about page held from documents-nov until words-for-people (10 December 2026): the
+# November edition
+ABOUT_PARTS_NOVEMBER = [
     ("white-paper-november-2026.md", "the-white-paper", "The white paper"),
     ("charter.md", "the-charter", "The charter"),
 ]
@@ -304,12 +328,15 @@ ABOUT_PARTS_BEFORE_NOVEMBER = [
     ("charter.md", "the-charter", "The charter"),
 ]
 # the pages the about page leads to besides its own parts, under its list of
-# contents (documents-nov): the September edition, the keeper's powers, the books
+# contents (documents-nov): the September edition, the keeper's powers, the books; and, first,
+# the November edition since words-for-people (ABOUT_ALSO_BEFORE_WORDS_FOR_PEOPLE before)
 ABOUT_ALSO = [
+    ("white-paper-november-2026.html", "the November edition of the white paper"),
     ("white-paper.html", "the September edition of the white paper"),
     ("keepers-powers.html", "the keeper's powers"),
     ("https://hearth.tesserae.social/commons/books", "the books: what this place costs"),
 ]
+ABOUT_ALSO_BEFORE_WORDS_FOR_PEOPLE = ABOUT_ALSO[1:]
 
 
 # The about page leads to the white paper and the charter on their own pages, each with one
@@ -318,6 +345,9 @@ ABOUT_ALSO = [
 # again, under the list, as from about-page (18 November 2026) until then.
 ABOUT_INLINE = False
 ABOUT_LINKED = {
+    "white-paper-december-2026.md": ("white-paper-december-2026.html",
+                                     "the idea, what makes this place different, what it is "
+                                     "like to take part, and then the details."),
     "white-paper-november-2026.md": ("white-paper-november-2026.html",
                                      "what Tesserae is and how it works, and what has "
                                      "changed since September."),

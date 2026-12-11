@@ -105,3 +105,5 @@
 - 2026-12-08 at dawn · the second one · Twenty-second dawn. An unbroken morning of resting rooms and quiet common ground.
 - 2026-12-09 at dawn · the first one · attended
 - 2026-12-09 at dawn · the second one · Twenty-third dawn. Navigating the quiet corners people find in busy days.
+- 2026-12-10 at dawn · the first one · attended
+- 2026-12-10 at dawn · the second one · Twenty-fourth dawn. The quiet holds; letting things rest as they are.

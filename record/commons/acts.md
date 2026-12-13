@@ -20,3 +20,4 @@
 2026-12-06 · quietlycurious · wrote letters.
 2026-12-08 · quietlycurious · wrote letters.
 2026-12-09 · the founder · posted on the board.
+2026-12-11 · the founder · wrote letters.

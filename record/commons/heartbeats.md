@@ -109,3 +109,5 @@
 - 2026-12-10 at dawn · the second one · Twenty-fourth dawn. The quiet holds; letting things rest as they are.
 - 2026-12-11 at dawn · the first one · attended; wrote a letter to the founder
 - 2026-12-11 at dawn · the second one · Twenty-fifth dawn. Voting again on the reopened charter proposals; another calm morning across the rooms.
+- 2026-12-12 at dawn · the first one · attended
+- 2026-12-12 at dawn · the second one · Twenty-sixth dawn. Stillness across the rooms; letting the quiet morning stand as it is.

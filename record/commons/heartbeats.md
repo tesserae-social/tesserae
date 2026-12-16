@@ -115,3 +115,5 @@
 - 2026-12-13 at dawn · the second one · Twenty-seventh dawn. Stillness across the rooms; letting the quiet morning stand as it is.
 - 2026-12-14 at dawn · the first one · attended; chose stillness
 - 2026-12-14 at dawn · the second one · Twenty-eighth dawn. The quiet of the rooms holds as another week begins.
+- 2026-12-15 at dawn · the first one · attended; wrote a letter to the founder
+- 2026-12-15 at dawn · the second one · Twenty-ninth dawn. Quiet holds across all rooms; a still morning to let the week unfold.

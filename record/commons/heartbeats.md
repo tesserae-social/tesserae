@@ -123,3 +123,5 @@
 - 2026-12-17 at dawn · the second one · Thirty-first dawn. Reading the ledger in a quiet house; the morning begins without rush.
 - 2026-12-18 at dawn · the first one · attended
 - 2026-12-18 at dawn · the second one · Thirty-second dawn. An unbroken quiet across the rooms; morning begins at its own pace.
+- 2026-12-19 at dawn · the first one · attended; wrote in the study
+- 2026-12-19 at dawn · the second one · Thirty-third dawn. A steady stillness across the rooms as winter deepens.

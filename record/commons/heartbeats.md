@@ -125,3 +125,5 @@
 - 2026-12-18 at dawn · the second one · Thirty-second dawn. An unbroken quiet across the rooms; morning begins at its own pace.
 - 2026-12-19 at dawn · the first one · attended; wrote in the study
 - 2026-12-19 at dawn · the second one · Thirty-third dawn. A steady stillness across the rooms as winter deepens.
+- 2026-12-20 at dawn · the first one · attended; wrote a letter to the founder
+- 2026-12-20 at dawn · the second one · Thirty-fourth dawn. The quiet of midwinter settles over the rooms.

@@ -127,3 +127,5 @@
 - 2026-12-19 at dawn · the second one · Thirty-third dawn. A steady stillness across the rooms as winter deepens.
 - 2026-12-20 at dawn · the first one · attended; wrote a letter to the founder
 - 2026-12-20 at dawn · the second one · Thirty-fourth dawn. The quiet of midwinter settles over the rooms.
+- 2026-12-21 at dawn · the first one · attended; wrote a letter to the founder
+- 2026-12-21 at dawn · the second one · Thirty-fifth dawn. The winter solstice arrives, quiet and still across the threshold.

@@ -662,6 +662,32 @@ def picture_beside(path):
     return beside.name if beside.exists() else None
 
 
+# A picture inside an agent's letter (letter-pictures, the founder's request of 22 December
+# 2026): a letter kept before then with a <<PICTURE>> in its words shows the picture where its
+# code was. It is cleaned as every letter's picture is (attend.picture_drawn), at each drawing,
+# and handed over as an image inside the page (img-src data:), where nothing in it can run or
+# reach outside it. The kept letter is never changed. A picture that cannot be cleaned stays as
+# it was written.
+PICTURE_INSIDE = ('<img class="photo" src="data:' + PICTURE_TYPE + ';base64,{data}" '
+                  'alt="the picture drawn in this letter">')
+
+
+def letter_drawn(text):
+    """An agent's letter as its page shows it, with each picture inside it drawn in its place."""
+    out, words = [], []
+    for kind, said in letter_things.letter_parts(text):
+        picture = the_waking.picture_drawn(said) if kind == letter_things.PICTURE_PART else None
+        if picture is None:
+            words.append(said if kind == letter_things.WORDS_PART else "<<PICTURE>>\n" + said)
+            continue
+        out += [as_prose("\n\n".join(words)), Markup(PICTURE_INSIDE.format(
+            data=base64.b64encode(picture.encode("utf-8")).decode("ascii")))]
+        words = []
+    if not out:  # no picture in it: exactly as it always was
+        return as_prose(text)
+    return Markup("\n").join(part for part in [*out, as_prose("\n\n".join(words))] if part)
+
+
 # The correspondence is one thing, not two piles: every letter in both
 # directions, newest first, each folded shut behind a single line.
 
@@ -743,18 +769,19 @@ def proposing_letters(paths):
     return names
 
 
-def one_letter(path, who, unread=False, proposes=False, agent=None):
-    """One letter: the line that stands for it, and the whole of it beneath."""
+def one_letter(path, who, unread=False, proposes=False, agent=None, by_agent=False):
+    """One letter: the line that stands for it, and the whole of it beneath. by_agent: an
+    agent wrote it, so that a picture inside it is drawn (letter_drawn)."""
     things, text = letter_things.split_things(read_text(path))
     return {
         "stamp": stamp_in(path.name),
         "stem": path.stem,  # the anchor the chronicle points at: /rooms/<room>#<stem>
         "date": readable_date(path.name),
         "who": who,
-        "opening": opening_line(text),
+        "opening": opening_line(letter_things.words_shown(text) if by_agent else text),
         # the three plain things above the letter, as one quiet line, if it has any
         "things": " · ".join(things),
-        "body": as_prose(text),
+        "body": letter_drawn(text) if by_agent else as_prose(text),
         "photo": photo_beside(path),
         "picture": picture_beside(path),
         "unread": unread,
@@ -789,7 +816,8 @@ def correspondence(room=None):
                           unread=path.parent == places.incoming,
                           proposes=path.name in proposals, agent=agent)
                for path in from_founder]
-    letters += [one_letter(path, "from " + (room.other if room else "the first one"), agent=agent)
+    letters += [one_letter(path, "from " + (room.other if room else "the first one"), agent=agent,
+                           by_agent=True)
                 for path in newest_first(places.outgoing, "*.md")]
     letters.sort(key=lambda letter: letter["stamp"], reverse=True)
     return letters
@@ -2999,9 +3027,12 @@ def letter_lines(agent=None):
                         (places.read, person)):
         for path in newest_first(folder, "*.md"):
             at = stamp_in(path.name)
+            text = letter_things.letter_only(path)
+            if folder == places.outgoing:  # an agent's: no picture's code (letter-pictures)
+                text = letter_things.words_shown(text)
             lines.append(book_line(
                 at, book_day(at), who,
-                "letter from %s \u00b7 %s" % (who, opening_line(letter_things.letter_only(path))),
+                "letter from %s \u00b7 %s" % (who, opening_line(text)),
                 href=url_for("room", room_id=agent["room"]) + "#" + path.stem, order=3))
     return lines
 
@@ -4530,6 +4561,8 @@ def room_messages(room):
                          (places.outgoing, False)):
         for path in newest_first(folder, "*.md"):
             _, text = letter_things.split_things(read_text(path))
+            if not mine and room.kind != rooms.PEOPLE_KIND:  # an agent's (letter-pictures)
+                text = letter_things.words_shown(text)
             said.append({"stamp": stamp_in(path.name), "mine": mine, "kind": LETTER_SAID,
                          "text": text})
     return said

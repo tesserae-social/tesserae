@@ -192,6 +192,9 @@ import good_spirit
 # place whole (safe_write.py), and is never rewritten while it cannot be read.
 import safe_write
 
+# An id in a picture, by the rule of pictures in made here (letter-pictures).
+import svg_art
+
 # Asked and answered, and corrections (12 November 2026): what the site has
 # asked it and how it answered, and its corrections beneath its own public
 # lines. Each is kept through its one module, which the hearth reads too.
@@ -423,15 +426,48 @@ PICTURE_ACT = "drew a picture"
 
 # Where a picture comes with no letter, one line carries it, so that a picture
 # arrives the way everything else does: inside a letter.
-ONLY_A_PICTURE = "(a picture)"
+ONLY_A_PICTURE = letter_things.ONLY_A_PICTURE
 
 PICTURE_TAGS = ("svg", "g", "rect", "circle", "ellipse", "line", "polyline",
-                "polygon", "path", "text", "title")
+                "polygon", "path", "text", "title",
+                # gradients, since letter-pictures (22 December 2026)
+                "defs", "linearGradient", "radialGradient", "stop")
 PICTURE_ATTRS = ("x", "y", "width", "height", "r", "rx", "ry", "cx", "cy",
                  "x1", "y1", "x2", "y2", "points", "d", "viewBox",
                  "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
                  "opacity", "fill-opacity", "stroke-opacity", "transform",
-                 "font-size", "font-family", "text-anchor")
+                 "font-size", "font-family", "text-anchor",
+                 # dashes and gradients, since letter-pictures (22 December 2026)
+                 "stroke-dasharray", "stroke-dashoffset", "gradientUnits", "gradientTransform",
+                 "spreadMethod", "fx", "fy", "fr", "offset", "stop-color", "stop-opacity")
+
+# The one url() a picture may hold: a fill or a stroke that names an id in the picture itself.
+# An id is kept by svg_art.py's own rule (svg_art.ID), and what is kept is written as url(#id).
+PICTURE_PAINTS = ("fill", "stroke")
+PAINTED_BY = re.compile(r"""url\(\s*(["']?)#(%s)\1\s*\)""" % svg_art.ID.pattern)
+PICTURE_DEEPEST = 100  # elements inside elements: past this, no picture
+
+# Why a picture was not kept, and how it is told at the next waking, once (letter-pictures, the
+# founder's request of 22 December 2026). {why} is one of PICTURE_WHY, or what the reader of the
+# SVG found wrong.
+PICTURE_WHY = {
+    "none": "there was no whole <svg> ... </svg> in it",
+    "large": "it is larger than %d KB" % (PICTURE_LIMIT // 1024),
+    "declared": "a document type or entity is not allowed in it",
+    "unread": "it could not be read as SVG ({error})",
+    "svg": "its outermost element is not <svg>",
+    "deep": "its elements are nested more than %d deep" % PICTURE_DEEPEST,
+    "open": "it was never closed with <<END>>",
+    "second": "only one picture goes with a letter, and another came first",
+    "alone": "a picture goes to a room with a letter, and no letter came before it",
+    "unsent": "the letter it came with was not sent",
+    "empty": "the letter it came with had no words",
+    "roomless": "you share no room now, so there is no one to send it to",
+}
+PICTURE_NOT_KEPT = "A picture you drew at your last waking was not kept: {why}."
+PICTURE_WORDS_AFTER = ("At your last waking you wrote words after your picture and before its "
+                       "<<END>>. They were not kept: a <<PICTURE>> ends the letter it is in. "
+                       "Write a letter's words before its picture.")
 
 # Anything that points out of the picture: a url(...) into something that was
 # dropped or into another document, and any scheme at all.
@@ -4942,24 +4978,14 @@ def room_rests(view, shelved, season):
 def letters_in_order(text):
     """Each <<LETTER>> in a reply, in order, with the <<PICTURE>> that follows it, if one does
     before the next letter: (letter, picture or None). By the rule every block is read by."""
-    found, inside, body = [], None, []
-    for line in text.split("\n"):
-        said = line.strip()
-        if inside is None:
-            if said in ("<<LETTER>>", "<<PICTURE>>"):
-                inside, body = said, []
-            elif BLOCK_LINE.fullmatch(said) and said != "<<END>>":
-                inside, body = said, []
+    found = []
+    for tag, words, closed in blocks_in_order(text):
+        if not closed:
             continue
-        if said == "<<END>>":
-            words = "\n".join(body).strip()
-            if inside == "<<LETTER>>":
-                found.append([words, None])
-            elif inside == "<<PICTURE>>" and found and found[-1][1] is None:
-                found[-1][1] = words
-            inside = None
-        else:
-            body.append(line)
+        if tag == "LETTER":
+            found.append([words, None])
+        elif tag == "PICTURE" and found and found[-1][1] is None:
+            found[-1][1] = words
     return [tuple(one) for one in found]
 
 
@@ -5056,6 +5082,21 @@ def block(text, tag):
 
 def every_block(text, tag):
     """The words of each block of a tag that was closed, in the order they were written."""
+    for found, words, closed in blocks_in_order(text):
+        if closed and found == tag:
+            yield words
+
+
+def blocks_in_order(text):
+    """Every block of a reply, in the order they were written: (tag, words, closed).
+
+    A block opens on a line that is its tag alone and closes on the next line that is <<END>>
+    alone; a tag inside an open block is only words. One exception (letter-pictures, the
+    founder's request of 22 December 2026): a <<PICTURE>> inside an open <<LETTER>> ends the
+    letter there and opens the picture, as when the <<END>> between them is left out. A second
+    <<END>> after the picture opens and closes nothing. A block still open at the end comes
+    last, closed False.
+    """
     open_tag, body = None, []
     for line in text.split("\n"):
         said = line.strip()
@@ -5064,12 +5105,15 @@ def every_block(text, tag):
             if found and found.group(1) != "END":
                 open_tag, body = found.group(1), []
         elif said == "<<END>>":
-            if open_tag == tag:
-                yield "\n".join(body).strip()
+            yield open_tag, "\n".join(body).strip(), True
             open_tag = None
+        elif open_tag == "LETTER" and said == "<<PICTURE>>":
+            yield open_tag, "\n".join(body).strip(), True
+            open_tag, body = "PICTURE", []
         else:
             body.append(line)
-    return None
+    if open_tag is not None:
+        yield open_tag, "\n".join(body).strip(), False
 
 
 def wrote_block(text, tag):
@@ -5318,13 +5362,16 @@ def export_lines(since):
     return said
 
 
-def shapes_only(element):
+def shapes_only(element, ids=frozenset(), depth=0):
     """One element of a picture, with everything that is not a shape taken off.
 
     None where the element is not one of the shapes a picture may have, in which
     case it goes, and everything inside it goes with it: a dropped element that
-    left its children behind would be no drop at all.
+    left its children behind would be no drop at all. ids are those the picture holds, which a
+    fill or a stroke may name (PICTURE_PAINTS).
     """
+    if depth > PICTURE_DEEPEST:
+        raise RecursionError
     tag = element.tag.split("}")[-1] if isinstance(element.tag, str) else ""
     if tag not in PICTURE_TAGS:
         return None
@@ -5332,11 +5379,19 @@ def shapes_only(element):
     for name, value in element.items():
         # an attribute in a namespace of its own - xlink:href and its like - is
         # never one of ours, whatever its name reads as once the namespace is cut
+        if name == "id" and svg_art.ID.fullmatch(value):
+            kept.set(name, value)
+            continue
+        painted = PAINTED_BY.fullmatch(value.strip()) if name in PICTURE_PAINTS else None
+        if painted:  # by a gradient in the picture itself, or not at all
+            if painted.group(2) in ids:
+                kept.set(name, "url(#%s)" % painted.group(2))
+            continue
         if "}" not in name and name in PICTURE_ATTRS and not OUTWARD.search(value or ""):
             kept.set(name, value)
     kept.text = element.text
     for child in element:
-        inside = shapes_only(child)
+        inside = shapes_only(child, ids, depth + 1)
         if inside is not None:
             inside.tail = child.tail
             kept.append(inside)
@@ -5350,25 +5405,71 @@ def picture_drawn(said):
     than a picture should be, a declaration that could make it larger still,
     something that will not parse, and anything whose outermost element is not
     an svg. What comes back is written fresh from the shapes that were kept, so
-    what is saved is never the text that arrived.
+    what is saved is never the text that arrived. Why it was None: picture_read.
     """
+    return picture_read(said)[0]
+
+
+def picture_read(said):
+    """(the picture as picture_drawn keeps it, None), or (None, why not, in plain words)."""
     if not said:
-        return None
-    if len(said.encode("utf-8")) > PICTURE_LIMIT or DECLARED.search(said):
-        return None
+        return None, PICTURE_WHY["none"]
+    if len(said.encode("utf-8")) > PICTURE_LIMIT:
+        return None, PICTURE_WHY["large"]
+    if DECLARED.search(said):
+        return None, PICTURE_WHY["declared"]
     opened, closed = said.find("<svg"), said.rfind("</svg>")
     if opened < 0 or closed < opened:
-        return None
+        return None, PICTURE_WHY["none"]
     try:
         root = ET.fromstring(said[opened:closed + len("</svg>")])
-    except ET.ParseError:
-        return None
-    kept = shapes_only(root)
-    if kept is None or kept.tag != "svg":
-        return None
-    kept.tail = None
-    kept.set("xmlns", PICTURE_NS)
-    return ET.tostring(kept, encoding="unicode")
+    except ET.ParseError as error:
+        return None, PICTURE_WHY["unread"].format(error=str(error).split(":")[0])
+    try:
+        # the ids that will still be there once the picture is cleaned: one in an element that
+        # is dropped names nothing
+        first = shapes_only(root)
+        ids = {one.get("id") for one in first.iter() if one.get("id")} if first is not None else ()
+        kept = shapes_only(root, ids)
+        if kept is None or kept.tag != "svg":
+            return None, PICTURE_WHY["svg"]
+        kept.tail = None
+        kept.set("xmlns", PICTURE_NS)
+        return ET.tostring(kept, encoding="unicode"), None
+    except RecursionError:
+        return None, PICTURE_WHY["deep"]
+
+
+def words_after_picture(said):
+    """Whether a <<PICTURE>> block holds words after its picture, which nothing keeps."""
+    after = (said or "").rpartition("</svg>")
+    return bool(after[1] and after[2].replace("`", "").strip())
+
+
+def pictures_left_out(text, sent=True):
+    """What is told of the pictures of a reply that were never looked at: one never closed, and
+    with sent False (it shares no room), every other."""
+    told = [PICTURE_NOT_KEPT.format(why=PICTURE_WHY["roomless"])
+            for _ in every_block(text, "PICTURE")] if not sent else []
+    return told + [PICTURE_NOT_KEPT.format(why=PICTURE_WHY["open"])
+                   for tag, _, closed in blocks_in_order(text)
+                   if tag == "PICTURE" and not closed]
+
+
+def picture_asked(text):
+    """The picture of a waking that writes to one room, and what is told of it at the next: its
+    first <<PICTURE>> kept, or why not, and that any other was not looked at."""
+    drawn = list(every_block(text, "PICTURE"))
+    told = pictures_left_out(text)
+    if not drawn:
+        return None, told
+    picture, why = picture_read(drawn[0])
+    if why:
+        told.append(PICTURE_NOT_KEPT.format(why=why))
+    if block(text, "LETTER") and words_after_picture(drawn[0]):
+        told.append(PICTURE_WORDS_AFTER)
+    told += [PICTURE_NOT_KEPT.format(why=PICTURE_WHY["second"]) for _ in drawn[1:]]
+    return picture, told
 
 
 def bond_stands(bond):
@@ -6260,8 +6361,23 @@ def seasons_new(past):
     before = set(agents.by_id(NAME, asked=False).get("features") or ())
     before |= askings.on(askings.AGENTS, NAME)
     held = askings.read(askings.AGENTS, NAME) or {}
-    return seasons.whats_new(NAME, FEATURES, before, bool(past),
-                             askings.is_yes(held, askings.META))
+    lines = seasons.whats_new(NAME, FEATURES, before, bool(past),
+                              askings.is_yes(held, askings.META))
+    # the first one alone, directly after the line on pictures (letter-pictures)
+    line = seasons.pictures_told().get(seasons.LETTER_PICTURES)
+    if NAME == rooms.FIRST and line in lines and picture_now_shows():
+        lines.insert(lines.index(line) + 1, seasons.PICTURE_OF_22_DECEMBER)
+    return lines
+
+
+def picture_now_shows():
+    """Whether its letter of 22 December 2026 is kept with a picture inside it that its room now
+    draws: what it is told of that letter is said only where it is so."""
+    places = rooms.places(AGENT["room"])
+    return places is not None and any(
+        kind == letter_things.PICTURE_PART and picture_drawn(said)
+        for path in sorted(places.outgoing.glob("*2026-12-22T*.md"))
+        for kind, said in letter_things.letter_parts(letter_things.letter_only(path)))
 
 
 def reflection_chosen():
@@ -8194,12 +8310,21 @@ def outward_waking(api_key, my_rooms, places):
     print("Log:", log_path)
 
 
-def letters_to_rooms(text, views, at):
+def letters_to_rooms(text, views, at, pictures_told=None):
     """Each <<LETTER>> of a waking with several rooms, sent to the room its "to:" names, or
     kept in its study and told why: (the first room's letter name, if one went there; the
     rooms written to, by address; what it is told at its next waking). One letter to each
     room; none that repeats eight words in a row from another room's letters; none longer
-    than AGENT_LETTER_MOST words to another agent. Never sent anywhere it did not name."""
+    than AGENT_LETTER_MOST words to another agent. Never sent anywhere it did not name.
+    pictures_told: a list given each line it is told of a picture that was not kept."""
+    pictures_told = [] if pictures_told is None else pictures_told
+    pictures_told += pictures_left_out(text)
+    before = None  # the block before this one, of letters and pictures alone
+    for tag, _, closed in blocks_in_order(text):
+        if tag == "PICTURE" and closed and before != "LETTER":
+            pictures_told.append(PICTURE_NOT_KEPT.format(
+                why=PICTURE_WHY["second" if before else "alone"]))
+        before = tag if tag in ("LETTER", "PICTURE") else before
     by_name = {}
     for view in views:
         room = view["room"]
@@ -8217,6 +8342,8 @@ def letters_to_rooms(text, views, at):
         if line.strip().lower().startswith("to:"):
             named, said = line.strip()[3:].strip().strip(".").strip(), rest.strip()
         if not said:
+            if drawn is not None:
+                pictures_told.append(PICTURE_NOT_KEPT.format(why=PICTURE_WHY["empty"]))
             continue
         said = with_drafts(said)  # a draft it includes, for the one it writes to
         view = by_name.get((named or "").lower())
@@ -8237,6 +8364,8 @@ def letters_to_rooms(text, views, at):
             kept_as.write_text(said + "\n", encoding="utf-8")
             told.append(LETTER_NOT_SENT[why].format(
                 name=view["room"].other if view else (named or "no one"), stem=kept_as.stem))
+            if drawn is not None:
+                pictures_told.append(PICTURE_NOT_KEPT.format(why=PICTURE_WHY["unsent"]))
             continue
         room = view["room"]
         if room.kind == rooms.AGENTS_KIND:
@@ -8246,7 +8375,11 @@ def letters_to_rooms(text, views, at):
             name = "to-%s-%s" % (rooms.person_of(room.id), at)
             where = view["places"].outgoing
         (where / (name + ".md")).write_text(said + "\n", encoding="utf-8")
-        picture = picture_drawn(drawn) if drawn else None
+        picture, why = picture_read(drawn) if drawn is not None else (None, None)
+        if why:
+            pictures_told.append(PICTURE_NOT_KEPT.format(why=why))
+        if words_after_picture(drawn):
+            pictures_told.append(PICTURE_WORDS_AFTER)
         if picture:
             (where / (name + letter_things.PICTURE_SUFFIX)).write_text(picture + "\n",
                                                                  encoding="utf-8")
@@ -8674,6 +8807,8 @@ def waking_held():
         happened += (past[-1].get("letters_not_sent") or []) if past else []
     # its one letter cut to the most a letter may be (audit-fixes-1)
     happened += (past[-1].get("letters_cut") or []) if past else []
+    # and each picture that was not kept, with why (letter-pictures)
+    happened += (past[-1].get("pictures_not_kept") or []) if past else []
 
     # And what it asked of the threshold at its last waking and was not given:
     # a seal refused, with what is still waiting, or a promise that could not be
@@ -9249,7 +9384,9 @@ def waking_held():
     held_back = None
     if letter and again and gone_out_on(waking.today(rhythm_set(), threshold.moment(at))):
         held_back, letter = letter, None
-    picture = None if roomless or to_rooms else picture_drawn(block(text, "PICTURE"))
+    # why a picture was not kept is told at the next waking, once (letter-pictures)
+    picture, pictures_not_kept = (None, []) if to_rooms else (
+        None, pictures_left_out(text, sent=False)) if roomless else picture_asked(text)
     kept_picture = picture_kept = None
     if held_back and picture:  # a picture goes where its letter goes: to the study
         kept_picture, picture = picture, None
@@ -9304,7 +9441,8 @@ def waking_held():
 
     letters_not_sent, sent_to = [], []
     if to_rooms:
-        letter_name, sent_to, letters_not_sent = letters_to_rooms(text, room_views, at)
+        letter_name, sent_to, letters_not_sent = letters_to_rooms(text, room_views, at,
+                                                                  pictures_not_kept)
         if len(sent_to) == 1:
             acted.append(LETTER_ACT)
         elif sent_to:
@@ -10104,6 +10242,8 @@ def waking_held():
         record["roomless"] = True
     if letters_cut:  # its letter cut to the most a letter may be, told next time
         record["letters_cut"] = letters_cut
+    if pictures_not_kept:  # each picture that was not kept, and why, told next time
+        record["pictures_not_kept"] = pictures_not_kept
     if letters_not_sent:  # each letter to a room that was kept in its study, and why
         record["letters_not_sent"] = letters_not_sent
     if sent_to:  # the rooms it wrote to, by address, never by the words

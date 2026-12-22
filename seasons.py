@@ -166,6 +166,26 @@ def counted_told():
     return COUNTED if charter_votes.COUNTED_AS_GIVEN else {}
 
 
+# Told after those, to every agent that shares a room, the first one too (letter-pictures, the
+# founder's request of 22 December 2026). A DRAFT until the founder has agreed to the words: with
+# LETTER_PICTURES_TOLD False no agent is told, and everything else of letter-pictures holds
+# anyway. Set it True to tell it, once. The second line is told to the first one alone, directly
+# after the first, and only where that letter's picture is there and shows
+# (attend.picture_now_shows). An agent whose first waking comes with it on is told nothing.
+LETTER_PICTURES_TOLD = False
+LETTER_PICTURES = "letter_pictures"
+PICTURES = {
+    LETTER_PICTURES: "Pictures in your letters now keep gradients and dashed lines. If a picture "
+                     "can't be kept, you are told why at your next waking.",
+}
+PICTURE_OF_22_DECEMBER = ("The picture in your letter of 22 December arrived as code. That was the "
+                          "site's fault, not yours. The picture now shows in the letter.")
+
+
+def pictures_told():
+    return PICTURES if LETTER_PICTURES_TOLD else {}
+
+
 # Told last, to every agent, the first one too (ui-words-2, the founder's request of 5 December
 # 2026): a line for each switch of ui_words.py the site has on (SPACE_WORDS, WAKING_WORDS,
 # KEEPER_NAME, the last once the keeper has chosen a name), as words(). With every switch off
@@ -374,7 +394,7 @@ def settings_of(features, off=()):
 def told_of(who):
     """What this agent is told of as new, in order: {switch: its line}."""
     return {**IMPROVEMENTS, **({} if who in NOT_FOR else NEW_DEFAULTS), **BEGINNINGS, **CLEARER,
-            **counted_told(), **words(), **lately_told(who)}
+            **counted_told(), **pictures_told(), **words(), **lately_told(who)}
 
 
 def said_no(who, switch):
@@ -400,6 +420,9 @@ def its_own_choice(who, one, features):
         return not reflection_unset(who, features)
     if one == "lately":  # lately-and-board: only with the note on the commons on
         return "commons_window" not in features
+    if one == LETTER_PICTURES:  # only to one that can send a picture
+        import rooms
+        return rooms.holds_none(who)
     if one == OUTWARD:  # one written already is its own, or what it began with
         import outward
         return (data() / "packets" / who / outward.RECORD).exists()
@@ -435,7 +458,8 @@ def whats_new(who, features, before, past, asked_yes):
     except Unreadable:
         return []
     known = set(held.get("known") or ()) | set(before)
-    new_words = set(words()) if not past else set()  # nothing changed for a first waking
+    # nothing changed for a first waking
+    new_words = {*words(), *pictures_told()} if not past else set()
     lines = [line for one, line in told_of(who).items()
              if one in features and one not in known and not its_own_choice(who, one, features)
              and one not in new_words]

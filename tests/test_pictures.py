@@ -63,7 +63,6 @@ def test_the_shapes_are_kept(attend):
     ('<svg><text font-family="javascript:x">hi</text></svg>', "javascript"),
     ('<svg><style>rect{fill:red}</style><rect/></svg>', "style"),
     ('<svg><animate attributeName="x"/><rect/></svg>', "animate"),
-    ('<svg><linearGradient id="g"><stop offset="0"/></linearGradient><rect/></svg>', "stop"),
 ])
 def test_what_is_not_a_shape_is_dropped(attend, drawn, gone):
     kept = attend.picture_drawn(drawn)

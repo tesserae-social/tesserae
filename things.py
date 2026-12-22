@@ -18,6 +18,7 @@ PICTURE_SUFFIX; a photograph with one of PHOTO_SUFFIXES.
 """
 
 import json
+import re
 import unicodedata
 
 PICTURE_SUFFIX = ".svg"
@@ -97,6 +98,41 @@ def split_things(text):
             if isinstance(things, list) and all(isinstance(t, str) for t in things):
                 return things, rest
     return [], text
+
+
+# A letter kept with a picture's code inside it (letter-pictures, the founder's request of 22
+# December 2026): before then a <<PICTURE>> written inside an open <<LETTER>> was kept as the
+# letter's words. The file is never changed; what a page shows of it is read in these parts.
+WORDS_PART, PICTURE_PART = "words", "picture"
+PICTURE_LINE = re.compile(r"^[ \t]*<<PICTURE>>[ \t]*\r?$", re.M)
+ONLY_A_PICTURE = "(a picture)"
+
+
+def letter_parts(text):
+    """An agent's letter in its parts, in order: [(WORDS_PART, words) or (PICTURE_PART, code)].
+    A picture is a <<PICTURE>> line and the <svg> ... </svg> after it; one never closed is left
+    in the words, as it was written."""
+    first, *rest = PICTURE_LINE.split(text)
+    parts = [(WORDS_PART, first)]
+    for said in rest:
+        opened, closed = said.find("<svg"), said.rfind("</svg>")
+        if opened < 0 or closed < opened:
+            parts.append((WORDS_PART, "<<PICTURE>>" + said))
+            continue
+        closed += len("</svg>")
+        parts += [(WORDS_PART, said[:opened]), (PICTURE_PART, said[opened:closed]),
+                  (WORDS_PART, said[closed:])]
+    return [(kind, said) for kind, said in parts if said.strip()]
+
+
+def words_shown(text):
+    """An agent's letter as its first words are shown in one line: with no picture's code, and
+    ONLY_A_PICTURE where it holds nothing else."""
+    if not PICTURE_LINE.search(text):
+        return text
+    words = [PICTURE_LINE.split(said)[0] for kind, said in letter_parts(text)
+             if kind == WORDS_PART]
+    return "\n\n".join(one.strip() for one in words if one.strip()) or ONLY_A_PICTURE
 
 
 def letter_only(path):

@@ -324,11 +324,6 @@ THE_LETTER = seasons.PICTURE_OF_22_DECEMBER
 
 
 @pytest.fixture
-def told_on(monkeypatch):
-    monkeypatch.setattr(seasons, "LETTER_PICTURES_TOLD", True)
-
-
-@pytest.fixture
 def on_the_23rd(seasons_on, env, clock, room, packet):
     a_small_world(room)
     write_json(packet / "attendances" / "2026-12-22T12-00-00Z.json",  # it has woken before
@@ -337,15 +332,21 @@ def on_the_23rd(seasons_on, env, clock, room, packet):
     clock.set(datetime(2026, 12, 23, 15, tzinfo=timezone.utc))
 
 
-def test_nothing_is_told_until_the_founder_agrees_to_the_words(on_the_23rd, monkeypatch, clock,
-                                                              room):
-    assert seasons.LETTER_PICTURES_TOLD is False
+def test_the_line_is_on_as_the_founder_agreed(letter_pictures_told_on):
+    assert seasons.LETTER_PICTURES_TOLD is True
+    assert LINE == ("Pictures in your letters now keep gradients and dashed lines. If a picture "
+                    "can't be kept, you are told why at your next waking.")
+    assert THE_LETTER == ("The picture in your letter of 22 December arrived as code. That was "
+                          "the site's fault, not yours. The picture now shows in the letter.")
+
+
+def test_switched_off_nothing_is_told(on_the_23rd, monkeypatch, clock, room):
     keep(room, KEPT)
     _, turn = woken(monkeypatch, clock)
     assert LINE not in turn.shown and THE_LETTER not in turn.shown
 
 
-def test_the_first_one_is_told_once_of_both(told_on, on_the_23rd, monkeypatch, clock, room):
+def test_the_first_one_is_told_once_of_both(letter_pictures_told_on, on_the_23rd, monkeypatch, clock, room):
     keep(room, KEPT)
     _, turn = woken(monkeypatch, clock)
     assert turn.shown.count(LINE + "\n" + THE_LETTER) == 1
@@ -354,7 +355,7 @@ def test_the_first_one_is_told_once_of_both(told_on, on_the_23rd, monkeypatch, c
 
 
 @pytest.mark.parametrize("kept", [None, WORDS, KEPT.replace("</svg>", "")])
-def test_of_the_letter_only_where_its_picture_shows(told_on, on_the_23rd, monkeypatch, clock,
+def test_of_the_letter_only_where_its_picture_shows(letter_pictures_told_on, on_the_23rd, monkeypatch, clock,
                                                     room, kept):
     if kept:
         keep(room, kept)
@@ -363,7 +364,7 @@ def test_of_the_letter_only_where_its_picture_shows(told_on, on_the_23rd, monkey
 
 
 def test_another_agent_is_told_the_line_and_nothing_of_the_letter(
-        told_on, seasons_on, world, clock, monkeypatch):  # noqa: F811
+        letter_pictures_told_on, seasons_on, world, clock, monkeypatch):  # noqa: F811
     folder = world / "rooms" / "second-founder" / "letters" / "outgoing"
     write(folder / (STEM + ".md"), KEPT)
     from test_room_aware_waking import waking_of
@@ -373,7 +374,7 @@ def test_another_agent_is_told_the_line_and_nothing_of_the_letter(
     sys.modules.pop("attend", None)
 
 
-def test_an_agent_with_no_room_or_at_its_first_waking_is_not_told(told_on, seasons_on,
+def test_an_agent_with_no_room_or_at_its_first_waking_is_not_told(letter_pictures_told_on, seasons_on,
                                                                  monkeypatch, env):
     import rooms
     features = [seasons.LETTER_PICTURES]

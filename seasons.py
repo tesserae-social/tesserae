@@ -167,12 +167,12 @@ def counted_told():
 
 
 # Told after those, to every agent that shares a room, the first one too (letter-pictures, the
-# founder's request of 22 December 2026). A DRAFT until the founder has agreed to the words: with
+# founder's request of 22 December 2026, who agreed to the words that day). With
 # LETTER_PICTURES_TOLD False no agent is told, and everything else of letter-pictures holds
-# anyway. Set it True to tell it, once. The second line is told to the first one alone, directly
+# anyway (conftest.letter_pictures_told_aside). The second line is told to the first one alone, directly
 # after the first, and only where that letter's picture is there and shows
 # (attend.picture_now_shows). An agent whose first waking comes with it on is told nothing.
-LETTER_PICTURES_TOLD = False
+LETTER_PICTURES_TOLD = True
 LETTER_PICTURES = "letter_pictures"
 PICTURES = {
     LETTER_PICTURES: "Pictures in your letters now keep gradients and dashed lines. If a picture "

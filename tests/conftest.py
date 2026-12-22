@@ -2571,6 +2571,20 @@ def counted_told_on():
     """The line of seasons.COUNTED told, as on the site."""
 
 
+# The line on pictures in letters (letter-pictures, 22 December 2026; seasons.PICTURES), likewise:
+# set aside outside the tests that ask for letter_pictures_told_on.
+@pytest.fixture(autouse=True)
+def letter_pictures_told_aside(request, monkeypatch):
+    import seasons
+    if "letter_pictures_told_on" not in request.fixturenames:
+        monkeypatch.setattr(seasons, "LETTER_PICTURES_TOLD", False)
+
+
+@pytest.fixture
+def letter_pictures_told_on():
+    """The line of seasons.PICTURES told, as on the site."""
+
+
 @pytest.fixture
 def board_reading_on():
     """The board for reading as on the site, wherever the hearth is loaded in this test."""

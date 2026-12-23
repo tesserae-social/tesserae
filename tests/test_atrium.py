@@ -772,6 +772,19 @@ COMMENT = re.compile(r"/\*.*?\*/", re.S)
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 
 
+# Since 10 December 2026 the daily record writes the "lately" section into the real index.html,
+# between its own markers (build_atrium.splice_lately), and takes it out, markers and all, when
+# there is nothing to say. A test that holds the rest of the page to a fixed shape reads the page
+# through without_lately; the section itself is held by the tests of it, below the skeleton's.
+LATELY = re.compile(r"(?:\r?\n)?[ \t]*<!-- lately:start -->((?:(?!<!-- lately:).)*)"
+                    r"<!-- lately:end -->", re.S)
+
+
+def without_lately(text):
+    """A page with its one marked lately section taken out, and nothing else touched."""
+    return LATELY.sub("", text, count=1)
+
+
 def without_media(css):
     """A stylesheet with its narrow-screen blocks lifted out whole, braces and all.
 
@@ -978,7 +991,7 @@ def test_the_intro_keeps_the_page_s_rhythm():
 
 def test_the_atrium_says_none_of_this_in_the_page_itself():
     """Every size is the stylesheet's: the page and its script write none of their own."""
-    said = PAGE.read_text(encoding="utf-8")
+    said = without_lately(PAGE.read_text(encoding="utf-8"))
     assert "font-size" not in said
     assert "font-family" not in said and "font-style" not in said
 
@@ -1107,7 +1120,7 @@ FRAME = re.compile(r'<main>\s*<div class="frame">\s*<div class="column">(.*?)</d
 
 def test_the_frame_holds_one_column_of_words_then_the_tiles_then_the_way_on():
     """Every word is in the one column; the tiles follow it, and the link follows them."""
-    said = PAGE.read_text(encoding="utf-8").split("<script>")[0]
+    said = without_lately(PAGE.read_text(encoding="utf-8")).split("<script>")[0]
     assert '<body class="atrium">' in said
     assert said.count('class="frame"') == 1 and said.count('class="column"') == 1
     assert 'class="band"' not in said
@@ -1896,14 +1909,102 @@ SKELETON_BEFORE_TIDY_HASH = "db35f7c8074b08060a15b48e058d1def59969ea35e554d310f0
 
 
 def test_the_page_is_read_in_this_order_and_holds_nothing_else():
-    assert skeleton_of(PAGE.read_text(encoding="utf-8")) == SKELETON
+    assert skeleton_of(without_lately(PAGE.read_text(encoding="utf-8"))) == SKELETON
+
+
+# ---- the lately section in the page itself, when the daily record has put one there ----------
+
+LATELY_EMPTY = "\n      <!-- lately:start -->\n      <!-- lately:end -->"
+LATELY_FULL = ("\n      <!-- lately:start -->\n      <style>.lately p{margin:0;font-size:1rem}</style>"
+               '\n      <section class="lately"><ul><li><p>a line · <a href="https://tesserae.social'
+               '/mosaic.html">the mosaic</a></p></li></ul></section>\n      <!-- lately:end -->')
+
+
+def lately_in(text):
+    """What is between the page's lately markers, or None where it has none; the markers held
+    to one pair, standing directly between the reading line and who is here."""
+    starts, ends = text.count("<!-- lately:start -->"), text.count("<!-- lately:end -->")
+    assert (starts, ends) in ((0, 0), (1, 1)), (starts, ends)
+    assert text.count("<!-- lately:") == starts + ends
+    if not starts:
+        assert 'class="lately"' not in text
+        return None
+    found = re.search(r"<!-- reading:end -->\s*<!-- lately:start -->(.*?)<!-- lately:end -->\s*"
+                      r'<section class="who">', text, re.S)
+    assert found, "the lately section is not between the reading line and who is here"
+    assert 'class="lately"' not in without_lately(text)
+    return found.group(1)
+
+
+def hold_lately_to_its_own(held):
+    """No script in the section, and no rule in it for anything outside it."""
+    assert not re.search(r"<\s*/?\s*script", held, re.I)
+    for tag in re.findall(r"<[^>]*>", held):
+        assert not re.search(r'"\s*javascript:', tag, re.I), tag
+        assert not re.search(r"\son\w+\s*=", re.sub(r'"[^"]*"', '""', tag), re.I), tag
+    styles = re.findall(r"<style[^>]*>(.*?)</style>", held, re.S | re.I)
+    assert len(re.findall(r"<style", held, re.I)) == len(styles)
+    for css in styles:
+        css = COMMENT.sub("", css)
+        assert RULE.sub("", css).strip() == "", "more than plain rules"
+        for selectors, _ in RULE.findall(css):
+            for selector in selectors.split(","):
+                # .lately itself or what is inside it, never what stands beside it
+                assert re.match(r"\.lately(?![\w-])(?!\s*[+~])", selector.strip()), selector
+
+
+def test_the_page_has_at_most_one_lately_section_between_the_reading_line_and_who_is_here():
+    lately_in(PAGE.read_text(encoding="utf-8"))
+
+
+def test_the_page_s_lately_section_has_no_script_and_only_its_own_rules():
+    held = lately_in(PAGE.read_text(encoding="utf-8"))
+    if held is not None:  # there is none on a day with nothing to say
+        hold_lately_to_its_own(held)
+
+
+@pytest.mark.parametrize("section", ["", LATELY_EMPTY, LATELY_FULL], ids=["none", "empty", "items"])
+def test_the_page_without_lately_is_the_same_whatever_the_record_put_there(section):
+    page = without_lately(PAGE.read_text(encoding="utf-8"))
+    dressed = page.replace("<!-- reading:end -->", "<!-- reading:end -->" + section)
+    assert without_lately(dressed) == page
+    assert skeleton_of(without_lately(dressed)) == SKELETON
+    held = lately_in(dressed)
+    assert (held is None) == (section == "")
+    if held is not None:
+        hold_lately_to_its_own(held)
+
+
+@pytest.mark.parametrize("section", [
+    LATELY_FULL + LATELY_FULL,                                   # two of them
+    LATELY_EMPTY.replace("<!-- lately:end -->", ""),             # never closed
+    LATELY_EMPTY.replace("<!-- lately:start -->", ""),           # never opened
+    LATELY_FULL + "\n      <p>beside it</p>",                    # something let in after it
+])
+def test_a_lately_section_out_of_shape_is_not_passed_over(section):
+    page = without_lately(PAGE.read_text(encoding="utf-8"))
+    dressed = page.replace("<!-- reading:end -->", "<!-- reading:end -->" + section)
+    assert skeleton_of(without_lately(dressed)) != SKELETON
+    with pytest.raises(AssertionError):
+        lately_in(dressed)
+
+
+@pytest.mark.parametrize("held", [
+    "<script>1</script>", '<p onclick="x()">a</p>', '<a href="javascript:x()">a</a>',
+    "<style>body{margin:0}</style>", "<style>.lately p,.who{margin:0}</style>",
+    "<style>.lately-not{margin:0}</style>", "<style>.lately ~ .who{margin:0}</style>",
+    "<style>@media print{.lately p{margin:0}}</style>", "<style>.lately p{margin:0}",
+])
+def test_a_script_or_another_s_rule_in_lately_is_caught(held):
+    with pytest.raises(AssertionError):
+        hold_lately_to_its_own(held)
 
 
 def test_the_page_before_tidy_pages_is_recovered():
     """With the intro and the foot as they were, the page as it was on safety-fixes; and with
     the foot as it was before art-and-colour, the page as it was then."""
     page = as_before_ui_polish(as_before_menu(as_before_front(
-        PAGE.read_text(encoding="utf-8").replace("\r\n", "\n"))))
+        without_lately(PAGE.read_text(encoding="utf-8")).replace("\r\n", "\n"))))
     assert skeleton_of(as_before_tidy(page)) == SKELETON_BEFORE_TIDY
     assert skeleton_of(as_before_tidy(page).replace(FOOT, FOOT_BEFORE_ART)) == SKELETON_BEFORE_ART
     assert hashlib.sha256(SKELETON_BEFORE_TIDY.encode("utf-8")).hexdigest() == \
@@ -1913,7 +2014,7 @@ def test_the_page_before_tidy_pages_is_recovered():
 def test_the_page_before_about_is_recovered():
     """With the fold's third line and the menu as they were, the page as it was before
     about-page; with the menu alone as it was, the page as it was before about-menu."""
-    page = PAGE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    page = without_lately(PAGE.read_text(encoding="utf-8")).replace("\r\n", "\n")
     assert page.count("<p>%s</p>" % READ_MORE) == 1
     assert skeleton_of(as_before_menu(page)) == as_before_menu(SKELETON)
     was = as_before_menu(page).replace("<p>%s</p>" % READ_MORE,
@@ -1935,7 +2036,7 @@ def as_before_documents(text):
 
 def test_the_intro_before_documents_nov_is_recovered():
     """With the intro's words put back, the page's skeleton is as it was before documents-nov."""
-    page = PAGE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    page = without_lately(PAGE.read_text(encoding="utf-8")).replace("\r\n", "\n")
     before = as_before_front(SKELETON)
     for now, was in zip(INTRO_PARAGRAPHS_BEFORE_FRONT, INTRO_PARAGRAPHS_BEFORE_DOCUMENTS):
         before = before.replace("<p>%s</p>" % now, "<p>%s</p>" % was)
@@ -1946,7 +2047,7 @@ def test_the_intro_before_documents_nov_is_recovered():
 
 def test_the_intro_before_front_text_is_recovered():
     """With the intro's words put back, the page's skeleton is as it was before front-text."""
-    page = PAGE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    page = without_lately(PAGE.read_text(encoding="utf-8")).replace("\r\n", "\n")
     assert skeleton_of(as_before_front(page)) == as_before_front(SKELETON)
     held = intro_of(as_before_front(page))
     assert re.findall(r"<p>(.*?)</p>", held) == INTRO_PARAGRAPHS_BEFORE_FRONT
@@ -2028,7 +2129,7 @@ ATRIUM_RULES = [
 
 
 def test_the_atrium_keeps_its_rules_in_the_one_file_the_documents_wear():
-    said = PAGE.read_text(encoding="utf-8")
+    said = without_lately(PAGE.read_text(encoding="utf-8"))
     assert '<link rel="stylesheet" href="style.css">' in said
     assert "<style>" not in said          # and nothing left behind in the page
 

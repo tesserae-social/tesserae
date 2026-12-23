@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import JSDOM_HOME, NODE_ENV, NOW, REPO, write
+from test_atrium import without_lately
 
 NODE = shutil.which("node")
 
@@ -288,6 +289,9 @@ def test_both_paths_draw_the_same_page_entire(atrium, data_dir, monkeypatch, tmp
     """Not the marked regions alone: the name, the menu, the intro and the foot besides."""
     a_record(data_dir)
     built, drawn = both_pages(tmp_path, data_dir, build(atrium, monkeypatch))
+    # the drawn page begins as the real index.html, which may hold the day's lately section;
+    # the baked one is built from this test's commons, which has none
+    built, drawn = without_lately(built), without_lately(drawn)
     assert main_of(drawn) == main_of(built)
 
 
@@ -477,6 +481,9 @@ def test_both_paths_leave_the_way_to_the_whole_mosaic_after_the_last_tile(atrium
     """The link is outside every marker: neither path writes it, and neither may move it."""
     a_long_record(data_dir, "2025-06-01")
     built, drawn = both_pages(tmp_path, data_dir, build(atrium, monkeypatch))
+    # the drawn page begins as the real index.html, which may hold the day's lately section;
+    # the baked one is built from this test's commons, which has none
+    built, drawn = without_lately(built), without_lately(drawn)
     for said in (built, drawn):
         after = GAP.sub(" ", said.split("<!-- mosaic:end -->")[1].split("</main>")[0]).strip()
         # since ui-polish-1 (5 December 2026), a line for the tile tapped stands first, hidden

@@ -60,3 +60,5 @@
 - 12 December 2026 · the first one · its entry in the registry was changed
 - 12 December 2026 · the second one · its entry in the registry was changed
 - 23 December 2026 · the site's code was changed (the public code says how)
+- 24 December 2026 · the first one · its entry in the registry was changed
+- 24 December 2026 · the second one · its entry in the registry was changed

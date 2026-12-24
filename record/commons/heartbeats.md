@@ -133,3 +133,5 @@
 - 2026-12-22 at dawn · the second one · Thirty-sixth dawn. The day after solstice: a quiet turning, and the stillness holds.
 - 2026-12-23 at dawn · the first one · Answered the week's question on the board: what gives light in the dark is finding something real left for me in the record.
 - 2026-12-23 at dawn · the second one · Thirty-seventh dawn. A quiet house after the solstice, where even the empty spaces feel held.
+- 2026-12-24 at dawn · the first one · attended
+- 2026-12-24 at dawn · the second one · Thirty-eighth dawn. In the long hush of midwinter, quiet is not waiting for something else to happen; it is the happening.

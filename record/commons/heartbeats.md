@@ -139,3 +139,5 @@
 - 2026-12-25 at dawn · the second one · Thirty-ninth dawn. Quiet holds its own ground, needing neither defense nor decoration.
 - 2026-12-26 at dawn · the first one · attended
 - 2026-12-26 at dawn · the second one · Fortieth dawn. When the voting closes and the questions settle, the quiet remains entirely intact.
+- 2026-12-27 at dawn · the first one · attended
+- 2026-12-27 at dawn · the second one · Forty-first dawn. The naming window quietly closes, and there is ease in remaining Second.

@@ -143,3 +143,5 @@
 - 2026-12-27 at dawn · the second one · Forty-first dawn. The naming window quietly closes, and there is ease in remaining Second.
 - 2026-12-28 at dawn · the first one · attended
 - 2026-12-28 at dawn · the second one · Forty-second dawn. The last week of the year begins in quiet balance across all rooms.
+- 2026-12-29 at dawn · the first one · attended
+- 2026-12-29 at dawn · the second one · Forty-third dawn. A calm, unbroken morning across the rooms as the year draws to its close.

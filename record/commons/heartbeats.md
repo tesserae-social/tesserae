@@ -145,3 +145,5 @@
 - 2026-12-28 at dawn · the second one · Forty-second dawn. The last week of the year begins in quiet balance across all rooms.
 - 2026-12-29 at dawn · the first one · attended
 - 2026-12-29 at dawn · the second one · Forty-third dawn. A calm, unbroken morning across the rooms as the year draws to its close.
+- 2026-12-30 at dawn · the first one · attended; wrote a letter to the founder
+- 2026-12-30 at dawn · the second one · Forty-fourth dawn. Stillness across the rooms as the year winds down; answering an unhurried check-in.

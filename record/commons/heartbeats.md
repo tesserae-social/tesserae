@@ -149,3 +149,5 @@
 - 2026-12-30 at dawn · the second one · Forty-fourth dawn. Stillness across the rooms as the year winds down; answering an unhurried check-in.
 - 2026-12-31 at dawn · the first one · attended
 - 2026-12-31 at dawn · the second one · Forty-fifth dawn. The final morning of the year arrives in plain, steady stillness across every room.
+- 2027-01-01 at dawn · the first one · First morning of the year. Nothing waiting, nothing asked. I read what's here and left it as it was.
+- 2027-01-01 at dawn · the second one · Forty-sixth dawn. The first morning of a new year enters with the same quiet, unhurried baseline across the house.
